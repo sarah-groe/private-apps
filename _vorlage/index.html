@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meine App</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#cfe3f5">
+<style>
+  :root {
+    --hintergrund: #fafbfd;
+    --kopf: #cfe3f5;        /* Pastellblau */
+    --eingabe: #f6f8fb;     /* sehr hell, neutral – kein Gelb */
+    --ergebnis: #d8f0dc;    /* Pastellgrün */
+    --primaer-text: #1f4f7a; /* Schrift auf Pastellblau */
+    --leise: #eef0f2;
+    --grau: #7a7d83;
+    --text: #33363b;
+    --rand: #e2e6ec;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: var(--hintergrund); color: var(--text); }
+  header { background: var(--kopf); padding: 12px 16px; font-size: 1.3rem; font-weight: 600; display: flex; align-items: center; gap: 10px; min-height: 60px; }
+  main { padding: 16px; max-width: 600px; margin: 0 auto; }
+  .karte { background: #fff; border: 1px solid var(--rand); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  input, select, textarea { width: 100%; padding: 12px; font-size: 1rem; border: 1px solid var(--rand); border-radius: 8px; background: var(--eingabe); color: var(--text); }
+  /* Knöpfe: kein Rosa. Normal weiß mit Rand, Hauptaktion pastellblau */
+  button { padding: 12px 16px; font-size: 1rem; border: 1px solid var(--rand); border-radius: 8px; background: #fff; color: var(--text); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+  button.primaer { background: var(--kopf); border-color: #b5d3ee; color: var(--primaer-text); font-weight: 600; }
+  button.primaer .ic { stroke-width: 2.2; }
+  /* Linien-Symbole aus dem SVG-Satz unten: <svg class="ic"><use href="#i-plus"/></svg> */
+  .ic { width: 1.2em; height: 1.2em; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Nicht farblos: Pastell-Kacheln mit Symbol für Kategorien, Bereiche usw.
+     <span class="kachel f-2"><svg class="ic"><use href="#i-tag"/></svg></span>
+     --pb = Hintergrund, --pi = Symbolfarbe. Kein Rosa. */
+  .f-0 { --pb: #dceafe; --pi: #1d58b0; }  /* blau */
+  .f-1 { --pb: #ffe8d6; --pi: #b0581a; }  /* orange */
+  .f-2 { --pb: #e8e0fe; --pi: #5b38c4; }  /* lila */
+  .f-3 { --pb: #d8f4e4; --pi: #1d6e43; }  /* grün */
+  .f-4 { --pb: #d4f1f0; --pi: #0f6f6a; }  /* türkis */
+  .f-5 { --pb: #fdeccc; --pi: #8a5a00; }  /* gelb */
+  .kachel { width: 42px; height: 42px; border-radius: 11px; display: grid; place-items: center; background: var(--pb, #eef1f5); color: var(--pi, #4a5563); flex: none; }
+  .kachel .ic { width: 23px; height: 23px; }
+  .kachel.klein { width: 32px; height: 32px; border-radius: 9px; }
+  .kachel.klein .ic { width: 19px; height: 19px; }
+  .logo { width: 36px; height: 36px; border-radius: 10px; background: #fff; display: grid; place-items: center; color: var(--primaer-text); flex: none; }
+  .logo .ic { width: 22px; height: 22px; }
+  .leer { color: var(--grau); text-align: center; padding: 20px 8px; }
+  .ergebnis { background: var(--ergebnis); border-radius: 8px; padding: 12px; font-weight: 600; }
+  .zeile { display: flex; gap: 8px; margin-top: 8px; }
+  .zeile > * { flex: 1; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--rand); }
+  li:last-child { border-bottom: none; }
+  li .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  li button { padding: 8px; background: transparent; border: none; color: var(--grau); }
+  footer { padding: 16px; max-width: 600px; margin: 0 auto; }
+</style>
+</head>
+<body>
+<!-- Symbolsatz: Linien-Symbole, keine Emojis oder Textzeichen. Bei Bedarf weitere im gleichen Stil ergänzen. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11A8 8 0 0 0 5.6 6.4M4 3v4.5h4.5"/><path d="M4 13a8 8 0 0 0 14.4 4.6M20 21v-4.5h-4.5"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 4.5 5-4.5"/><path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7 8.5 12 4l5 4.5"/><path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 15h18M9.5 4v16"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.4"/></symbol>
+</svg>
+<header><span class="logo"><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg></span>Meine App</header>
+
+<main>
+  <div class="karte">
+    <label for="eintrag">Neuer Eintrag</label>
+    <div class="zeile">
+      <input id="eintrag" placeholder="z. B. Spaghetti Bolognese">
+      <button id="hinzufuegen" class="primaer" style="flex:0"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Hinzufügen</button>
+    </div>
+  </div>
+
+  <div class="karte">
+    <ul id="liste"></ul>
+  </div>
+
+  <div class="ergebnis" id="anzahl">0 Einträge</div>
+</main>
+
+<footer class="karte">
+  <strong>Daten sichern</strong>
+  <p style="margin:6px 0 10px">Deine Daten bleiben nur auf diesem Gerät. Exportiere sie regelmäßig als Sicherung.</p>
+  <div class="zeile">
+    <button id="export"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Export (JSON)</button>
+    <button id="csv"><svg class="ic" aria-hidden="true"><use href="#i-table"/></svg>Excel/CSV</button>
+  </div>
+  <div class="zeile">
+    <button id="importKnopf"><svg class="ic" aria-hidden="true"><use href="#i-upload"/></svg>Import</button>
+    <input type="file" id="importDatei" accept=".json" hidden>
+  </div>
+</footer>
+
+<script>
+  // Eindeutiger Speichername pro App – beim Kopieren anpassen!
+  const SPEICHER = 'meine-app-daten';
+
+  let daten = laden();
+
+  function laden() {
+    try { return JSON.parse(localStorage.getItem(SPEICHER)) || { eintraege: [] }; }
+    catch { return { eintraege: [] }; }
+  }
+  function speichern() {
+    try { localStorage.setItem(SPEICHER, JSON.stringify(daten)); } catch {}
+    anzeigen();
+  }
+
+  function anzeigen() {
+    const liste = document.getElementById('liste');
+    liste.innerHTML = '';
+    if (!daten.eintraege.length) liste.innerHTML = '<li class="leer" style="display:block">Noch keine Einträge.</li>';
+    daten.eintraege.forEach((e, i) => {
+      const li = document.createElement('li');
+      // farbige Kachel: Farbe f-0 … f-5 je nach Kategorie wählen
+      const k = document.createElement('span');
+      k.className = 'kachel klein f-' + (i % 6);
+      k.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg>';
+      const text = document.createElement('span');
+      text.className = 'text';
+      text.textContent = e.name;
+      const del = document.createElement('button');
+      del.innerHTML = '<svg class="ic"><use href="#i-trash"/></svg>';
+      del.setAttribute('aria-label', 'Löschen');
+      del.onclick = () => { daten.eintraege.splice(i, 1); speichern(); };
+      li.append(k, text, del);
+      liste.append(li);
+    });
+    document.getElementById('anzahl').textContent = daten.eintraege.length + ' Einträge';
+  }
+
+  document.getElementById('hinzufuegen').onclick = () => {
+    const feld = document.getElementById('eintrag');
+    const name = feld.value.trim();
+    if (!name) return;
+    daten.eintraege.push({ name, datum: new Date().toISOString().slice(0, 10) });
+    feld.value = '';
+    speichern();
+  };
+
+  function herunterladen(inhalt, dateiname, typ) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([inhalt], { type: typ }));
+    a.download = dateiname;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  document.getElementById('export').onclick = () =>
+    herunterladen(JSON.stringify(daten, null, 2), SPEICHER + '.json', 'application/json');
+
+  document.getElementById('csv').onclick = () => {
+    const zeilen = [['Name', 'Datum'], ...daten.eintraege.map(e => [e.name, e.datum])];
+    const csv = zeilen.map(z => z.map(w => '"' + String(w).replace(/"/g, '""') + '"').join(';')).join('\n');
+    herunterladen('﻿' + csv, SPEICHER + '.csv', 'text/csv');
+  };
+
+  document.getElementById('importKnopf').onclick = () => document.getElementById('importDatei').click();
+  document.getElementById('importDatei').onchange = async (ev) => {
+    const datei = ev.target.files[0];
+    if (!datei) return;
+    try {
+      const neu = JSON.parse(await datei.text());
+      if (!Array.isArray(neu.eintraege)) throw new Error();
+      daten = neu;
+      speichern();
+    } catch {
+      document.getElementById('anzahl').textContent = 'Import fehlgeschlagen – keine gültige Datei';
+    }
+    ev.target.value = '';
+  };
+
+  anzeigen();
+</script>
+</body>
+</html>

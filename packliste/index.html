@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Packlisten</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="theme-color" content="#cfe3f5">
+<style>
+  :root {
+    --hintergrund: #fafbfd;
+    --kopf: #cfe3f5;        /* Pastellblau */
+    --eingabe: #f6f8fb;     /* sehr hell, neutral */
+    --ergebnis: #d8f0dc;    /* Pastellgrün */
+    --ergebnis-voll: #a9dcb3;
+    --akzent: #e3e8ee;      /* helles Blaugrau */
+    --leise: #eef0f2;
+    --text: #33363b;
+    --grau: #7a7d83;
+    --rand: #e2e6ec;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: var(--hintergrund); color: var(--text); }
+  header { background: var(--kopf); padding: 12px 16px; font-size: 1.3rem; font-weight: 600; display: flex; align-items: center; gap: 10px; min-height: 60px; }
+  header .titel { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header button { background: #fff; border: none; padding: 8px 10px; font-size: 1.1rem; color: #1f4f7a; }
+  main { padding: 16px; max-width: 600px; margin: 0 auto; }
+  .karte { background: #fff; border: 1px solid var(--rand); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  label { font-size: .9rem; color: var(--grau); }
+  input, select, textarea { width: 100%; padding: 12px; font-size: 1rem; border: 1px solid var(--rand); border-radius: 8px; background: var(--eingabe); color: var(--text); }
+  button { padding: 12px 16px; font-size: 1rem; border: 1px solid var(--rand); border-radius: 8px; background: #fff; color: var(--text); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+  .ic { width: 1.2em; height: 1.2em; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  button.leise { background: #fff; }
+  button.primaer { background: var(--kopf); border-color: #b5d3ee; color: #1f4f7a; font-weight: 600; }
+  button.primaer .ic { stroke-width: 2.2; }
+
+  /* Pastellfarben je Kategorie / Abschnitt: --pb Hintergrund, --pi Symbol */
+  .f-urlaub    { --pb: #ffe8d6; --pi: #b0581a; }
+  .f-sport     { --pb: #dceafe; --pi: #1d58b0; }
+  .f-kapelle   { --pb: #e8e0fe; --pi: #5b38c4; }
+  .f-sonstiges { --pb: #d4f1f0; --pi: #0f6f6a; }
+  .f-0 { --pb: #dceafe; --pi: #1d58b0; }
+  .f-1 { --pb: #ffe8d6; --pi: #b0581a; }
+  .f-2 { --pb: #e8e0fe; --pi: #5b38c4; }
+  .f-3 { --pb: #d8f4e4; --pi: #1d6e43; }
+  .f-4 { --pb: #d4f1f0; --pi: #0f6f6a; }
+  .f-5 { --pb: #fdeccc; --pi: #8a5a00; }
+  .kachel { width: 42px; height: 42px; border-radius: 11px; display: grid; place-items: center; background: var(--pb, #eef1f5); color: var(--pi, #4a5563); flex: none; }
+  .kachel .ic { width: 23px; height: 23px; }
+  .kachel.klein { width: 32px; height: 32px; border-radius: 9px; }
+  .kachel.klein .ic { width: 19px; height: 19px; }
+  .logo { width: 36px; height: 36px; border-radius: 10px; background: #fff; display: grid; place-items: center; color: #1f4f7a; flex: none; }
+  .logo .ic { width: 22px; height: 22px; }
+
+  /* Vorlagen-Auswahl */
+  .vorlagenwahl { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .vorlagenwahl button { padding: 9px 14px; border-radius: 99px; font-size: .95rem; }
+  .vorlagenwahl button.an { background: var(--pb); border-color: var(--pi); color: var(--pi); font-weight: 600; }
+  .unterlabel { display: block; margin-top: 12px; }
+
+  /* Reisedauer */
+  .tagezeile { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rand); }
+  .tagezeile .was { flex: 1; font-weight: 600; }
+  .tagezeile button { width: 44px; height: 44px; padding: 0; font-size: 1.3rem; }
+  .tagezeile input { width: 64px; text-align: center; font-weight: 600; padding: 10px 4px; }
+  .protag { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: .95rem; color: var(--text); }
+  .protag input { width: 22px; height: 22px; }
+  .punkt .menge.rechnet { color: var(--pi, #1d58b0); font-weight: 600; }
+
+  /* Kategorie-Auswahl als Kacheln */
+  .katwahl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+  .katwahl label { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; border: 2px solid transparent; border-radius: 12px; background: var(--pb); color: var(--pi); font-size: .85rem; font-weight: 600; cursor: pointer; }
+  .katwahl label .ic { width: 26px; height: 26px; }
+  .katwahl input { position: absolute; opacity: 0; pointer-events: none; }
+  .katwahl label:has(input:checked) { border-color: var(--pi); }
+  .katwahl label:has(input:focus-visible) { outline: 2px solid var(--pi); outline-offset: 2px; }
+  .ergebnis { background: var(--ergebnis); border-radius: 8px; padding: 12px; font-weight: 600; }
+  .zeile { display: flex; gap: 8px; margin-top: 8px; }
+  .zeile > * { flex: 1; }
+  .zeile > .schmal { flex: 0 0 90px; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  footer { padding: 16px; max-width: 600px; margin: 0 auto 16px; }
+  [hidden] { display: none !important; }
+
+  /* Fortschritt */
+  .balken { height: 10px; background: var(--leise); border-radius: 5px; overflow: hidden; margin-top: 8px; }
+  .balken > div { height: 100%; background: var(--ergebnis-voll); border-radius: 5px; transition: width .2s; }
+  .zaehler { display: inline-block; background: var(--ergebnis); border-radius: 6px; padding: 2px 8px; font-weight: 600; font-size: .9rem; white-space: nowrap; }
+
+  /* Startseite */
+  h2 { font-size: .95rem; margin: 22px 4px 8px; color: var(--pi, var(--grau)); text-transform: uppercase; letter-spacing: .05em; display: flex; align-items: center; gap: 8px; }
+  .listenkarte { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: #fff; border: 1px solid var(--rand); border-left: 5px solid var(--pb); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+  .listenkarte .mitte { flex: 1; min-width: 0; }
+  .listenkarte .kopfzeile { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 600; font-size: 1.05rem; }
+  .leer { color: var(--grau); text-align: center; padding: 24px 8px; }
+  .leer .gross { width: 72px; height: 72px; border-radius: 20px; margin: 0 auto 12px; background: var(--kopf); color: #1f4f7a; display: grid; place-items: center; }
+  .leer .gross .ic { width: 40px; height: 40px; }
+  .leer strong { display: block; color: var(--text); font-size: 1.05rem; margin-bottom: 4px; }
+
+  /* Packliste */
+  .abschnitt { margin-bottom: 12px; }
+  .abschnitt h3 { margin: 0 0 4px; font-size: 1rem; display: flex; align-items: center; gap: 10px; }
+  .abschnitt h3 .ht { flex: 1; }
+  .punkt { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--rand); }
+  .punkt:last-child { border-bottom: none; }
+  .punkt label.haken { flex: 1; display: flex; align-items: center; gap: 12px; padding: 12px 4px; min-height: 52px; font-size: 1.05rem; color: var(--text); cursor: pointer; }
+  .punkt input[type=checkbox] { width: 26px; height: 26px; flex: 0 0 26px; accent-color: #7cc28b; margin: 0; }
+  .punkt.erledigt .name { text-decoration: line-through; color: var(--grau); }
+  .punkt .menge { color: var(--grau); font-size: .95rem; }
+  .punkt button { background: transparent; border: none; padding: 10px 8px; flex: none; color: var(--grau); }
+  .punkt label.haken { min-width: 0; }
+  .punkt .name { min-width: 0; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
+  .punkt button .ic { width: 20px; height: 20px; }
+  #listeKategorie { display: inline-flex; align-items: center; gap: 6px; }
+  .aktionen { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .hinweis { font-size: .9rem; color: var(--grau); margin: 6px 0 0; }
+  .meldung { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--text); color: #fff; padding: 10px 16px; border-radius: 8px; font-size: .95rem; max-width: 90%; z-index: 10; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11A8 8 0 0 0 5.6 6.4M4 3v4.5h4.5"/><path d="M4 13a8 8 0 0 0 14.4 4.6M20 21v-4.5h-4.5"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 4.5 5-4.5"/><path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7 8.5 12 4l5 4.5"/><path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 15h18M9.5 4v16"/></symbol>
+  <symbol id="i-koffer" viewBox="0 0 24 24"><rect x="3.5" y="7" width="17" height="13" rx="2.5"/><path d="M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7M8 7v13M16 7v13"/></symbol>
+  <symbol id="s-kleidung" viewBox="0 0 24 24"><path d="M9 3.5 4 6l-1.5 5 3 1L6 21h12l.5-9 3-1L20 6l-5-2.5a3 3 0 0 1-6 0z"/></symbol>
+  <symbol id="s-hygiene" viewBox="0 0 24 24"><path d="M12 3c3.5 4.3 6 7.6 6 11a6 6 0 0 1-12 0c0-3.4 2.5-6.7 6-11z"/><path d="M9.5 15a2.5 2.5 0 0 0 2.5 2.5"/></symbol>
+  <symbol id="s-technik" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.5V21"/></symbol>
+  <symbol id="s-dokumente" viewBox="0 0 24 24"><path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="s-essen" viewBox="0 0 24 24"><path d="M4 9h13v4.5a5.5 5.5 0 0 1-5.5 5.5h-2A5.5 5.5 0 0 1 4 13.5z"/><path d="M17 10.5h1.5a2.5 2.5 0 0 1 0 5H17M8 3.5v2.5M12 3.5v2.5"/></symbol>
+  <symbol id="s-medizin" viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="14" rx="2.5"/><path d="M9 6V4h6v2M12 10v6M9 13h6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <!-- Kategorien -->
+  <symbol id="k-urlaub" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="k-sport" viewBox="0 0 24 24"><path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></symbol>
+  <symbol id="k-kapelle" viewBox="0 0 24 24"><path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/><path d="M9 9.5l11-2"/></symbol>
+  <symbol id="k-sonstiges" viewBox="0 0 24 24"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.4"/></symbol>
+</svg>
+<header>
+  <button id="zurueck" hidden aria-label="Zurück"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+  <span class="logo" id="logo"><svg class="ic" aria-hidden="true"><use href="#i-koffer"/></svg></span>
+  <span class="titel" id="titel">Packlisten</span>
+</header>
+
+<!-- Startseite: alle Listen nach Kategorie -->
+<main id="startansicht">
+  <div class="karte">
+    <label for="neuName">Neue Packliste</label>
+    <input id="neuName" placeholder="z. B. Sommerurlaub">
+    <div class="katwahl" id="neuKategorie" role="radiogroup" aria-label="Kategorie"></div>
+    <div id="vorlagenBereich">
+      <label class="unterlabel">Vorlage</label>
+      <div class="vorlagenwahl" id="vorlagenWahl"></div>
+    </div>
+    <div class="zeile">
+      <button id="neuAnlegen" class="primaer"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Anlegen</button>
+    </div>
+  </div>
+  <div id="uebersicht"></div>
+</main>
+
+<!-- Eine Packliste -->
+<main id="listenansicht" hidden>
+  <div class="karte">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <span id="listeKategorie" class="hinweis" style="margin:0"></span>
+      <span class="zaehler" id="listeZaehler"></span>
+    </div>
+    <div class="balken"><div id="listeBalken"></div></div>
+    <div class="tagezeile" id="tageZeile" hidden>
+      <span class="was">Reisedauer</span>
+      <button id="tageMinus" aria-label="Einen Tag weniger">−</button>
+      <input id="tage" type="number" min="1" max="60" inputmode="numeric" aria-label="Tage">
+      <button id="tagePlus" aria-label="Einen Tag mehr">+</button>
+      <span>Tage</span>
+    </div>
+    <p class="hinweis" id="tageHinweis" hidden></p>
+  </div>
+
+  <div class="karte">
+    <label for="punktName" id="punktFormTitel">Neuer Punkt</label>
+    <input id="punktName" placeholder="z. B. Badehose">
+    <div class="zeile">
+      <input id="punktMenge" class="schmal" placeholder="Menge" inputmode="numeric" aria-label="Menge">
+      <input id="punktAbschnitt" placeholder="Abschnitt, z. B. Kleidung" list="abschnittVorschlaege" aria-label="Abschnitt">
+      <datalist id="abschnittVorschlaege"></datalist>
+    </div>
+    <label class="protag" id="proTagWahl" hidden>
+      <input type="checkbox" id="punktProTag">
+      Menge gilt pro Tag (rechnet mit der Reisedauer)
+    </label>
+    <div class="zeile">
+      <button id="punktSpeichern" class="primaer"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span>Hinzufügen</span></button>
+      <button id="punktAbbrechen" class="leise" hidden>Abbrechen</button>
+    </div>
+  </div>
+
+  <div class="zeile" style="margin:0 0 12px">
+    <button id="zuruecksetzen" class="primaer"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>Alle Haken zurücksetzen</button>
+  </div>
+  <label style="display:flex;align-items:center;gap:10px;margin:0 4px 12px;font-size:1rem;color:var(--text)">
+    <input type="checkbox" id="erledigteAus" style="width:22px;height:22px">
+    Erledigte ausblenden
+  </label>
+
+  <div id="punkte"></div>
+
+  <div class="karte">
+    <strong>Liste verwalten</strong>
+    <div class="aktionen" style="margin-top:10px">
+      <button id="kopieren" class="leise"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>Kopieren</button>
+      <button id="umbenennen" class="leise"><svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg>Umbenennen</button>
+      <select id="kategorieAendern" aria-label="Kategorie ändern"></select>
+      <button id="listeExport" class="leise"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg>Liste teilen</button>
+    </div>
+    <div class="zeile">
+      <button id="listeLoeschen" class="leise"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>Liste löschen</button>
+    </div>
+  </div>
+</main>
+
+<footer class="karte" id="sicherung">
+  <strong>Daten sichern</strong>
+  <p style="margin:6px 0 10px">Deine Daten bleiben nur auf diesem Gerät. Exportiere sie regelmäßig als Sicherung.</p>
+  <div class="zeile">
+    <button id="export"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Export (JSON)</button>
+    <button id="csv"><svg class="ic" aria-hidden="true"><use href="#i-table"/></svg>Excel/CSV</button>
+  </div>
+  <div class="zeile">
+    <button id="importKnopf"><svg class="ic" aria-hidden="true"><use href="#i-upload"/></svg>Import</button>
+    <input type="file" id="importDatei" accept=".json,application/json" hidden>
+  </div>
+  <p class="hinweis">Import erkennt beides: eine komplette Sicherung (ersetzt alle Listen) oder eine einzelne geteilte Liste (wird dazugefügt).</p>
+</footer>
+
+<div class="meldung" id="meldung" hidden></div>
+
+<script src="vorlagen.js"></script>
+<script>
+  // Eindeutiger Speichername dieser App
+  const SPEICHER = 'packliste-daten';
+  const KATEGORIEN = ['Urlaub', 'Sport', 'Kapelle', 'Sonstiges'];
+  const OHNE_ABSCHNITT = 'Sonstiges';
+
+  let daten = laden();
+  let offeneListe = null;   // id der geöffneten Liste
+  let bearbeitePunkt = null; // id des Punkts, der gerade bearbeitet wird
+
+  const $ = id => document.getElementById(id);
+  const ic = id => '<svg class="ic" aria-hidden="true"><use href="#' + id + '"/></svg>';
+  const katSchluessel = kat => (KATEGORIEN.includes(kat) ? kat : 'Sonstiges').toLowerCase();
+  const katIc = kat => ic('k-' + katSchluessel(kat));
+  function kachel(symbol, farbe, klein) {
+    const k = document.createElement('span');
+    k.className = 'kachel ' + farbe + (klein ? ' klein' : '');
+    k.innerHTML = ic(symbol);
+    return k;
+  }
+  // Abschnitte bekommen ein passendes Symbol, wenn der Name bekannt klingt
+  const ABSCHNITT_SYMBOLE = [
+    [/kleid|wäsche|jacke|shirt|hose|schuh|tracht|uniform|mütze/i, 's-kleidung'],
+    [/hygien|bad|kosmetik|pflege|dusch|zahn|wasch/i, 's-hygiene'],
+    [/noten|musik|instrument|mundstück|lyra/i, 'k-kapelle'],
+    [/technik|elektr|lade|kabel|handy|akku|kamera/i, 's-technik'],
+    [/dokument|papier|ausweis|pass|ticket|geld|karte|unterlag/i, 's-dokumente'],
+    [/essen|proviant|trink|snack|küche|vesper/i, 's-essen'],
+    [/medi|apothek|hilfe|tablett|pflaster/i, 's-medizin'],
+    [/sport|training|schwimm|fitness|lauf|ball/i, 'k-sport'],
+    [/strand|sonne|urlaub|reise/i, 'k-urlaub']
+  ];
+  function abschnittKachel(name) {
+    const treffer = ABSCHNITT_SYMBOLE.find(([re]) => re.test(name));
+    let h = 0;
+    for (const z of name) h = (h * 31 + z.charCodeAt(0)) % 997;
+    return kachel(treffer ? treffer[1] : 'k-sonstiges', 'f-' + (h % 6), true);
+  }
+
+  function neueId() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+
+  function laden() {
+    try {
+      const d = JSON.parse(localStorage.getItem(SPEICHER));
+      if (d && Array.isArray(d.listen)) return d;
+    } catch {}
+    return { version: 1, listen: [] };
+  }
+  function speichern() {
+    try { localStorage.setItem(SPEICHER, JSON.stringify(daten)); } catch {}
+    anzeigen();
+  }
+
+  function meldung(text) {
+    const m = $('meldung');
+    m.textContent = text;
+    m.hidden = false;
+    clearTimeout(meldung.t);
+    meldung.t = setTimeout(() => m.hidden = true, 2500);
+  }
+
+  // Menge eines Punkts: fest oder aus der Reisedauer gerechnet
+  function mengeRoh(p, liste) {
+    if (!p.regel || !liste.tage) return null;
+    return Math.ceil(liste.tage * p.regel.proTag - 1e-9) + (p.regel.plus || 0);
+  }
+  function mengeVon(p, liste) {
+    const roh = mengeRoh(p, liste);
+    if (roh === null) return p.menge || '';
+    return String(Math.max(1, p.regel.max ? Math.min(roh, p.regel.max) : roh));
+  }
+  function regelPruefen(r) {
+    if (!r || !(+r.proTag > 0)) return undefined;
+    return { proTag: +r.proTag, plus: +r.plus || 0, max: +r.max > 0 ? +r.max : null };
+  }
+  function brauchtTage(liste) {
+    return liste.kategorie === 'Urlaub' || liste.punkte.some(p => p.regel);
+  }
+
+  function fortschritt(liste) {
+    const gesamt = liste.punkte.length;
+    const fertig = liste.punkte.filter(p => p.erledigt).length;
+    return { gesamt, fertig, prozent: gesamt ? Math.round(fertig / gesamt * 100) : 0 };
+  }
+
+  function balken(prozent) {
+    const b = document.createElement('div');
+    b.className = 'balken';
+    const f = document.createElement('div');
+    f.style.width = prozent + '%';
+    b.append(f);
+    return b;
+  }
+
+  function kategorieOptionen(select, gewaehlt) {
+    select.innerHTML = '';
+    KATEGORIEN.forEach(k => {
+      const o = document.createElement('option');
+      o.value = k; o.textContent = k;
+      if (k === gewaehlt) o.selected = true;
+      select.append(o);
+    });
+  }
+
+  function aktuelleListe() {
+    return daten.listen.find(l => l.id === offeneListe);
+  }
+
+  // ---------- Navigation über die Adresszeile, damit "Zurück" am Handy funktioniert ----------
+  function routeLesen() {
+    const m = location.hash.match(/^#liste=(.+)$/);
+    offeneListe = m && daten.listen.some(l => l.id === m[1]) ? m[1] : null;
+    punktFormLeeren();
+    $('punktAbschnitt').value = '';
+    anzeigen();
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', routeLesen);
+
+  function oeffne(id) { location.hash = 'liste=' + id; }
+  function zurStart() { location.hash = ''; }
+
+  // ---------- Anzeige ----------
+  function anzeigen() {
+    const liste = aktuelleListe();
+    $('startansicht').hidden = !!liste;
+    $('listenansicht').hidden = !liste;
+    $('zurueck').hidden = !liste;
+    $('logo').hidden = !!liste;
+    if (liste) zeigeListe(liste); else zeigeStart();
+  }
+
+  function zeigeStart() {
+    $('titel').textContent = 'Packlisten';
+    document.title = 'Packlisten';
+    const ue = $('uebersicht');
+    ue.innerHTML = '';
+    if (!daten.listen.length) {
+      ue.innerHTML = '<div class="leer"><div class="gross">' + ic('i-koffer') + '</div><strong>Noch keine Packliste</strong>Wähle oben eine Kategorie und eine Vorlage – oder lege eine leere Liste an.</div>';
+      return;
+    }
+    KATEGORIEN.forEach(kat => {
+      const listen = daten.listen
+        .filter(l => (KATEGORIEN.includes(l.kategorie) ? l.kategorie : 'Sonstiges') === kat)
+        .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+      if (!listen.length) return;
+      const h = document.createElement('h2');
+      h.className = 'f-' + katSchluessel(kat);
+      h.innerHTML = katIc(kat);
+      h.append(kat);
+      ue.append(h);
+      listen.forEach(l => {
+        const f = fortschritt(l);
+        const k = document.createElement('button');
+        k.className = 'listenkarte f-' + katSchluessel(l.kategorie);
+        const mitte = document.createElement('div');
+        mitte.className = 'mitte';
+        const kopf = document.createElement('div');
+        kopf.className = 'kopfzeile';
+        const n = document.createElement('span');
+        n.textContent = l.name;
+        const z = document.createElement('span');
+        z.className = 'zaehler';
+        z.textContent = f.gesamt ? f.fertig + ' von ' + f.gesamt : 'leer';
+        kopf.append(n, z);
+        mitte.append(kopf, balken(f.prozent));
+        k.append(kachel('k-' + katSchluessel(l.kategorie), 'f-' + katSchluessel(l.kategorie)), mitte);
+        k.onclick = () => oeffne(l.id);
+        ue.append(k);
+      });
+    });
+  }
+
+  function zeigeListe(liste) {
+    $('titel').textContent = liste.name;
+    document.title = liste.name + ' – Packlisten';
+    $('listeKategorie').innerHTML = '';
+    $('listeKategorie').append(kachel('k-' + katSchluessel(liste.kategorie), 'f-' + katSchluessel(liste.kategorie), true), liste.kategorie);
+    const f = fortschritt(liste);
+    $('listeZaehler').textContent = f.gesamt
+      ? (f.fertig === f.gesamt ? 'Alles gepackt · ' : '') + f.fertig + ' von ' + f.gesamt
+      : 'noch keine Punkte';
+    $('listeBalken').style.width = f.prozent + '%';
+    const mitTagen = brauchtTage(liste);
+    if (mitTagen && !liste.tage) liste.tage = 7;
+    $('tageZeile').hidden = !mitTagen;
+    $('proTagWahl').hidden = !mitTagen;
+    if (mitTagen) {
+      if (document.activeElement !== $('tage')) $('tage').value = liste.tage;
+      const gedeckelt = liste.punkte.some(p => p.regel && p.regel.max && mengeRoh(p, liste) > p.regel.max);
+      $('tageHinweis').hidden = !gedeckelt;
+      $('tageHinweis').textContent = 'Einige Mengen sind gedeckelt – bei dieser Länge einmal unterwegs waschen.';
+    } else {
+      $('tageHinweis').hidden = true;
+    }
+    kategorieOptionen($('kategorieAendern'), liste.kategorie);
+
+    // Abschnitte in Reihenfolge des ersten Auftretens
+    const abschnitte = [];
+    liste.punkte.forEach(p => {
+      const a = p.abschnitt || OHNE_ABSCHNITT;
+      if (!abschnitte.includes(a)) abschnitte.push(a);
+    });
+    const dl = $('abschnittVorschlaege');
+    dl.innerHTML = '';
+    abschnitte.forEach(a => { const o = document.createElement('option'); o.value = a; dl.append(o); });
+
+    const ausblenden = $('erledigteAus').checked;
+    const box = $('punkte');
+    box.innerHTML = '';
+    if (!liste.punkte.length) {
+      box.innerHTML = '<div class="karte leer">Noch keine Punkte. Füge oben welche hinzu.</div>';
+      return;
+    }
+    abschnitte.forEach(a => {
+      const alle = liste.punkte.filter(p => (p.abschnitt || OHNE_ABSCHNITT) === a);
+      // offene zuerst, erledigte ans Ende (Reihenfolge sonst wie angelegt)
+      const sichtbar = [...alle.filter(p => !p.erledigt), ...(ausblenden ? [] : alle.filter(p => p.erledigt))];
+      const fertig = alle.filter(p => p.erledigt).length;
+      const karte = document.createElement('div');
+      karte.className = 'karte abschnitt';
+      const h = document.createElement('h3');
+      const ht = document.createElement('span');
+      ht.className = 'ht';
+      ht.textContent = a;
+      const hz = document.createElement('span');
+      hz.className = 'zaehler';
+      hz.textContent = fertig + ' von ' + alle.length;
+      h.append(abschnittKachel(a), ht, hz);
+      karte.append(h);
+      if (!sichtbar.length) {
+        const p = document.createElement('p');
+        p.className = 'hinweis';
+        p.textContent = 'Alles gepackt.';
+        karte.append(p);
+      }
+      const ul = document.createElement('ul');
+      sichtbar.forEach(p => ul.append(punktZeile(p, liste)));
+      karte.append(ul);
+      box.append(karte);
+    });
+  }
+
+  function punktZeile(p, liste) {
+    const li = document.createElement('li');
+    li.className = 'punkt' + (p.erledigt ? ' erledigt' : '');
+    const lab = document.createElement('label');
+    lab.className = 'haken';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = !!p.erledigt;
+    cb.onchange = () => { p.erledigt = cb.checked; speichern(); };
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = p.name;
+    lab.append(cb, name);
+    const menge = mengeVon(p, liste);
+    if (menge) {
+      const m = document.createElement('span');
+      m.className = 'menge' + (p.regel && liste.tage ? ' rechnet' : '');
+      m.textContent = menge + '×';
+      if (p.regel) m.title = 'Rechnet mit der Reisedauer';
+      name.prepend(m, ' ');
+    }
+    const bearb = document.createElement('button');
+    bearb.innerHTML = ic('i-edit');
+    bearb.setAttribute('aria-label', 'Bearbeiten');
+    bearb.onclick = () => punktBearbeiten(p);
+    const del = document.createElement('button');
+    del.innerHTML = ic('i-x');
+    del.setAttribute('aria-label', 'Löschen');
+    del.onclick = () => {
+      if (!confirm('„' + p.name + '“ löschen?')) return;
+      const l = aktuelleListe();
+      l.punkte = l.punkte.filter(x => x.id !== p.id);
+      if (bearbeitePunkt === p.id) punktFormLeeren();
+      speichern();
+    };
+    li.append(lab, bearb, del);
+    return li;
+  }
+
+  // ---------- Listen anlegen und verwalten ----------
+  // Kategorie-Kacheln für neue Listen
+  KATEGORIEN.forEach((k, i) => {
+    const lab = document.createElement('label');
+    lab.className = 'f-' + k.toLowerCase();
+    lab.innerHTML = '<input type="radio" name="neuKat" value="' + k + '"' + (i === 0 ? ' checked' : '') + '>' + katIc(k);
+    lab.append(k);
+    lab.querySelector('input').onchange = () => { gewaehlteVorlage = null; vorlagenZeigen(); };
+    $('neuKategorie').append(lab);
+  });
+
+  let gewaehlteVorlage = null;
+  const neuKat = () => document.querySelector('input[name=neuKat]:checked').value;
+
+  function vorlagenZeigen() {
+    const kat = neuKat();
+    const passende = VORLAGEN.filter(v => v.kategorie === kat);
+    const box = $('vorlagenWahl');
+    box.className = 'vorlagenwahl f-' + katSchluessel(kat);
+    box.innerHTML = '';
+    $('vorlagenBereich').hidden = !passende.length;
+    [null, ...passende].forEach(v => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = v ? v.name : 'Leere Liste';
+      if (v === gewaehlteVorlage) b.className = 'an';
+      b.onclick = () => { gewaehlteVorlage = v; vorlagenZeigen(); };
+      box.append(b);
+    });
+    $('neuName').placeholder = gewaehlteVorlage ? gewaehlteVorlage.name : 'z. B. ' + ({ Urlaub: 'Sommerurlaub', Sport: 'Fitnessstudio', Kapelle: 'Auftritt Frühjahrskonzert', Sonstiges: 'Umzug' })[kat];
+  }
+
+  function ausVorlage(v) {
+    const punkte = [];
+    Object.entries(v.abschnitte).forEach(([abschnitt, liste]) => liste.forEach(e => {
+      const [name, wert] = Array.isArray(e) ? e : [e];
+      const p = { id: neueId(), name, menge: '', abschnitt, erledigt: false };
+      if (typeof wert === 'number') p.menge = String(wert);
+      else if (wert) p.regel = regelPruefen(wert);
+      punkte.push(p);
+    }));
+    return punkte;
+  }
+  vorlagenZeigen();
+
+  $('neuAnlegen').onclick = () => {
+    const name = $('neuName').value.trim() || (gewaehlteVorlage ? gewaehlteVorlage.name : '');
+    if (!name) { $('neuName').focus(); return; }
+    const v = gewaehlteVorlage;
+    const l = { id: neueId(), name, kategorie: neuKat(), punkte: v ? ausVorlage(v) : [] };
+    if (v && v.tage) l.tage = v.tage;
+    else if (l.kategorie === 'Urlaub') l.tage = 7;
+    daten.listen.push(l);
+    $('neuName').value = '';
+    gewaehlteVorlage = null;
+    vorlagenZeigen();
+    speichern();
+    oeffne(l.id);
+  };
+  $('neuName').onkeydown = e => { if (e.key === 'Enter') $('neuAnlegen').click(); };
+
+  $('zurueck').onclick = zurStart;
+
+  $('zuruecksetzen').onclick = () => {
+    const l = aktuelleListe();
+    if (!l.punkte.some(p => p.erledigt)) { meldung('Es ist nichts abgehakt.'); return; }
+    if (!confirm('Alle Haken in „' + l.name + '“ zurücksetzen?')) return;
+    l.punkte.forEach(p => p.erledigt = false);
+    speichern();
+    meldung('Alle Haken zurückgesetzt.');
+  };
+
+  $('erledigteAus').onchange = anzeigen;
+
+  function tageSetzen(n) {
+    const l = aktuelleListe();
+    l.tage = Math.min(60, Math.max(1, Math.round(n) || 1));
+    $('tage').value = l.tage;
+    speichern();
+  }
+  $('tageMinus').onclick = () => tageSetzen(aktuelleListe().tage - 1);
+  $('tagePlus').onclick = () => tageSetzen(aktuelleListe().tage + 1);
+  $('tage').onchange = e => tageSetzen(+e.target.value);
+
+  $('kopieren').onclick = () => {
+    const l = aktuelleListe();
+    const name = prompt('Name der Kopie:', l.name + ' (Kopie)');
+    if (!name || !name.trim()) return;
+    const kopie = {
+      id: neueId(), name: name.trim(), kategorie: l.kategorie, tage: l.tage,
+      punkte: l.punkte.map(p => ({ ...JSON.parse(JSON.stringify(p)), id: neueId(), erledigt: false }))
+    };
+    daten.listen.push(kopie);
+    speichern();
+    oeffne(kopie.id);
+    meldung('Kopie angelegt – alle Haken sind leer.');
+  };
+
+  $('umbenennen').onclick = () => {
+    const l = aktuelleListe();
+    const name = prompt('Neuer Name:', l.name);
+    if (!name || !name.trim()) return;
+    l.name = name.trim();
+    speichern();
+  };
+
+  $('kategorieAendern').onchange = e => {
+    const l = aktuelleListe();
+    l.kategorie = e.target.value;
+    if (l.kategorie === 'Urlaub' && !l.tage) l.tage = 7;
+    speichern();
+  };
+
+  $('listeLoeschen').onclick = () => {
+    const l = aktuelleListe();
+    if (!confirm('Packliste „' + l.name + '“ mit allen Punkten löschen? Das lässt sich nicht rückgängig machen.')) return;
+    daten.listen = daten.listen.filter(x => x.id !== l.id);
+    speichern();
+    location.hash = '';
+  };
+
+  // ---------- Punkte anlegen und bearbeiten ----------
+  function punktFormLeeren() {
+    bearbeitePunkt = null;
+    $('punktName').value = '';
+    $('punktMenge').value = '';
+    $('punktProTag').checked = false;
+    $('punktFormTitel').textContent = 'Neuer Punkt';
+    $('punktSpeichern').innerHTML = ic('i-plus') + 'Hinzufügen';
+    $('punktAbbrechen').hidden = true;
+  }
+
+  function punktBearbeiten(p) {
+    bearbeitePunkt = p.id;
+    $('punktName').value = p.name;
+    $('punktMenge').value = p.regel ? String(p.regel.proTag).replace('.', ',') : (p.menge || '');
+    $('punktProTag').checked = !!p.regel;
+    $('punktAbschnitt').value = p.abschnitt || '';
+    $('punktFormTitel').textContent = 'Punkt bearbeiten';
+    $('punktSpeichern').innerHTML = ic('i-check') + 'Speichern';
+    $('punktAbbrechen').hidden = false;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    $('punktName').focus();
+  }
+
+  $('punktSpeichern').onclick = () => {
+    const l = aktuelleListe();
+    const name = $('punktName').value.trim();
+    if (!name) { $('punktName').focus(); return; }
+    let menge = $('punktMenge').value.trim();
+    const abschnitt = $('punktAbschnitt').value.trim();
+    const vorhanden = l.punkte.find(p => p.id === bearbeitePunkt);
+    let regel;
+    if ($('punktProTag').checked && !$('proTagWahl').hidden) {
+      const proTag = parseFloat(menge.replace(',', '.')) || 1;
+      // unveränderte Vorlagen-Regel (mit Zuschlag und Obergrenze) behalten
+      regel = vorhanden && vorhanden.regel && vorhanden.regel.proTag === proTag ? vorhanden.regel : { proTag, plus: 0, max: null };
+      menge = '';
+    }
+    if (vorhanden) {
+      Object.assign(vorhanden, { name, menge, abschnitt });
+      if (regel) vorhanden.regel = regel; else delete vorhanden.regel;
+    } else {
+      const neu = { id: neueId(), name, menge, abschnitt, erledigt: false };
+      if (regel) neu.regel = regel;
+      l.punkte.push(neu);
+    }
+    punktFormLeeren(); // Abschnitt bleibt stehen, damit man schnell weitere Punkte im selben Abschnitt eingeben kann
+    speichern();
+    $('punktName').focus();
+  };
+  $('punktName').onkeydown = e => { if (e.key === 'Enter') $('punktSpeichern').click(); };
+  $('punktAbbrechen').onclick = punktFormLeeren;
+
+  // ---------- Export und Import ----------
+  function herunterladen(inhalt, dateiname, typ) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([inhalt], { type: typ }));
+    a.download = dateiname;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  function dateiname(text) {
+    return text.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'liste';
+  }
+
+  $('export').onclick = () =>
+    herunterladen(JSON.stringify(daten, null, 2), SPEICHER + '.json', 'application/json');
+
+  $('csv').onclick = () => {
+    const zeilen = [['Liste', 'Kategorie', 'Abschnitt', 'Punkt', 'Menge', 'Gepackt']];
+    daten.listen.forEach(l => l.punkte.forEach(p =>
+      zeilen.push([l.name, l.kategorie, p.abschnitt || OHNE_ABSCHNITT, p.name, mengeVon(p, l), p.erledigt ? 'ja' : 'nein'])));
+    const csv = zeilen.map(z => z.map(w => '"' + String(w).replace(/"/g, '""') + '"').join(';')).join('\n');
+    herunterladen('﻿' + csv, SPEICHER + '.csv', 'text/csv');
+  };
+
+  // Einzelne Liste teilen: ohne Haken, damit der Empfänger frisch startet
+  $('listeExport').onclick = () => {
+    const l = aktuelleListe();
+    const teil = {
+      typ: 'packliste',
+      version: 1,
+      liste: {
+        name: l.name, kategorie: l.kategorie, tage: l.tage,
+        punkte: l.punkte.map(p => ({ name: p.name, menge: p.menge || '', abschnitt: p.abschnitt || '', ...(p.regel ? { regel: p.regel } : {}) }))
+      }
+    };
+    herunterladen(JSON.stringify(teil, null, 2), 'packliste-' + dateiname(l.name) + '.json', 'application/json');
+  };
+
+  function listePruefen(l) {
+    if (!l || typeof l.name !== 'string' || !Array.isArray(l.punkte)) throw new Error();
+    return {
+      id: neueId(),
+      name: l.name,
+      kategorie: KATEGORIEN.includes(l.kategorie) ? l.kategorie : 'Sonstiges',
+      ...(+l.tage > 0 ? { tage: Math.min(60, Math.round(+l.tage)) } : {}),
+      punkte: l.punkte.filter(p => p && typeof p.name === 'string').map(p => {
+        const regel = regelPruefen(p.regel);
+        return { id: neueId(), name: p.name, menge: String(p.menge || ''), abschnitt: String(p.abschnitt || ''), erledigt: !!p.erledigt, ...(regel ? { regel } : {}) };
+      })
+    };
+  }
+
+  $('importKnopf').onclick = () => $('importDatei').click();
+  $('importDatei').onchange = async (ev) => {
+    const datei = ev.target.files[0];
+    if (!datei) return;
+    try {
+      const neu = JSON.parse(await datei.text());
+      if (neu && neu.typ === 'packliste') {
+        const l = listePruefen(neu.liste);
+        l.punkte.forEach(p => p.erledigt = false);
+        if (daten.listen.some(x => x.name === l.name)) l.name += ' (importiert)';
+        daten.listen.push(l);
+        speichern();
+        oeffne(l.id);
+        meldung('Liste „' + l.name + '“ hinzugefügt.');
+      } else if (neu && Array.isArray(neu.listen)) {
+        if (daten.listen.length && !confirm('Komplette Sicherung importieren? Alle Listen auf diesem Gerät werden ersetzt.')) { ev.target.value = ''; return; }
+        daten = { version: 1, listen: neu.listen.map(listePruefen) };
+        speichern();
+        location.hash = '';
+        meldung(daten.listen.length + ' Listen importiert.');
+      } else {
+        throw new Error();
+      }
+    } catch {
+      meldung('Import fehlgeschlagen – keine gültige Datei');
+    }
+    ev.target.value = '';
+  };
+
+  routeLesen();
+</script>
+</body>
+</html>

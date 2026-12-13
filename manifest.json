@@ -1,0 +1,12 @@
+{
+  "name": "Meine Apps",
+  "short_name": "Apps",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f8f9fa",
+  "theme_color": "#cfe3f5",
+  "lang": "de",
+  "icons": [
+    { "src": "wochenplaner/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

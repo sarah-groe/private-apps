@@ -1,0 +1,13 @@
+{
+  "name": "Wochenplaner",
+  "short_name": "Wochenplaner",
+  "description": "Essen, Vorräte, Einkauf, Haushaltsaufgaben und Routine in einem Wochenplan",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f8f9fa",
+  "theme_color": "#cfe3f5",
+  "lang": "de",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "name": "Meine App",
+  "short_name": "Meine App",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f8f9fa",
+  "theme_color": "#cfe3f5",
+  "lang": "de"
+}

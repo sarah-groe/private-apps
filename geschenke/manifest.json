@@ -1,0 +1,12 @@
+{
+  "name": "Geschenkeliste",
+  "short_name": "Geschenke",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#fbfaf7",
+  "theme_color": "#cfe3f5",
+  "lang": "de",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

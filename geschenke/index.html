@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geschenkeliste</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="theme-color" content="#cfe3f5">
+<style>
+  :root {
+    --hintergrund: #fbfaf7;
+    --kopf: #cfe3f5;        /* Pastellblau */
+    --eingabe: #f4f5f7;     /* sehr hell, neutral */
+    --ergebnis: #d8f0dc;    /* Pastellgrün */
+    --akzent: #e3e8ee;      /* helles Blaugrau */
+    --hinweis: #fbeccb;     /* Pastellgelb */
+    --text: #33363b;
+    --leise: #6b6e73;
+    --rand: #e3e1da;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: var(--hintergrund); color: var(--text); }
+  header { background: var(--kopf); padding: 16px; font-size: 1.3rem; font-weight: 600; }
+  main { padding: 16px; max-width: 600px; margin: 0 auto; }
+  h2 { font-size: 1.05rem; margin: 0 0 8px; }
+  label { display: block; font-size: .9rem; margin-top: 8px; }
+  .karte { background: #fff; border: 1px solid var(--rand); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  input, select, textarea { width: 100%; padding: 12px; font-size: 1rem; border: 1px solid var(--rand); border-radius: 8px; background: var(--eingabe); color: var(--text); }
+  button { padding: 12px 16px; font-size: 1rem; border: none; border-radius: 8px; background: var(--akzent); color: var(--text); cursor: pointer; }
+  button.leise { background: #f1efe9; }
+  .ergebnis { background: var(--ergebnis); border-radius: 8px; padding: 12px; font-weight: 600; margin-top: 10px; }
+  .hinweis { background: var(--hinweis); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; font-weight: 600; }
+  .hinweis p { margin: 4px 0; }
+  .zeile { display: flex; gap: 8px; margin-top: 8px; }
+  .zeile > * { flex: 1; min-width: 0; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  .leise-text { color: var(--leise); font-size: .9rem; }
+  /* Geburtstagsübersicht */
+  .geb li { display: flex; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--rand); }
+  .geb li:last-child { border-bottom: none; }
+  .tage { white-space: nowrap; font-weight: 600; }
+  .bald { background: var(--hinweis); border-radius: 6px; padding: 0 6px; }
+  /* Personen */
+  details.person > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 600; font-size: 1.05rem; padding: 4px 0; }
+  details.person > summary::-webkit-details-marker { display: none; }
+  details.person > summary::after { content: '▸'; color: var(--leise); }
+  details.person[open] > summary::after { content: '▾'; }
+  .idee { border-top: 1px solid var(--rand); padding: 10px 0; }
+  .idee input.titel { font-weight: 600; }
+  .marke { display: inline-block; font-size: .8rem; padding: 2px 8px; border-radius: 10px; background: var(--kopf); }
+  .status-gekauft { background: var(--ergebnis); }
+  details.verlauf { margin-top: 10px; }
+  details.verlauf summary { cursor: pointer; padding: 8px 0; color: var(--leise); }
+  .verlauf li { padding: 6px 0; border-bottom: 1px solid var(--rand); display: flex; justify-content: space-between; gap: 8px; }
+  footer { padding: 16px; max-width: 600px; margin: 0 auto; }
+  #meldung:empty { display: none; }
+</style>
+</head>
+<body>
+<header>🎁 Geschenkeliste</header>
+
+<main>
+  <div id="hinweise"></div>
+
+  <div class="karte">
+    <h2>Nächste Geburtstage</h2>
+    <ul class="geb" id="naechste"></ul>
+  </div>
+
+  <div class="ergebnis" id="gesamt" style="margin:0 0 12px"></div>
+
+  <details class="karte" id="personForm">
+    <summary style="cursor:pointer;font-weight:600" id="personFormTitel">+ Person anlegen</summary>
+    <label for="pName">Name</label>
+    <input id="pName" placeholder="z. B. Oma Hilde">
+    <div class="zeile">
+      <div>
+        <label for="pTag">Tag</label>
+        <input id="pTag" type="number" inputmode="numeric" min="1" max="31" placeholder="TT">
+      </div>
+      <div>
+        <label for="pMonat">Monat</label>
+        <select id="pMonat"></select>
+      </div>
+      <div>
+        <label for="pJahr">Jahr (optional)</label>
+        <input id="pJahr" type="number" inputmode="numeric" placeholder="JJJJ">
+      </div>
+    </div>
+    <label for="pBudget">Budget pro Jahr in € (optional)</label>
+    <input id="pBudget" inputmode="decimal" placeholder="z. B. 50">
+    <div class="zeile">
+      <button id="pSpeichern">Speichern</button>
+      <button id="pAbbrechen" class="leise">Abbrechen</button>
+    </div>
+    <p id="pFehler" class="leise-text"></p>
+  </details>
+
+  <div id="personen"></div>
+</main>
+
+<footer class="karte">
+  <strong>Daten sichern</strong>
+  <p style="margin:6px 0 10px">Deine Daten bleiben nur auf diesem Gerät. Exportiere sie regelmäßig als Sicherung.</p>
+  <div class="zeile">
+    <button id="export">Export (JSON)</button>
+    <button id="csv">Export (Excel/CSV)</button>
+  </div>
+  <div class="zeile">
+    <button id="importKnopf">Import</button>
+    <input type="file" id="importDatei" accept=".json,application/json" hidden>
+  </div>
+  <p id="meldung" class="leise-text"></p>
+</footer>
+
+<script>
+  // Eindeutiger Speichername dieser App
+  const SPEICHER = 'geschenkeliste-daten';
+  const HINWEIS_TAGE = 14;
+  const MONATE = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+  const ANLAESSE = ['Geburtstag', 'Weihnachten', 'Sonstiges'];
+  const STATUS = { idee: 'Idee', gekauft: 'Gekauft', verschenkt: 'Verschenkt' };
+
+  let daten = laden();
+  let bearbeiteId = null;          // Person, die gerade bearbeitet wird
+  const offen = new Set();         // aufgeklappte Personen
+
+  // ---------- Speichern / Laden ----------
+  function leer() { return { personen: [], ideen: [] }; }
+  function laden() {
+    try {
+      const d = JSON.parse(localStorage.getItem(SPEICHER));
+      return gueltig(d) ? d : leer();
+    } catch { return leer(); }
+  }
+  function gueltig(d) { return d && Array.isArray(d.personen) && Array.isArray(d.ideen); }
+  function speichern() {
+    try { localStorage.setItem(SPEICHER, JSON.stringify(daten)); } catch {}
+    anzeigen();
+  }
+  const neueId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  // ---------- Hilfen ----------
+  const euroFmt = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+  const euro = n => euroFmt.format(n || 0);
+  function zahl(text) {
+    const t = String(text ?? '').trim().replace(/\s|€/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
+    if (t === '') return null;
+    const n = Number(t);
+    return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : NaN;
+  }
+  const preisText = n => n == null ? '' : (Number.isInteger(n) ? String(n) : n.toFixed(2).replace('.', ','));
+  const heuteStr = () => { const h = new Date(); return h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0') + '-' + String(h.getDate()).padStart(2, '0'); };
+  const istSchaltjahr = j => (j % 4 === 0 && j % 100 !== 0) || j % 400 === 0;
+
+  function el(tag, props = {}, ...kinder) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === 'class') e.className = v;
+      else if (k.startsWith('on')) e[k] = v;
+      else if (k in e) e[k] = v;
+      else e.setAttribute(k, v);
+    }
+    for (const k of kinder) if (k != null) e.append(k);
+    return e;
+  }
+
+  // Nächster Geburtstag ab heute (29.2. wird in Nicht-Schaltjahren am 28.2. gefeiert)
+  function naechsterGeburtstag(p) {
+    const heute = new Date(); heute.setHours(0, 0, 0, 0);
+    const datumIn = j => {
+      const tag = (p.monat === 2 && p.tag === 29 && !istSchaltjahr(j)) ? 28 : p.tag;
+      return new Date(j, p.monat - 1, tag);
+    };
+    let jahr = heute.getFullYear();
+    let d = datumIn(jahr);
+    if (d < heute) { jahr++; d = datumIn(jahr); }
+    const tage = Math.round((d - heute) / 86400000);
+    const alter = p.jahr ? jahr - p.jahr : null;
+    return { datum: d, tage, alter };
+  }
+  function tageText(t) {
+    if (t === 0) return 'heute';
+    if (t === 1) return 'morgen';
+    return 'in ' + t + ' Tagen';
+  }
+  const datumKurz = p => String(p.tag).padStart(2, '0') + '.' + String(p.monat).padStart(2, '0') + '.' + (p.jahr ? p.jahr : '');
+  const ideenVon = id => daten.ideen.filter(i => i.personId === id);
+  const summe = liste => liste.reduce((s, i) => s + (i.preis || 0), 0);
+  const jahrVon = datum => datum ? Number(datum.slice(0, 4)) : null;
+  // Ausgegeben in einem Jahr: gekaufte und verschenkte Geschenke nach Kaufdatum
+  const ausgegeben = (liste, jahr) => summe(liste.filter(i => i.status !== 'idee' && jahrVon(i.gekauftAm) === jahr));
+
+  // ---------- Anzeige ----------
+  function anzeigen() {
+    const jahr = new Date().getFullYear();
+    const sortiert = daten.personen
+      .map(p => ({ p, n: naechsterGeburtstag(p) }))
+      .sort((a, b) => a.n.tage - b.n.tage || a.p.name.localeCompare(b.p.name, 'de'));
+
+    // Hinweise für die nächsten 14 Tage
+    const hinweise = document.getElementById('hinweise');
+    hinweise.innerHTML = '';
+    const bald = sortiert.filter(x => x.n.tage <= HINWEIS_TAGE);
+    if (bald.length) {
+      const box = el('div', { class: 'hinweis' });
+      bald.forEach(({ p, n }) => {
+        const ideen = ideenVon(p.id).filter(i => i.status !== 'verschenkt');
+        const gekauft = ideen.filter(i => i.status === 'gekauft').length;
+        const offeneIdeen = ideen.filter(i => i.status === 'idee').length;
+        let stand = gekauft ? `${gekauft} Geschenk${gekauft > 1 ? 'e' : ''} gekauft` : 'noch nichts gekauft';
+        if (offeneIdeen) stand += `, ${offeneIdeen} Idee${offeneIdeen > 1 ? 'n' : ''}`;
+        box.append(el('p', {}, `🎂 ${p.name} hat ${tageText(n.tage)} Geburtstag${n.alter != null ? ` (wird ${n.alter})` : ''} – ${stand}.`));
+      });
+      hinweise.append(box);
+    }
+
+    // Übersicht nächste Geburtstage
+    const naechste = document.getElementById('naechste');
+    naechste.innerHTML = '';
+    if (!sortiert.length) naechste.append(el('li', { class: 'leise-text' }, 'Noch keine Personen angelegt.'));
+    sortiert.slice(0, 5).forEach(({ p, n }) => {
+      const datum = n.datum.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
+      naechste.append(el('li', {},
+        el('span', {}, p.name, el('br'), el('span', { class: 'leise-text' }, datum + (n.alter != null ? ` · wird ${n.alter}` : ''))),
+        el('span', { class: 'tage' + (n.tage <= HINWEIS_TAGE ? ' bald' : '') }, tageText(n.tage))
+      ));
+    });
+
+    // Gesamtsumme
+    document.getElementById('gesamt').textContent =
+      `Ausgegeben ${jahr}: ${euro(ausgegeben(daten.ideen, jahr))} · Geplant (Ideen): ${euro(summe(daten.ideen.filter(i => i.status === 'idee')))}`;
+
+    // Personen
+    const box = document.getElementById('personen');
+    box.innerHTML = '';
+    sortiert.forEach(({ p, n }) => box.append(personKarte(p, n, jahr)));
+  }
+
+  function personKarte(p, n, jahr) {
+    const ideen = ideenVon(p.id);
+    const aktiv = ideen.filter(i => i.status !== 'verschenkt');
+    const verschenkt = ideen.filter(i => i.status === 'verschenkt')
+      .sort((a, b) => (b.verschenktAm || '').localeCompare(a.verschenktAm || ''));
+
+    const karte = el('details', { class: 'karte person', open: offen.has(p.id) });
+    karte.ontoggle = () => karte.open ? offen.add(p.id) : offen.delete(p.id);
+
+    karte.append(el('summary', {},
+      el('span', {}, p.name, ' ', el('span', { class: 'leise-text' }, `· ${aktiv.length} offen`)),
+      el('span', { class: 'leise-text' }, `🎂 ${tageText(n.tage)}`)
+    ));
+    karte.append(el('div', { class: 'leise-text' },
+      `Geburtstag: ${datumKurz(p)}${n.alter != null ? ` · wird ${n.alter}` : ''}`));
+
+    // Summen pro Person
+    const geplant = summe(aktiv);
+    const ausg = ausgegeben(ideen, jahr);
+    let text = `Offen + gekauft: ${euro(geplant)} · Ausgegeben ${jahr}: ${euro(ausg)}`;
+    if (p.budget != null) {
+      const rest = p.budget - ausg;
+      text += ` · Budget ${euro(p.budget)}, ${rest >= 0 ? 'übrig ' + euro(rest) : 'überschritten um ' + euro(-rest)}`;
+    }
+    karte.append(el('div', { class: 'ergebnis' }, text));
+
+    // Ideen
+    const liste = el('div', { style: 'margin-top:10px' });
+    aktiv.forEach(i => liste.append(ideeZeile(i)));
+    if (!aktiv.length) liste.append(el('p', { class: 'leise-text' }, 'Noch keine offenen Ideen.'));
+    karte.append(liste);
+
+    // Neue Idee
+    const titel = el('input', { placeholder: 'Neue Geschenkidee' });
+    const preis = el('input', { inputmode: 'decimal', placeholder: 'Preis €' });
+    const anlass = el('select', {}, ...ANLAESSE.map(a => el('option', { value: a }, a)));
+    const fehler = el('p', { class: 'leise-text' });
+    const hinzu = () => {
+      const t = titel.value.trim();
+      if (!t) { titel.focus(); return; }
+      const pr = zahl(preis.value);
+      if (Number.isNaN(pr)) { fehler.textContent = 'Bitte einen gültigen Preis eingeben, z. B. 19,90.'; return; }
+      daten.ideen.push({ id: neueId(), personId: p.id, titel: t, preis: pr, anlass: anlass.value, status: 'idee', erstellt: heuteStr(), gekauftAm: null, verschenktAm: null });
+      speichern();
+    };
+    titel.onkeydown = e => { if (e.key === 'Enter') hinzu(); };
+    karte.append(el('div', { style: 'border-top:1px solid var(--rand);padding-top:6px;margin-top:6px' },
+      el('label', {}, 'Neue Idee'),
+      titel,
+      el('div', { class: 'zeile' }, preis, anlass),
+      el('div', { class: 'zeile' }, el('button', { onclick: hinzu }, 'Idee hinzufügen')),
+      fehler
+    ));
+
+    // Verlauf
+    if (verschenkt.length) {
+      const vl = el('ul');
+      verschenkt.forEach(i => vl.append(el('li', {},
+        el('span', {}, i.titel, el('br'), el('span', { class: 'leise-text' },
+          `${i.anlass} ${jahrVon(i.verschenktAm) || ''}${i.preis != null ? ' · ' + euro(i.preis) : ''}`)),
+        el('button', { class: 'leise', style: 'padding:6px 10px', onclick: () => { i.status = 'gekauft'; i.verschenktAm = null; speichern(); } }, 'Zurück')
+      )));
+      karte.append(el('details', { class: 'verlauf' },
+        el('summary', {}, `Schon verschenkt (${verschenkt.length})`), vl));
+    }
+
+    // Person bearbeiten / löschen
+    karte.append(el('div', { class: 'zeile' },
+      el('button', { class: 'leise', onclick: () => personBearbeiten(p) }, 'Person bearbeiten'),
+      el('button', { class: 'leise', onclick: () => {
+        if (!confirm(`${p.name} und alle ${ideen.length} Geschenke wirklich löschen?`)) return;
+        daten.personen = daten.personen.filter(x => x.id !== p.id);
+        daten.ideen = daten.ideen.filter(x => x.personId !== p.id);
+        speichern();
+      } }, 'Person löschen')
+    ));
+    return karte;
+  }
+
+  function ideeZeile(i) {
+    const titel = el('input', { class: 'titel', value: i.titel, 'aria-label': 'Geschenk' });
+    titel.onchange = () => { const t = titel.value.trim(); if (t) { i.titel = t; speichern(); } else titel.value = i.titel; };
+
+    const preis = el('input', { inputmode: 'decimal', value: preisText(i.preis), placeholder: 'Preis €', 'aria-label': 'Preis' });
+    preis.onchange = () => { const n = zahl(preis.value); if (Number.isNaN(n)) { preis.value = preisText(i.preis); return; } i.preis = n; speichern(); };
+
+    const anlass = el('select', { 'aria-label': 'Anlass' }, ...ANLAESSE.map(a => el('option', { value: a, selected: a === i.anlass }, a)));
+    anlass.onchange = () => { i.anlass = anlass.value; speichern(); };
+
+    const status = el('select', { 'aria-label': 'Status', class: i.status === 'gekauft' ? 'status-gekauft' : '' },
+      ...Object.entries(STATUS).map(([k, v]) => el('option', { value: k, selected: k === i.status }, v)));
+    status.onchange = () => {
+      const neu = status.value;
+      if (neu === 'idee') { i.gekauftAm = null; i.verschenktAm = null; }
+      if (neu !== 'idee' && !i.gekauftAm) i.gekauftAm = heuteStr();
+      if (neu === 'verschenkt') i.verschenktAm = heuteStr();
+      i.status = neu;
+      speichern();
+    };
+
+    const loeschen = el('button', { class: 'leise', style: 'flex:0 0 56px', 'aria-label': 'Löschen', onclick: () => {
+      if (!confirm(`„${i.titel}" löschen?`)) return;
+      daten.ideen = daten.ideen.filter(x => x.id !== i.id);
+      speichern();
+    } }, '🗑');
+
+    return el('div', { class: 'idee' },
+      titel,
+      el('div', { class: 'zeile' }, preis, anlass),
+      el('div', { class: 'zeile' }, status, loeschen)
+    );
+  }
+
+  // ---------- Person anlegen / bearbeiten ----------
+  const f = id => document.getElementById(id);
+  f('pMonat').append(...MONATE.map((m, i) => el('option', { value: i + 1 }, m)));
+
+  function formLeeren() {
+    bearbeiteId = null;
+    f('pName').value = ''; f('pTag').value = ''; f('pMonat').value = '1'; f('pJahr').value = ''; f('pBudget').value = '';
+    f('pFehler').textContent = '';
+    f('personFormTitel').textContent = '+ Person anlegen';
+  }
+  function personBearbeiten(p) {
+    bearbeiteId = p.id;
+    f('pName').value = p.name; f('pTag').value = p.tag; f('pMonat').value = String(p.monat);
+    f('pJahr').value = p.jahr || ''; f('pBudget').value = preisText(p.budget);
+    f('pFehler').textContent = '';
+    f('personFormTitel').textContent = 'Person bearbeiten: ' + p.name;
+    f('personForm').open = true;
+    f('personForm').scrollIntoView({ behavior: 'smooth' });
+  }
+  f('pAbbrechen').onclick = () => { formLeeren(); f('personForm').open = false; };
+  f('pSpeichern').onclick = () => {
+    const name = f('pName').value.trim();
+    const tag = Number(f('pTag').value);
+    const monat = Number(f('pMonat').value);
+    const jahrText = f('pJahr').value.trim();
+    const jahr = jahrText ? Number(jahrText) : null;
+    const budget = zahl(f('pBudget').value);
+    const maxTag = new Date(2024, monat, 0).getDate(); // 2024: Schaltjahr, damit 29.2. erlaubt ist
+    let fehler = '';
+    if (!name) fehler = 'Bitte einen Namen eingeben.';
+    else if (!Number.isInteger(tag) || tag < 1 || tag > maxTag) fehler = `Bitte einen Tag zwischen 1 und ${maxTag} eingeben.`;
+    else if (jahr != null && (!Number.isInteger(jahr) || jahr < 1900 || jahr > new Date().getFullYear())) fehler = 'Bitte ein gültiges Geburtsjahr eingeben oder leer lassen.';
+    else if (jahr != null && monat === 2 && tag === 29 && !istSchaltjahr(jahr)) fehler = `${jahr} war kein Schaltjahr.`;
+    else if (Number.isNaN(budget)) fehler = 'Bitte ein gültiges Budget eingeben, z. B. 50.';
+    if (fehler) { f('pFehler').textContent = fehler; return; }
+
+    if (bearbeiteId) {
+      Object.assign(daten.personen.find(p => p.id === bearbeiteId), { name, tag, monat, jahr, budget });
+    } else {
+      const id = neueId();
+      daten.personen.push({ id, name, tag, monat, jahr, budget });
+      offen.add(id);
+    }
+    formLeeren();
+    f('personForm').open = false;
+    speichern();
+  };
+
+  // ---------- Export / Import ----------
+  function herunterladen(inhalt, dateiname, typ) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([inhalt], { type: typ }));
+    a.download = dateiname;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  f('export').onclick = () =>
+    herunterladen(JSON.stringify(daten, null, 2), `geschenkeliste-${heuteStr()}.json`, 'application/json');
+
+  f('csv').onclick = () => {
+    const namen = Object.fromEntries(daten.personen.map(p => [p.id, p]));
+    const zeilen = [['Person', 'Geburtstag', 'Budget', 'Geschenk', 'Anlass', 'Preis', 'Status', 'Gekauft am', 'Verschenkt am']];
+    daten.personen.forEach(p => {
+      const ideen = ideenVon(p.id);
+      if (!ideen.length) zeilen.push([p.name, datumKurz(p), preisText(p.budget), '', '', '', '', '', '']);
+    });
+    daten.ideen.forEach(i => {
+      const p = namen[i.personId] || { name: '?', tag: 0, monat: 0 };
+      zeilen.push([p.name, p.tag ? datumKurz(p) : '', preisText(p.budget), i.titel, i.anlass, preisText(i.preis), STATUS[i.status] || i.status, i.gekauftAm || '', i.verschenktAm || '']);
+    });
+    const csv = zeilen.map(z => z.map(w => '"' + String(w ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
+    herunterladen('﻿' + csv, `geschenkeliste-${heuteStr()}.csv`, 'text/csv');
+  };
+
+  f('importKnopf').onclick = () => f('importDatei').click();
+  f('importDatei').onchange = async (ev) => {
+    const datei = ev.target.files[0];
+    if (!datei) return;
+    try {
+      const neu = JSON.parse(await datei.text());
+      if (!gueltig(neu)) throw new Error();
+      if (!confirm(`Import ersetzt die aktuellen Daten durch ${neu.personen.length} Personen und ${neu.ideen.length} Geschenke. Fortfahren?`)) { ev.target.value = ''; return; }
+      daten = neu;
+      offen.clear();
+      formLeeren();
+      speichern();
+      f('meldung').textContent = 'Import erfolgreich.';
+    } catch {
+      f('meldung').textContent = 'Import fehlgeschlagen – keine gültige Datei.';
+    }
+    ev.target.value = '';
+  };
+
+  formLeeren();
+  anzeigen();
+</script>
+</body>
+</html>
