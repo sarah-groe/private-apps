@@ -54,6 +54,9 @@ button{cursor:pointer}
 .search{width:100%;border:1px solid var(--line);background:var(--eingabe);border-radius:10px;padding:9px 12px}
 .group{display:flex;flex-direction:column;gap:8px}
 .group h2{margin-top:6px}
+@media (hover:hover){.book[data-open]{cursor:pointer}.book[data-open]:hover{border-color:var(--muted)}}
+.keys{font-size:12px;color:var(--muted);margin:2px 0 0}
+.keys kbd{font:inherit;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;background:var(--surface)}
 .book{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px;display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:start}
 .cover{width:44px;height:62px;border-radius:3px 5px 5px 3px;display:grid;place-items:center;color:var(--ink);font-family:var(--f-display);font-weight:700;font-size:15px;box-shadow:inset 4px 0 0 rgba(0,0,0,.18)}
 .book-main{min-width:0;display:flex;flex-direction:column;gap:6px}
@@ -218,6 +221,7 @@ textarea.search{font:inherit}
     <select id="seriesSel" class="search" aria-label="Reihe wählen" hidden></select>
     <input id="q" class="search" type="search" placeholder="Titel oder Autor suchen">
     <div class="quick"><button type="button" class="ghost" id="randBtn"><svg class="sym"><use href="#i-dice"/></svg>Zufallsbuch</button><button type="button" class="ghost" id="genreBtn" hidden>Genres ergänzen</button><button type="button" class="ghost" id="bulkBtn">Mehrere auswählen</button><span class="muted" id="bulkHint" hidden>Tipp: erst filtern oder suchen, dann „Alle sichtbaren“.</span></div>
+    <p class="keys only-mouse">Klick auf ein Buch: bearbeiten · <kbd>N</kbd> neues Buch · <kbd>/</kbd> suchen · <kbd>Z</kbd> Zufallsbuch · <kbd>1</kbd>–<kbd>3</kbd> Bereiche · im Formular <kbd>⌘</kbd><kbd>S</kbd> speichern, <kbd>esc</kbd> schließen</p>
     <div id="list" class="group"></div>
     <div class="bulkbar" id="bulkBar" hidden>
       <span class="num" id="bulkCount">0 ausgewählt</span>
@@ -262,11 +266,11 @@ textarea.search{font:inherit}
       <div id="aboForm" class="option" hidden>
         <strong id="aboFormTitle">Abo hinzufügen</strong>
         <div class="grid2">
-          <div class="field"><label for="aName">Name</label><input id="aName" placeholder="z. B. Kindle Unlimited"></div>
+          <div class="field"><label for="aName">Name</label><input id="aName" placeholder="z. B. Kindle+"></div>
           <div class="field"><label for="aPrice">Preis pro Monat (€)</label><input id="aPrice" inputmode="decimal" placeholder="11,99"></div>
         </div>
         <div class="grid2">
-          <div class="field"><label for="aKind">Gilt für</label><select id="aKind"><option value="ku">Kindle Unlimited</option><option value="audio">Hörbücher (z. B. Audible)</option><option value="other">Sonstiges</option></select></div>
+          <div class="field"><label for="aKind">Gilt für</label><select id="aKind"><option value="ku">Kindle+ (Kindle Unlimited)</option><option value="audio">Hörbücher (z. B. Audible)</option><option value="other">Sonstiges</option></select></div>
           <div class="field"><label for="aFrom">Seit (Monat)</label><input id="aFrom" type="month" placeholder="2026-01"></div>
         </div>
         <div class="grid2">
@@ -321,15 +325,15 @@ textarea.search{font:inherit}
       <div class="field"><label for="fTotal" id="fTotalLbl">Seiten gesamt</label><input id="fTotal" inputmode="numeric" placeholder="z. B. 320"></div>
     </div>
     <div class="grid2">
-      <div class="field"><label for="fPrice">Preis (€)</label><input id="fPrice" inputmode="decimal" placeholder="z. B. 12,99 – bei KU leer"></div>
-      <div class="field"><label for="fBought">Gekauft am</label><input id="fBought" type="date"></div>
+      <div class="field"><label for="fPrice" id="fPriceLbl">Preis (€)</label><input id="fPrice" inputmode="decimal" placeholder="z. B. 12,99 – bei KU leer"></div>
+      <div class="field" id="fBoughtWrap"><label for="fBought">Gekauft am</label><input id="fBought" type="date"></div>
     </div>
-    <div class="grid2">
+    <div class="grid2" id="fDatesWrap">
       <div class="field"><label for="fStart">Begonnen</label><input id="fStart" type="date"></div>
       <div class="field"><label for="fEnd">Beendet</label><input id="fEnd" type="date"></div>
     </div>
     <div class="field" id="fPosWrap"><label for="fPos" id="fPosLbl">Aktuell bei Seite</label><input id="fPos" inputmode="numeric" placeholder="0"></div>
-    <div class="field"><span class="flabel">Bewertung</span><div class="rate" id="fRate"></div></div>
+    <div class="field" id="fRateWrap"><span class="flabel">Bewertung</span><div class="rate" id="fRate"></div></div>
     <div class="field" id="fHistWrap" hidden><span class="flabel">Verlauf (letzte 30 Änderungen)</span><div class="rows hist" id="fHist"></div></div>
     <div class="actions">
       <div><button type="button" class="ghost danger" id="delBtn" hidden>Löschen</button></div>
@@ -379,7 +383,7 @@ const STAR = '<svg class="star"><use href="#i-star"/></svg>';
 const FORMATS = {
   print:  {label:"Physisch", short:"Buch", unit:"pages", color:"var(--print)", ink:"var(--print-ink)"},
   kindle: {label:"Kindle", short:"Kindle", unit:"pages", color:"var(--kindle)", ink:"var(--kindle-ink)"},
-  ku:     {label:"Kindle Unlimited", short:"KU", unit:"pages", color:"var(--ku)", ink:"var(--ku-ink)"},
+  ku:     {label:"Kindle+", short:"Kindle+", unit:"pages", color:"var(--ku)", ink:"var(--ku-ink)"},
   audio:  {label:"Hörbuch", short:"Hörbuch", unit:"min", color:"var(--audio)", ink:"var(--audio-ink)"},
 };
 const FKEYS = Object.keys(FORMATS);
@@ -572,6 +576,7 @@ function applyPos(b, newPos, d, t){
   const delta = newPos - (b.pos||0);
   if (delta > 0 || t > 0) addLog(b, d, Math.max(0, delta), t);
   b.pos = newPos;
+  if (b.status === "wish" && b.price && !b.bought) b.bought = d;
   if (["want","wish","paused","abandoned"].includes(b.status)) { b.status = "reading"; b.start = b.start || d; delete b.pausedAt; delete b.quitAt; }
   if (!b.start) b.start = d;
   if (b.total && newPos >= b.total) { b.status = "done"; b.end = b.end || d; }
@@ -650,9 +655,9 @@ function bookHTML(b){
     detail = `<div class="book-meta"><span>Abgebrochen${b.quitAt ? " am " + esc(fmtDate(b.quitAt)) : ""}</span>${b.total && b.pos ? `<span class="num">bei ${esc(FORMATS[b.format].unit === "min" ? fmtHM(b.pos) + " h" : "Seite " + nf(b.pos))}</span>` : ""}</div>
       <div class="quick"><button class="ghost" type="button" data-resume="${esc(b.id)}">Doch weiterlesen</button></div>`;
   }
-  return `<article class="book">${coverHTML(b)}<div class="book-main">
+  return `<article class="book" data-open="${esc(b.id)}" tabindex="0" aria-label="${esc(titleOnly(b))} – öffnen zum Bearbeiten">${coverHTML(b)}<div class="book-main">
     <div class="book-head">${ui.bulk ? `<input type="checkbox" class="sel" data-sel="${esc(b.id)}" ${selected.has(b.id) ? "checked" : ""} aria-label="${esc(b.title)} auswählen">` : ""}<div style="min-width:0;flex:1"><div class="book-title">${esc(titleOnly(b))}</div>
-      <div class="book-meta">${b.author ? `<span>${esc(b.author)}</span>` : ""}<span class="tag" style="color:${f.ink}">${ic(b.format)}${f.label}</span>${b.sample ? `<span class="muted">Beispiel</span>` : ""}${ui.series ? `<span class="muted">· ${esc(STATUS[b.status] || "")}</span>` : ""}</div>${seriesPill(b)}${(b.tags||[]).length ? `<div class="tags">${b.tags.map(t => `<span class="gtag">${esc(t)}</span>`).join("")}</div>` : ""}${b.note ? `<p class="note-b">${esc(b.note)}</p>` : ""}</div>
+      <div class="book-meta">${b.author ? `<span>${esc(b.author)}</span>` : ""}<span class="tag" style="color:${f.ink}">${ic(b.format)}${f.label}</span>${b.total ? `<span class="num">${f.unit === "min" ? esc(fmtHM(b.total)) + " h" : nf(b.total) + " S."}</span>` : ""}${b.sample ? `<span class="muted">Beispiel</span>` : ""}${ui.series ? `<span class="muted">· ${esc(STATUS[b.status] || "")}</span>` : ""}</div>${seriesPill(b)}${(b.tags||[]).length ? `<div class="tags">${b.tags.map(t => `<span class="gtag">${esc(t)}</span>`).join("")}</div>` : ""}${b.note ? `<p class="note-b">${esc(b.note)}</p>` : ""}</div>
       <button class="edit" type="button" data-edit="${esc(b.id)}">Bearbeiten</button></div>
     ${detail}</div></article>`;
 }
@@ -674,7 +679,7 @@ function renderList(){
   if (store.kind === "loading") { $("#list").innerHTML = `<div class="empty">Bibliothek wird geladen …</div>`; return; }
   if (!books.length) {
     $("#list").innerHTML = `<div class="empty"><strong>Noch keine Bücher</strong>
-      <span>Füge dein aktuelles Buch hinzu: Taschenbuch, Kindle, Kindle Unlimited oder Hörbuch. Danach trägst du hier mit einer Zeile ein, bis wohin du gelesen oder gehört hast.</span>
+      <span>Füge dein aktuelles Buch hinzu: Taschenbuch, Kindle, Kindle+ oder Hörbuch. Danach trägst du hier mit einer Zeile ein, bis wohin du gelesen oder gehört hast.</span>
       <div class="quick" style="justify-content:center"><button class="primary" type="button" data-add><svg class="sym"><use href="#i-plus"/></svg>Erstes Buch</button><button class="ghost" type="button" data-sample>Beispieldaten ansehen</button></div></div>`;
     return;
   }
@@ -686,7 +691,7 @@ function renderList(){
   if (ui.series && serIdx.has(ui.series)) { $("#list").innerHTML = seriesView(serIdx.get(ui.series), vis); return; }
   const groups = [
     ["reading","Lese gerade", (a,b) => lastActivity(b).localeCompare(lastActivity(a))],
-    ["want","Bücherregal", (a,b) => (b.created||0)-(a.created||0)],
+    ["want","Bücherregal", (a,b) => ((b.format === "ku") - (a.format === "ku")) || (b.created||0)-(a.created||0)], // Kindle+ zuerst: kann auslaufen
     ["wish","Wunschliste", (a,b) => (b.created||0)-(a.created||0)],
     ["done","Gelesen", (a,b) => (b.end||"").localeCompare(a.end||"")],
     ["abandoned","Abgebrochen", (a,b) => (b.quitAt||"").localeCompare(a.quitAt||"")],
@@ -859,7 +864,7 @@ function aboCost(a, from, to){
 }
 function renderCosts(from, to, fin){
   const abos = Array.isArray(settings.abos) ? settings.abos : [];
-  const bought = books.filter(b => b.price > 0 && (d => d && d >= from && d <= to)(priceDate(b)));
+  const bought = books.filter(b => b.price > 0 && b.status !== "wish" && (d => d && d >= from && d <= to)(priceDate(b)));
   const bookSum = bought.reduce((s,b) => s + b.price, 0);
   const aboRows = abos.map(a => ({a, v: aboCost(a, from, to)})).filter(x => x.v > 0);
   const aboSum = aboRows.reduce((s,x) => s + x.v, 0), total = bookSum + aboSum;
@@ -871,24 +876,24 @@ function renderCosts(from, to, fin){
   h += row("Gesamt", eur(total), "total");
   if (fin.length && total) h += row(`Pro beendetem Buch <span class="muted">(${fin.length})</span>`, eur(total / fin.length));
   if (kuAbo) { const list = kuRead.reduce((s,b) => s + (b.price||0), 0);
-    h += row(`${ic("ku")} Kindle Unlimited: ${kuRead.length} gelesen`, kuRead.length ? eur(kuAbo / kuRead.length) + " pro Buch" : "–");
+    h += row(`${ic("ku")} Kindle+: ${kuRead.length} gelesen`, kuRead.length ? eur(kuAbo / kuRead.length) + " pro Buch" : "–");
     if (list) h += row(`<span class="muted">Listenpreis dieser KU-Bücher</span>`, eur(list) + (list > kuAbo ? ` · ${eur(list - kuAbo)} gespart` : "")); }
   if (audAbo) h += row(`${ic("audio")} Hörbuch-Abo: ${audRead.length} gehört`, audRead.length ? eur(audAbo / audRead.length) + " pro Hörbuch" : "–");
-  if (!bookSum && !abos.length) h = `<div class="muted">Trag beim Buch einen Preis ein oder hinterlege dein Abo (z. B. Kindle Unlimited), dann siehst du hier, was dich Lesen kostet.</div>`;
+  if (!bookSum && !abos.length) h = `<div class="muted">Trag beim Buch einen Preis ein oder hinterlege dein Abo (z. B. Kindle+), dann siehst du hier, was dich Lesen kostet.</div>`;
   $("#costs").innerHTML = h;
   $("#abos").innerHTML = abos.length ? `<h2 style="margin-top:6px">Deine Abos</h2>` + abos.map((a, i) => `<div class="row"><span class="t">${a.kind !== "other" ? ic(a.kind) + " " : ""}<strong>${esc(a.name)}</strong> <span class="muted">· ${esc(eur(a.price))}/Monat · ${a.from ? "seit " + esc(a.from) : "ohne Start"}${a.to ? " bis " + esc(a.to) : ""}</span></span>
     <span class="quick"><button type="button" class="edit" data-aedit="${i}">Bearbeiten</button><button type="button" class="edit" data-adel="${i}">${aboDelArm === i ? "Wirklich?" : "Löschen"}</button></span></div>`).join("") : "";
 }
 let aboEdit = -1, aboDelArm = -1;
 function openAbo(i){
-  aboEdit = i; const a = i >= 0 ? settings.abos[i] : {name: "Kindle Unlimited", price: 11.99, kind: "ku", from: today().slice(0,7), to: ""};
+  aboEdit = i; const a = i >= 0 ? settings.abos[i] : {name: "Kindle+", price: 11.99, kind: "ku", from: today().slice(0,7), to: ""};
   $("#aboFormTitle").textContent = i >= 0 ? "Abo bearbeiten" : "Abo hinzufügen";
   $("#aName").value = a.name; $("#aPrice").value = String(a.price).replace(".", ","); $("#aKind").value = a.kind; $("#aFrom").value = a.from || ""; $("#aTo").value = a.to || "";
   $("#aboForm").hidden = false; $("#aName").focus();
 }
 $("#aboAdd").onclick = () => openAbo(-1);
 $("#aCancel").onclick = () => { $("#aboForm").hidden = true; };
-$("#aKind").onchange = () => { const n = $("#aName"); if (!n.value || ["Kindle Unlimited","Audible"].includes(n.value)) n.value = $("#aKind").value === "ku" ? "Kindle Unlimited" : $("#aKind").value === "audio" ? "Audible" : ""; };
+$("#aKind").onchange = () => { const n = $("#aName"); if (!n.value || ["Kindle Unlimited","Kindle+","Audible"].includes(n.value)) n.value = $("#aKind").value === "ku" ? "Kindle Unlimited" : $("#aKind").value === "audio" ? "Audible" : ""; };
 $("#aSave").onclick = async () => {
   const ym = s => /^\d{4}-\d{2}$/.test(s.trim()) ? s.trim() : "";
   const a = {name: $("#aName").value.trim() || "Abo", price: parseEur($("#aPrice").value), kind: $("#aKind").value, from: ym($("#aFrom").value), to: ym($("#aTo").value)};
@@ -989,7 +994,13 @@ function setFormFormat(k){
   $("#fPos").placeholder = a ? "0:00" : "0";
 }
 function setRating(n){ fRating = n; $("#fRate").innerHTML = [1,2,3,4,5].map(i => `<button type="button" data-rate="${i}" class="${i<=n?"on":""}" aria-label="${i} Sterne"><svg class="star"><use href="#i-star"/></svg></button>`).join(""); }
-function syncPosVisibility(){ $("#fPosWrap").hidden = $("#fStatus").value !== "reading"; }
+function syncPosVisibility(){
+  const st = $("#fStatus").value, wish = st === "wish";
+  $("#fPosWrap").hidden = st !== "reading";
+  // Wunschliste: noch nicht gekauft, nicht begonnen – Kaufdatum, Lesedaten und Bewertung ausblenden
+  $("#fBoughtWrap").hidden = wish; $("#fDatesWrap").hidden = wish || st === "want"; $("#fRateWrap").hidden = wish || st === "want";
+  $("#fPriceLbl").textContent = wish ? "Preis (€, noch nicht gekauft)" : "Preis (€)";
+}
 function openForm(b){
   editing = b ? b.id : null; delArmed = false;
   $("#formTitle").textContent = b ? "Buch bearbeiten" : "Buch hinzufügen";
@@ -1032,6 +1043,7 @@ $("#form").addEventListener("submit", async ev => {
   b.start = $("#fStart").value || ""; b.end = $("#fEnd").value || ""; b.rating = fRating || 0;
   b.price = parseEur($("#fPrice").value); b.bought = $("#fBought").value || (b.price && !old?.price ? today() : (old?.bought || ""));
   if (!b.price) { delete b.price; if (!$("#fBought").value) delete b.bought; }
+  if ($("#fStatus").value === "wish") { delete b.bought; b.start = ""; b.end = ""; }
   const st = $("#fStatus").value;
   const isA = FORMATS[fFormat].unit === "min";
   if (st === "reading") {
@@ -1061,6 +1073,33 @@ $("#delBtn").onclick = async () => {
 };
 
 /* ---------- events ---------- */
+// Klick auf ein Buch (nicht auf Knöpfe, Felder, Links) öffnet „Bearbeiten“; in der Mehrfachauswahl wird es an- bzw. abgewählt
+document.addEventListener("click", ev => {
+  const card = ev.target.closest(".book[data-open]");
+  if (!card || ev.target.closest("button,input,select,textarea,label,a")) return;
+  if (getSelection && String(getSelection()).length) return; // Text markiert, nicht öffnen
+  if (ui.bulk) { const cb = card.querySelector("[data-sel]"); if (cb) { cb.checked = !cb.checked; cb.dispatchEvent(new Event("change", {bubbles: true})); } return; }
+  const b = byId(card.dataset.open); if (b) openForm(b);
+});
+// Tastenkürzel (vor allem für den Mac)
+document.addEventListener("keydown", ev => {
+  const t = ev.target, tippt = t.closest?.("input,textarea,select,[contenteditable]");
+  const dlg = document.querySelector("dialog[open]");
+  if (dlg) {
+    if (dlg.id === "sheet" && (ev.metaKey || ev.ctrlKey) && (ev.key === "s" || ev.key === "Enter")) { ev.preventDefault(); $("#form").requestSubmit(); }
+    return;
+  }
+  if (t.classList?.contains("book") && t.dataset.open && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); const b = byId(t.dataset.open); if (b) openForm(b); return; }
+  if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k") { ev.preventDefault(); zuSuche(); return; }
+  if (tippt || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  const k = ev.key.toLowerCase();
+  if (k === "n") { ev.preventDefault(); $("#addBtn").click(); }
+  else if (k === "/") { ev.preventDefault(); zuSuche(); }
+  else if (k === "z") { if (ui.tab !== "books") { ui.tab = "books"; saveUi(); render(); } $("#randBtn").click(); }
+  else if (k === "i") { $("#impBtn").click(); }
+  else if (["1","2","3"].includes(k)) { ui.tab = ["books","stats","data"][Number(k) - 1]; saveUi(); render(); }
+});
+function zuSuche(){ if (ui.tab !== "books") { ui.tab = "books"; saveUi(); render(); } $("#q").focus(); $("#q").select(); }
 document.addEventListener("click", async ev => {
   const el = ev.target.closest("button"); if (!el) return;
   const d = el.dataset;
@@ -1091,7 +1130,7 @@ document.addEventListener("click", async ev => {
   else if (d.tstart) timerStart(d.tstart);
   else if (d.tstop) timerStop(d.tstop);
   else if (d.tcancel) timerStop(d.tcancel, true);
-  else if (d.own) { const b = clone(byId(d.own)); b.status = "want"; await safeSave(b, "Ins Bücherregal gestellt"); }
+  else if (d.own) { const b = clone(byId(d.own)); b.status = "want"; if (b.price && !b.bought) b.bought = today(); await safeSave(b, "Ins Bücherregal gestellt"); }
   else if (d.big) setBookRating(Number(d.big));
   else if (d.hist !== undefined) restoreHist(Number(d.hist));
 });
@@ -1346,7 +1385,7 @@ function makeBook(p, fallbackFmt){
   const b = {id: uid(), created: Date.now(), title: p.title, author: p.author || "", format, total, status: p.status || "want",
     start: p.start || "", end: p.status === "done" ? (p.end || "") : "", rating: p.rating || 0, log: [], pos: 0};
   if (okCover(p.cover)) b.cover = p.cover;
-  if (p.price > 0) { b.price = p.price; b.bought = p.bought || b.start || b.end || ""; }
+  if (p.price > 0) { b.price = p.price; if (b.status !== "wish") b.bought = p.bought || b.start || b.end || ""; }
   if (p.tags && p.tags.length) b.tags = p.tags;
   if (p.note) b.note = p.note;
   if (b.status === "done") { b.pos = total; if (total && b.end) b.log = spreadLog(b.start, b.end, total); }
@@ -1372,7 +1411,7 @@ function mergeBook(old, p, fallbackFmt){
   if (!seriesOf(b) && SERIES_RE.test(p.title)) b.title = p.title;
   if (p.tags && p.tags.length) b.tags = cleanTags([...(b.tags||[]), ...p.tags]);
   if (p.note && !(b.note || "").includes(p.note)) b.note = ((b.note ? b.note + "\n" : "") + p.note).slice(0, 1000);
-  if (p.price > 0 && !(b.price > 0)) { b.price = p.price; b.bought = p.bought || b.bought || b.start || b.end || ""; }
+  if (p.price > 0 && !(b.price > 0)) { b.price = p.price; if (b.status !== "wish") b.bought = p.bought || b.bought || b.start || b.end || ""; }
   if (!okCover(b.cover) && okCover(p.cover)) b.cover = p.cover;
   if (hasReading(old)) { if (!b.total && fresh.total && fresh.format === b.format) b.total = fresh.total; return b; }
   b.format = fresh.format;

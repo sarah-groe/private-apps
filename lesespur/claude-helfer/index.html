@@ -78,7 +78,7 @@ label.dateiwahl input{position:absolute;inset:0;opacity:0;cursor:pointer}
         <option value="">Format: von Claude erkennen lassen</option>
         <option value="print">Meist physische Bücher</option>
         <option value="kindle">Meist Kindle</option>
-        <option value="ku">Meist Kindle Unlimited</option>
+        <option value="ku">Meist Kindle+</option>
         <option value="audio">Meist Hörbücher</option>
       </select>
     </div>
@@ -134,7 +134,7 @@ label.dateiwahl input{position:absolute;inset:0;opacity:0;cursor:pointer}
 {
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const FORMATE = {print:"Physisch", kindle:"Kindle", ku:"Kindle Unlimited", audio:"Hörbuch"};
+const FORMATE = {print:"Physisch", kindle:"Kindle", ku:"Kindle+", audio:"Hörbuch"};
 const STATUS = {reading:"Lese gerade", paused:"Pausiert", want:"Bücherregal", wish:"Wunschliste", done:"Gelesen", abandoned:"Abgebrochen"};
 const heute = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); };
 const datum = v => /^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : "";
@@ -178,7 +178,7 @@ function prompt(text, fmt){
   return `Unten steht Text (oder ein Bild), aus dem eine Person Bücher in ihren Bücher-Tracker übernehmen will. Finde alle Bücher, die genannt werden.
 Antworte nur mit einem JSON-Array. Jedes Element: {"title": string, "author": string, "format": "print"|"kindle"|"ku"|"audio"|null, "status": "done"|"reading"|"paused"|"abandoned"|"want"|"wish"|null, "pages": number|null, "minutes": number|null, "end": "YYYY-MM-DD"|null, "start": "YYYY-MM-DD"|null, "rating": 1-5|null, "price": number|null, "tags": string[]}.
 "tags" sind 1–3 kurze deutsche Genre-Tags (z. B. Romance, Thriller, Krimi, Fantasy, Sachbuch, Jugendbuch, Klassiker), abgeleitet aus Titel und Autor, wenn du das Buch kennst, sonst [].
-"ku" = Kindle Unlimited oder Prime Reading, "audio" = Hörbuch (Audible), "want" = besessen aber ungelesen (auch "Regal", "TBR"), "wish" = Wunschliste. Begonnen aber nicht beendet = "reading". Lesefortschritt 100 % oder "gelesen" = "done".
+"ku" = Kindle+ (früher Kindle Unlimited) oder Prime Reading, "audio" = Hörbuch (Audible), "want" = besessen aber ungelesen (auch "Regal", "TBR"), "wish" = Wunschliste. Begonnen aber nicht beendet = "reading". Lesefortschritt 100 % oder "gelesen" = "done".
 Gehört ein Buch zu einer Reihe, hänge sie an den Titel an, z. B. "Burn (The Pretenders #3)". Nur Angaben übernehmen, die im Text stehen; nichts erfinden, Unbekanntes ist null. Kein Buch gefunden: [].
 ${fmt ? `Wenn das Format nicht erkennbar ist, nimm "${fmt}".` : ""}
 

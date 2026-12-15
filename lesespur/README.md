@@ -1,11 +1,11 @@
 # Lesespur
 
-Bücher, E-Books (Kindle, Kindle Unlimited) und Hörbücher an einem Ort: was du gerade liest, bis wohin, wie viel pro Tag, Monat und Jahr, welche Reihen und was dich Lesen kostet.
+Bücher, E-Books (Kindle, Kindle+) und Hörbücher an einem Ort: was du gerade liest, bis wohin, wie viel pro Tag, Monat und Jahr, welche Reihen und was dich Lesen kostet.
 
 ## Nutzen
 - **Buch anlegen:** „+ Buch“ mit Titel, Autor, Format, Seiten bzw. Dauer, Status (Lese gerade, Bücherregal, Wunschliste, Gelesen, Pausiert, Abgebrochen), Cover-Foto.
 - **Fortschritt eintragen:** beim Buch „bis Seite“, „45 %“ oder „+20“ eintippen (Hörbuch: „2:15“), Datum wählbar – auch für gestern. Oder den Schieberegler nutzen, oder den Lese-Timer.
-- **Auswertung:** Tag, Monat, Jahr mit Seiten, Hörzeit, beendeten Büchern, Lesetagen und Durchschnitt. Kosten mit Buchpreisen und Abos (z. B. Kindle Unlimited).
+- **Auswertung:** Tag, Monat, Jahr mit Seiten, Hörzeit, beendeten Büchern, Lesetagen und Durchschnitt. Kosten mit Buchpreisen und Abos (z. B. Kindle+). Im Bücherregal stehen Kindle+-Bücher oben, weil sie aus dem Abo fallen können.
 - **Reihen, Genres, Zufallsbuch** für die Frage „Was lese ich als Nächstes?“.
 - **Import:** CSV (z. B. Goodreads-Export) oder Text der Kindle-Bibliothek.
 - **Mit Claude (Lesespur-Helfer):** In Claude den „Lesespur-Helfer“ öffnen. Er erkennt Bücher aus Text, PDF oder Foto, schlägt Genres vor und sammelt Bücher für die Wunschliste, auf Wunsch mit Kommentar (Grund oder Inhalt). Jedes Buch hat dafür hier ein Feld **Notiz**. Für die Genres vorher hier unter **Daten → Export (JSON)** exportieren. Seine Ergebnis-Datei hier über **Importieren** einlesen, prüfen, übernehmen.
