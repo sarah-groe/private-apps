@@ -1,0 +1,24 @@
+# Lesespur – Besonderheiten
+
+Übernommen aus dem Claude-Artefakt „Lesespur“. Es gelten die Regeln aus `../CLAUDE.md`.
+
+## Dateien
+- `index.html` – ganze App (Styles, SVG-Symbolsatz, Logik). Reiter: Bücher, Auswertung, Daten.
+- `claude-helfer/index.html` – Quelle des Claude-Artefakts „Lesespur-Helfer“ (https://claude.ai/artifact/8m34SNqD6stJ5SnaXxAgxy, slug 3ed5f72f-82a9-47ac-9a34-88e0d5d4f382, Fähigkeiten `sample` mit Bildern und `downloads`). Läuft nur in Claude. Nach Änderungen dort neu veröffentlichen.
+- `js/abgleich.js` – Modul `AB`: Abgleich zwischen Geräten per Datei (gleiches Prinzip wie im Wochenplaner). Greift über `window.LS` auf die Daten zu.
+
+## Daten (localStorage „lesespur-daten“)
+`{format:"lesespur", version:1, books:[…], settings:{abos:[…]}}`
+- Buch: `{id, title, author, format: print|kindle|ku|audio, status: reading|want|wish|done|paused|abandoned, total, pos, start, end, rating, log:[{d,a,t}], tags, series, seriesNo, price, bought, cover (data-URL), history, timer}`. `log` = gelesene Seiten/Minuten pro Tag.
+- Import erkennt `lesespur`, `lesespur-daten` (Export der alten Claude-Lesespur), `lesespur-abgleich` und `lesespur-helfer`.
+- `lesespur-helfer`: `{format, version, art: buecher|genres, buecher:[{title, author, format, status, pages, minutes, start, end, rating, price, tags}]}`. Läuft durch die Import-Prüfliste (`zeigeHelfer`). Einträge mit `nurGenres:true` und `id` ergänzen nur Genres; vorhandene Bücher werden sonst nur ergänzt (`mergeBook`), der Lesestand bleibt.
+- Abgleich: pro Buch (id) und pro Einstellungs-Schlüssel Zeitstempel in „lesespur-abgleich“.
+
+## Bewusst ausgelagert bzw. weggelassen
+- Speichern im Claude-Konto (geräteübergreifend) → stattdessen Abgleich per Datei
+- Bücher per Claude aus Text, PDF oder Foto erkennen und Genres ergänzen → im Lesespur-Helfer (Claude-Artefakt). Die App selbst hat nur einfache CSV- und Zeilenerkennung und keinen API-Schlüssel.
+- PDF-Import in der App (brauchte eine Bibliothek aus dem Netz) → im Helfer
+- Dunkelmodus (Vorlage ist hell)
+
+## Design
+Pastell aus `_vorlage/`. Formatfarben: Fläche pastell (`--print`, `--kindle`, `--ku`, `--audio`), Schrift/Symbole im dunklen Ton (`--…-ink`). Symbole als SVG (`#i-…`), keine Emojis.

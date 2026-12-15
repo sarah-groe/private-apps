@@ -1,0 +1,13 @@
+{
+  "name": "Lesespur",
+  "short_name": "Lesespur",
+  "description": "Bücher, E-Books und Hörbücher: Lesestand, Statistik und Kosten",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f8f9fa",
+  "theme_color": "#cfe3f5",
+  "lang": "de",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

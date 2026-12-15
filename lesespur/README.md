@@ -1,0 +1,21 @@
+# Lesespur
+
+Bücher, E-Books (Kindle, Kindle Unlimited) und Hörbücher an einem Ort: was du gerade liest, bis wohin, wie viel pro Tag, Monat und Jahr, welche Reihen und was dich Lesen kostet.
+
+## Nutzen
+- **Buch anlegen:** „+ Buch“ mit Titel, Autor, Format, Seiten bzw. Dauer, Status (Lese gerade, Bücherregal, Wunschliste, Gelesen, Pausiert, Abgebrochen), Cover-Foto.
+- **Fortschritt eintragen:** beim Buch „bis Seite“, „45 %“ oder „+20“ eintippen (Hörbuch: „2:15“), Datum wählbar – auch für gestern. Oder den Schieberegler nutzen, oder den Lese-Timer.
+- **Auswertung:** Tag, Monat, Jahr mit Seiten, Hörzeit, beendeten Büchern, Lesetagen und Durchschnitt. Kosten mit Buchpreisen und Abos (z. B. Kindle Unlimited).
+- **Reihen, Genres, Zufallsbuch** für die Frage „Was lese ich als Nächstes?“.
+- **Import:** CSV (z. B. Goodreads-Export) oder Text der Kindle-Bibliothek.
+- **Mit Claude (Lesespur-Helfer):** In Claude den „Lesespur-Helfer“ öffnen. Er erkennt Bücher aus Text, PDF oder Foto und schlägt Genres vor (dafür vorher hier unter **Daten → Export (JSON)** exportieren). Seine Ergebnis-Datei hier über **Importieren** einlesen, prüfen, übernehmen.
+
+## Aufs Handy
+1. Im Handy-Browser (Safari) https://sarah-groe.github.io/private-apps/lesespur/ öffnen.
+2. Teilen → „Zum Home-Bildschirm“.
+
+## Sichern, Umziehen, Abgleichen
+- Alle Daten liegen nur in diesem Browser auf diesem Gerät.
+- **Daten → Export (JSON)** sichert alles (mit Covern), **Import (JSON)** spielt es wieder ein. **Excel / CSV** für Tabellen.
+- **Umzug aus der alten Claude-Lesespur:** dort oben rechts „Alle Daten exportieren“, die Datei hier unter **Daten → Import (JSON)** einlesen (oder den Text unter „Daten einfügen“).
+- **iPhone & Mac abgleichen:** unter **Daten** am einen Gerät „Stand senden“, am anderen „Stand holen“. Pro Buch gilt die neuere Änderung.

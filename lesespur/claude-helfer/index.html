@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lesespur-Helfer</title>
+<meta name="claude:search" content="Ein Helfer zur Lesespur-App: Text, Bücherlisten, PDFs oder Fotos einfügen, Claude erkennt die Bücher daraus oder ergänzt Genres. Ergebnis ist eine Datei, die man in der Lesespur einliest. Helle Pastelloberfläche mit zwei Karten und einer Prüfliste. Speichert selbst nichts.">
+<style>
+:root{--bg:#f8f9fa;--card:#fff;--ink:#33363b;--muted:#5d6168;--line:#dfe2e6;--eingabe:#f4f5f7;--blau:#cfe3f5;--blau-rand:#b5d2ec;--gruen:#d8f0dc;--gruen-rand:#b9dfc0;--lila:#e6dff5;--link:#3d6a93;--rot:#b3362f;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+main{max-width:760px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+header{background:var(--blau);border-radius:16px;padding:18px 18px 16px}
+h1{margin:0;font-size:30px;line-height:1.1;display:flex;align-items:center;gap:10px}
+h2{margin:0;font-size:19px;display:flex;align-items:center;gap:8px}
+header p{margin:6px 0 0;color:#4a4e55}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.kachel{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;flex:none}
+.f-1{background:var(--blau)}.f-2{background:var(--gruen)}.f-3{background:var(--lila)}
+svg.sym{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.muted{color:var(--muted);font-size:14px}
+ol{margin:0;padding-left:20px}
+textarea,select,input[type=text]{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--eingabe);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+textarea{resize:vertical;min-height:110px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,.knopf{font:inherit;font-size:15px;min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+button.haupt{background:var(--blau);border-color:var(--blau-rand);font-weight:600}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.status{background:var(--eingabe);border-radius:10px;padding:10px 12px;font-size:14px}
+.status.fehler{background:#fbe9e7;color:var(--rot)}
+.ergebnis{background:var(--gruen);border:1px solid var(--gruen-rand);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.liste{display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto}
+.buch{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;background:#fff;border-radius:10px;padding:8px 10px}
+.buch input{width:22px;height:22px;margin-top:2px}
+.buch small{color:var(--muted);display:block}
+.tag{display:inline-block;background:var(--lila);border-radius:999px;padding:1px 8px;font-size:12px;margin:2px 4px 0 0}
+details summary{cursor:pointer;color:var(--link);font-size:14px}
+textarea.aus{font:13px/1.4 ui-monospace,Menlo,monospace;min-height:90px}
+label.dateiwahl{position:relative}
+label.dateiwahl input{position:absolute;inset:0;opacity:0;cursor:pointer}
+@media (prefers-reduced-motion:no-preference){button{transition:background .15s}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-books" viewBox="0 0 24 24"><rect x="4" y="4" width="4" height="16" rx="1"/><rect x="9.5" y="4" width="4" height="16" rx="1"/><path d="M15.5 5.5l3.8-1 3 14.7-3.8 1z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3.5 12.5V4h8.5l8.5 8.5-8.5 8.5z"/><circle cx="8" cy="8.5" r="1.4"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7 8.5 12 4l5 4.5"/><path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 4.5 5-4.5"/><path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></symbol>
+</svg>
+<main>
+  <header>
+    <h1><svg class="sym" style="width:30px;height:30px"><use href="#i-books"/></svg>Lesespur-Helfer</h1>
+    <p>Claude erkennt Bücher und ergänzt Genres. Das Ergebnis ist eine Datei, die du in deiner Lesespur einliest. Hier wird nichts gespeichert.</p>
+  </header>
+
+  <div id="ohneClaude" class="status fehler" hidden>Claude ist hier gerade nicht verfügbar. Öffne den Helfer angemeldet in Claude (Browser oder App).</div>
+
+  <section class="card" id="karteErkennen">
+    <h2><span class="kachel f-1"><svg class="sym"><use href="#i-search"/></svg></span>Bücher erkennen</h2>
+    <span class="muted">Text einfügen, z. B. aus der Kindle-Bibliothek (alles markieren und kopieren), eine Leseliste oder Notizen. Oder eine Datei wählen: PDF, Text, CSV<span id="bildHinweis" hidden> oder ein Foto bzw. Screenshot</span>.</span>
+    <textarea id="eText" placeholder="Hier Text einfügen …" aria-label="Text mit Büchern"></textarea>
+    <div class="row">
+      <label class="knopf dateiwahl"><svg class="sym"><use href="#i-upload"/></svg><span id="eDateiName">Datei wählen</span><input type="file" id="eDatei" accept=".pdf,.txt,.csv,.tsv,.md,application/pdf,text/*"></label>
+      <select id="eFormat" aria-label="Format, wenn nichts erkennbar ist" style="width:auto;flex:1 1 180px">
+        <option value="">Format: von Claude erkennen lassen</option>
+        <option value="print">Meist physische Bücher</option>
+        <option value="kindle">Meist Kindle</option>
+        <option value="ku">Meist Kindle Unlimited</option>
+        <option value="audio">Meist Hörbücher</option>
+      </select>
+    </div>
+    <div class="row"><button type="button" class="haupt" id="eLos"><svg class="sym"><use href="#i-spark"/></svg>Mit Claude erkennen</button><button type="button" id="eStop" hidden>Abbrechen</button></div>
+    <div id="eStatus" class="status" hidden></div>
+    <div id="eErgebnis"></div>
+  </section>
+
+  <section class="card" id="karteGenres">
+    <h2><span class="kachel f-3"><svg class="sym"><use href="#i-tag"/></svg></span>Genres ergänzen</h2>
+    <ol class="muted">
+      <li>In der Lesespur unter <b>Daten</b> auf <b>Export (JSON)</b> tippen.</li>
+      <li>Die Datei hier wählen. Claude schlägt für Bücher ohne Genre 1–3 Genres vor.</li>
+      <li>Ergebnis-Datei in der Lesespur über <b>Importieren</b> einlesen. Es werden nur Genres ergänzt, sonst ändert sich nichts.</li>
+    </ol>
+    <div class="row">
+      <label class="knopf dateiwahl"><svg class="sym"><use href="#i-upload"/></svg><span id="gDateiName">Lesespur-Export wählen</span><input type="file" id="gDatei" accept=".json,application/json"></label>
+      <label class="row muted" style="gap:6px"><input type="checkbox" id="gAlle" style="width:20px;height:20px"> auch Bücher, die schon Genres haben</label>
+    </div>
+    <div class="row"><button type="button" class="haupt" id="gLos" disabled><svg class="sym"><use href="#i-spark"/></svg>Genres vorschlagen</button></div>
+    <div id="gStatus" class="status" hidden></div>
+    <div id="gErgebnis"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="kachel f-2"><svg class="sym"><use href="#i-download"/></svg></span>So kommt das Ergebnis in die Lesespur</h2>
+    <ol class="muted">
+      <li>Hier <b>Datei für die Lesespur</b> speichern, z. B. in iCloud Drive. Geht das Speichern nicht, den Text kopieren und als Datei sichern oder in der Lesespur unter <b>Daten → Daten einfügen</b> einfügen.</li>
+      <li>In der Lesespur oben auf <b>Importieren</b> tippen und die Datei wählen.</li>
+      <li>Liste prüfen, Häkchen setzen, <b>Übernehmen</b>. Bücher, die du schon hast, werden nur ergänzt. Dein Lesestand bleibt.</li>
+    </ol>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const FORMATE = {print:"Physisch", kindle:"Kindle", ku:"Kindle Unlimited", audio:"Hörbuch"};
+const STATUS = {reading:"Lese gerade", paused:"Pausiert", want:"Bücherregal", wish:"Wunschliste", done:"Gelesen", abandoned:"Abgebrochen"};
+const heute = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); };
+const datum = v => /^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : "";
+const tags = a => [...new Set((Array.isArray(a) ? a : []).map(t => String(t).trim().slice(0, 30)).filter(Boolean))].slice(0, 3);
+
+let sample = null, downloads = null, bilder = false;
+(async () => {
+  try { sample = window.claude?.use ? await window.claude.use("sample") : null; } catch(e){ sample = null; }
+  try { downloads = window.claude?.use ? await window.claude.use("downloads") : null; } catch(e){ downloads = null; }
+  if (!sample) { $("#ohneClaude").hidden = false; return; }
+  try { bilder = !!(await sample.limits())?.images; } catch(e){ bilder = false; }
+  if (bilder) { $("#bildHinweis").hidden = false; $("#eDatei").accept += ",image/png,image/jpeg,image/webp,image/gif"; }
+})();
+
+function status(el, text, fehler){ el.hidden = !text; el.textContent = text || ""; el.classList.toggle("fehler", !!fehler); }
+function fehlerText(e){
+  const m = {not_granted:"Claude wurde für diese Seite nicht erlaubt.", rate_limited:"Gerade zu viele Anfragen. Bitte in ein paar Minuten noch einmal.", cancelled:"Abgebrochen.", invalid_json:"Die Antwort ließ sich nicht lesen. Bitte noch einmal versuchen."};
+  return m[e?.code] || (e?.name === "AbortError" ? "Abgebrochen." : "Das hat nicht geklappt. Bitte noch einmal versuchen.");
+}
+
+/* ---------- Datei lesen ---------- */
+let eDatei = null;
+async function pdfText(file){
+  if (!window.pdfjsLib) throw new Error("PDF-Leser nicht geladen");
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  const pdf = await pdfjsLib.getDocument({data: await file.arrayBuffer()}).promise;
+  let out = "";
+  for (let i = 1; i <= Math.min(pdf.numPages, 60); i++) {
+    status($("#eStatus"), `PDF wird gelesen … Seite ${i} von ${pdf.numPages}`);
+    const c = await (await pdf.getPage(i)).getTextContent();
+    out += c.items.map(x => x.str).join(" ") + "\n";
+    if (out.length > 90000) break;
+  }
+  return out;
+}
+$("#eDatei").onchange = e => { eDatei = e.target.files[0] || null; $("#eDateiName").textContent = eDatei ? eDatei.name : "Datei wählen"; };
+
+/* ---------- Bücher erkennen ---------- */
+let erkannt = [], ctl = null;
+function prompt(text, fmt){
+  return `Unten steht Text (oder ein Bild), aus dem eine Person Bücher in ihren Bücher-Tracker übernehmen will. Finde alle Bücher, die genannt werden.
+Antworte nur mit einem JSON-Array. Jedes Element: {"title": string, "author": string, "format": "print"|"kindle"|"ku"|"audio"|null, "status": "done"|"reading"|"paused"|"abandoned"|"want"|"wish"|null, "pages": number|null, "minutes": number|null, "end": "YYYY-MM-DD"|null, "start": "YYYY-MM-DD"|null, "rating": 1-5|null, "price": number|null, "tags": string[]}.
+"tags" sind 1–3 kurze deutsche Genre-Tags (z. B. Romance, Thriller, Krimi, Fantasy, Sachbuch, Jugendbuch, Klassiker), abgeleitet aus Titel und Autor, wenn du das Buch kennst, sonst [].
+"ku" = Kindle Unlimited oder Prime Reading, "audio" = Hörbuch (Audible), "want" = besessen aber ungelesen (auch "Regal", "TBR"), "wish" = Wunschliste. Begonnen aber nicht beendet = "reading". Lesefortschritt 100 % oder "gelesen" = "done".
+Gehört ein Buch zu einer Reihe, hänge sie an den Titel an, z. B. "Burn (The Pretenders #3)". Nur Angaben übernehmen, die im Text stehen; nichts erfinden, Unbekanntes ist null. Kein Buch gefunden: [].
+${fmt ? `Wenn das Format nicht erkennbar ist, nimm "${fmt}".` : ""}
+
+TEXT:
+${text.slice(0, 90000)}`;
+}
+$("#eLos").onclick = async () => {
+  if (!sample) { $("#ohneClaude").hidden = false; return; }
+  const fmt = $("#eFormat").value;
+  let text = $("#eText").value.trim(), bild = null;
+  $("#eErgebnis").innerHTML = "";
+  try {
+    if (eDatei) {
+      const n = eDatei.name.toLowerCase();
+      if (eDatei.type.startsWith("image/")) { if (!bilder) throw {meldung: "Bilder kann Claude hier gerade nicht lesen. Bitte Text oder PDF nehmen."}; bild = eDatei; }
+      else if (n.endsWith(".pdf") || eDatei.type === "application/pdf") text = (text ? text + "\n\n" : "") + await pdfText(eDatei);
+      else text = (text ? text + "\n\n" : "") + await eDatei.text();
+    }
+    if (!bild && text.length < 5) throw {meldung: "Füge zuerst Text ein oder wähle eine Datei."};
+    if (!bild && !text.trim()) throw {meldung: "In der Datei steht kein lesbarer Text (z. B. eine eingescannte PDF). Mach dann ein Foto oder einen Screenshot."};
+  } catch(e){ status($("#eStatus"), e.meldung || "Die Datei ließ sich nicht lesen.", true); return; }
+  ctl = new AbortController();
+  $("#eLos").disabled = true; $("#eStop").hidden = false;
+  status($("#eStatus"), "Claude liest … (dauert meist unter einer Minute)");
+  try {
+    const opts = {signal: ctl.signal};
+    if (bild) opts.images = [bild];
+    const arr = await sample.json(prompt(text || "(siehe Bild)", fmt), opts);
+    erkannt = (Array.isArray(arr) ? arr : []).filter(x => x && typeof x.title === "string" && x.title.trim()).map(x => ({
+      title: x.title.trim().slice(0, 200), author: String(x.author || "").trim().slice(0, 200),
+      format: FORMATE[x.format] ? x.format : (fmt || null), status: STATUS[x.status] ? x.status : (datum(x.end) ? "done" : datum(x.start) ? "reading" : "want"),
+      pages: Number(x.pages) > 0 ? Math.round(x.pages) : 0, minutes: Number(x.minutes) > 0 ? Math.round(x.minutes) : 0,
+      start: datum(x.start), end: datum(x.end), rating: Math.max(0, Math.min(5, Math.round(Number(x.rating) || 0))),
+      price: Number(x.price) > 0 ? Math.round(x.price * 100) / 100 : 0, tags: tags(x.tags) }));
+    status($("#eStatus"), erkannt.length ? `${erkannt.length} ${erkannt.length === 1 ? "Buch" : "Bücher"} erkannt. Bitte prüfen.` : "Kein Buch gefunden.", !erkannt.length);
+    zeigeErkannt();
+  } catch(e){ status($("#eStatus"), fehlerText(e), true); }
+  $("#eLos").disabled = false; $("#eStop").hidden = true;
+};
+$("#eStop").onclick = () => ctl?.abort();
+function zeigeErkannt(){
+  if (!erkannt.length) { $("#eErgebnis").innerHTML = ""; return; }
+  $("#eErgebnis").innerHTML = `<div class="ergebnis"><div class="liste">${erkannt.map((b, i) => `<label class="buch"><input type="checkbox" data-e="${i}" checked><span><b>${esc(b.title)}</b>${b.author ? " · " + esc(b.author) : ""}
+    <small>${esc(FORMATE[b.format] || "Format offen")} · ${esc(STATUS[b.status])}${b.end ? " · beendet " + esc(b.end) : ""}${b.rating ? " · " + b.rating + " von 5" : ""}</small>
+    ${b.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}</span></label>`).join("")}</div>
+    ${ausgabe("e")}</div>`;
+  verbinde("e", () => ({art: "buecher", buecher: erkannt.filter((_, i) => $(`[data-e="${i}"]`)?.checked)}));
+}
+
+/* ---------- Genres ergänzen ---------- */
+let lesespur = null, vorschlag = [];
+$("#gDatei").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  $("#gDateiName").textContent = f.name; $("#gErgebnis").innerHTML = "";
+  try {
+    const d = JSON.parse(await f.text());
+    const books = Array.isArray(d.books) ? d.books : Array.isArray(d.daten?.books) ? d.daten.books : null;
+    if (!books) throw 0;
+    lesespur = books.filter(b => b && b.id && b.title).map(b => ({id: String(b.id), title: String(b.title), author: String(b.author || ""), tags: Array.isArray(b.tags) ? b.tags.map(String) : []}));
+    zaehle();
+  } catch(err){ lesespur = null; $("#gLos").disabled = true; status($("#gStatus"), "Das ist kein Lesespur-Export. Bitte in der Lesespur unter „Daten“ auf „Export (JSON)“ tippen und diese Datei wählen.", true); }
+};
+function offen(){ return (lesespur || []).filter(b => $("#gAlle").checked || !b.tags.length); }
+function zaehle(){
+  if (!lesespur) return;
+  const n = offen().length;
+  status($("#gStatus"), `${lesespur.length} Bücher in der Datei, ${n} ${$("#gAlle").checked ? "werden geprüft" : "ohne Genre"}.${n > 150 ? " Claude nimmt pro Durchgang 150 – danach einfach noch einmal." : ""}`);
+  $("#gLos").disabled = !n;
+}
+$("#gAlle").onchange = zaehle;
+$("#gLos").onclick = async () => {
+  if (!sample) { $("#ohneClaude").hidden = false; return; }
+  const todo = offen().slice(0, 150); if (!todo.length) return;
+  const bekannt = [...new Set(lesespur.flatMap(b => b.tags))].slice(0, 40);
+  $("#gLos").disabled = true; status($("#gStatus"), `Claude ordnet ${todo.length} Bücher zu …`);
+  const p = `Ordne jedem Buch 1–3 kurze deutsche Genre-Tags zu (z. B. Romance, New Adult, Thriller, Krimi, Fantasy, Sachbuch, Finanzen, Romantasy, Dark Romance, Wohlfühlroman, Jugendbuch, Sports Romance, Klassiker).${bekannt.length ? " Nutze nach Möglichkeit diese vorhandenen Tags: " + bekannt.join(", ") + "." : ""}
+Antworte nur mit einem JSON-Objekt {"<id>": ["Tag", ...]}. Wenn du ein Buch nicht kennst, leite das Genre vorsichtig aus Titel und Autor ab.
+${todo.map(b => `${b.id} | ${b.title.slice(0, 90)} | ${b.author}`).join("\n")}`;
+  try {
+    const res = await sample.json(p, {modelTier: "quick"});
+    vorschlag = todo.map(b => ({...b, neu: tags(res?.[b.id]).filter(t => !b.tags.some(x => x.toLowerCase() === t.toLowerCase()))})).filter(b => b.neu.length);
+    status($("#gStatus"), vorschlag.length ? `${vorschlag.length} Bücher mit Genre-Vorschlag. Bitte kurz prüfen.` : "Claude hatte keine Vorschläge.", !vorschlag.length);
+    zeigeGenres();
+  } catch(e){ status($("#gStatus"), fehlerText(e), true); }
+  $("#gLos").disabled = false;
+};
+function zeigeGenres(){
+  if (!vorschlag.length) { $("#gErgebnis").innerHTML = ""; return; }
+  $("#gErgebnis").innerHTML = `<div class="ergebnis"><div class="liste">${vorschlag.map((b, i) => `<label class="buch"><input type="checkbox" data-g="${i}" checked><span><b>${esc(b.title)}</b>${b.author ? " · " + esc(b.author) : ""}<br>
+    ${b.neu.map(t => `<span class="tag">${esc(t)}</span>`).join("")}</span></label>`).join("")}</div>
+    ${ausgabe("g")}</div>`;
+  verbinde("g", () => ({art: "genres", buecher: vorschlag.filter((_, i) => $(`[data-g="${i}"]`)?.checked).map(b => ({id: b.id, title: b.title, author: b.author, tags: b.neu, nurGenres: true}))}));
+}
+
+/* ---------- Ergebnis-Datei ---------- */
+function ausgabe(k){
+  return `<div class="row"><button type="button" class="haupt" id="${k}Save"><svg class="sym"><use href="#i-download"/></svg>Datei für die Lesespur</button>
+    <button type="button" id="${k}Copy"><svg class="sym"><use href="#i-copy"/></svg>Text kopieren</button></div>
+    <div class="status" id="${k}SaveStatus" hidden></div>
+    <details><summary>Text anzeigen</summary><textarea class="aus" id="${k}Out" readonly aria-label="Ergebnis als Text"></textarea></details>`;
+}
+function verbinde(k, inhalt){
+  const datei = () => { const d = {format: "lesespur-helfer", version: 1, erstellt: heute(), ...inhalt()}; return {d, text: JSON.stringify(d, null, 1)}; };
+  const fuelle = () => { $(`#${k}Out`).value = datei().text; };
+  fuelle(); $(`#${k}Ergebnis`).addEventListener("change", fuelle);
+  $(`#${k}Save`).onclick = async () => {
+    const {d, text} = datei(), st = $(`#${k}SaveStatus`);
+    if (!d.buecher.length) { status(st, "Nichts ausgewählt.", true); return; }
+    $(`#${k}Out`).closest("details").open = true;
+    if (!downloads) { status(st, "Speichern geht hier nicht. Bitte „Text kopieren“ und in der Lesespur unter „Daten → Daten einfügen“ einfügen."); return; }
+    try { await downloads.save({filename: `lesespur-helfer-${d.art}-${heute()}.json`, data: text}); status(st, "Gespeichert. Jetzt in der Lesespur auf „Importieren“ tippen und die Datei wählen."); }
+    catch(e){ status(st, "Nicht gespeichert. Alternativ „Text kopieren“ und in der Lesespur unter „Daten → Daten einfügen“ einfügen."); }
+  };
+  $(`#${k}Copy`).onclick = async () => {
+    const st = $(`#${k}SaveStatus`);
+    try { await navigator.clipboard.writeText(datei().text); status(st, "Kopiert. In der Lesespur unter „Daten → Daten einfügen“ einfügen."); }
+    catch(e){ $(`#${k}Out`).closest("details").open = true; $(`#${k}Out`).select(); status(st, "Kopieren ging nicht automatisch. Der Text ist markiert, bitte selbst kopieren."); }
+  };
+}
+}
+</script>
+</body>
+</html>

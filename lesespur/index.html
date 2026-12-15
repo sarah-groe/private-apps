@@ -1,0 +1,1644 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lesespur</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="theme-color" content="#cfe3f5">
+<style>
+/* Layout: one-column reading-app shell, max 760px; books list grouped by status, stats as period switcher + tiles + stacked chart */
+:root{
+  /* Farben aus _vorlage/: Pastell, Hauptknöpfe pastellblau, Ergebnisse pastellgrün */
+  --bg:#f8f9fa; --surface:#FFFFFF; --ink:#33363b; --muted:#5d6168; --line:#dfe2e6; --soft:#eef0f2;
+  --eingabe:#f4f5f7; --ergebnis:#d8f0dc; --link:#3d6a93;
+  --accent:#cfe3f5; --accent-ink:#33363b; --danger:#b3362f; --star:#d9a521;
+  --print:#ecd2a8; --kindle:#bcd3f0; --ku:#b3e0d5; --audio:#d5c9ee;
+  --print-ink:#8a5a1c; --kindle-ink:#2f5b93; --ku-ink:#1d6e61; --audio-ink:#5b3f8f;
+  --f-display: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-body: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --r:12px; color-scheme: light;
+}
+body{margin:0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+[hidden]{display:none!important}
+img{max-width:100%}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45}
+.app{max-width:760px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
+h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:30px;font-weight:700}
+h2{font-size:13px;font-weight:600;font-family:var(--f-body);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--accent);border-radius:16px;padding:16px}
+.top p{margin:2px 0 0;color:#4a4e55;font-size:14px}
+.primary{background:var(--accent);color:var(--accent-ink);border:1px solid #b5d2ec;border-radius:999px;padding:10px 18px;font-weight:600}
+.ghost{background:#fff;border:1px solid var(--line);border-radius:999px;padding:7px 14px;color:var(--ink)}
+.ghost:hover{background:var(--soft)}
+.danger{color:var(--danger);border-color:var(--danger)}
+.tabs{display:flex;gap:4px;background:var(--soft);padding:4px;border-radius:999px;align-self:flex-start}
+.tabs button,.seg button{border:0;background:transparent;padding:7px 16px;border-radius:999px;color:var(--muted);font-weight:500}
+.tabs button[aria-selected="true"],.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.seg{display:inline-flex;gap:2px;background:var(--soft);padding:3px;border-radius:999px;flex-wrap:wrap}
+.seg button{padding:5px 12px;font-size:14px}
+.filters{display:flex;flex-direction:column;gap:8px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 12px;font-size:13px;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
+.chip[aria-pressed="true"]{border-color:var(--ink);color:var(--ink);font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.search{width:100%;border:1px solid var(--line);background:var(--eingabe);border-radius:10px;padding:9px 12px}
+.group{display:flex;flex-direction:column;gap:8px}
+.group h2{margin-top:6px}
+.book{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px;display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:start}
+.cover{width:44px;height:62px;border-radius:3px 5px 5px 3px;display:grid;place-items:center;color:var(--ink);font-family:var(--f-display);font-weight:700;font-size:15px;box-shadow:inset 4px 0 0 rgba(0,0,0,.18)}
+.book-main{min-width:0;display:flex;flex-direction:column;gap:6px}
+.book-head{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.book-title{font-weight:600;font-size:16px;line-height:1.25;overflow-wrap:anywhere}
+.book-meta{color:var(--muted);font-size:13px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tag{font-size:12px;font-weight:600;letter-spacing:.02em;display:inline-flex;align-items:center;gap:5px}
+.edit{border:0;background:transparent;color:var(--muted);padding:2px 6px;border-radius:6px;font-size:13px}
+.edit:hover{background:var(--soft);color:var(--ink)}
+.bar{height:6px;background:var(--soft);border-radius:999px;overflow:hidden}
+.bar>span{display:block;height:100%;border-radius:999px}
+.quick{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.quick input{flex:1 1 140px;min-width:0;border:1px solid var(--line);background:var(--eingabe);border-radius:8px;padding:7px 10px}
+.quick button{padding:7px 12px}
+.stars{color:var(--star);display:inline-flex;gap:1px;vertical-align:-2px}
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:var(--r);padding:24px;text-align:center;color:var(--muted);display:flex;flex-direction:column;gap:12px;align-items:center}
+.empty strong{color:var(--ink);font-family:var(--f-display);font-size:19px}
+.periodbar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.pnav{display:flex;align-items:center;gap:6px}
+.pnav .lbl{font-family:var(--f-display);font-weight:700;font-size:19px;min-width:9ch;text-align:center}
+.icon{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;padding:0}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media (max-width:560px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--ergebnis);border:1px solid #b9dfc0;border-radius:var(--r);padding:12px;display:flex;flex-direction:column;gap:2px}
+.kpi .v{font-family:var(--f-display);font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.kpi .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.kpi .s{font-size:12px;color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.card-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.chart{width:100%;height:auto;display:block}
+.chart text{fill:var(--muted);font-family:var(--f-mono);font-size:11px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left}
+th{font-size:12px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.06em}
+td.r,th.r{text-align:right}
+tr:last-child td{border-bottom:0}
+.rows{display:flex;flex-direction:column}
+.row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);align-items:center}
+.row:last-child{border-bottom:0}
+.row .t{min-width:0;overflow-wrap:anywhere}
+.muted{color:var(--muted)}
+.note{font-size:12px;color:var(--muted);text-align:center;margin:0}
+dialog{border:0;border-radius:16px;padding:0;background:var(--surface);color:var(--ink);width:min(520px,calc(100vw - 24px));max-height:calc(100vh - 32px)}
+dialog::backdrop{background:rgba(10,16,22,.45)}
+form.sheet{padding:18px;display:flex;flex-direction:column;gap:14px}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field label,.flabel{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:500}
+.field input,.field select{border:1px solid var(--line);background:var(--eingabe);border-radius:8px;padding:9px 10px;width:100%;min-width:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fmt{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+@media (max-width:460px){.fmt{grid-template-columns:1fr 1fr}}
+.fmt button{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 6px;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.fmt button[aria-pressed="true"]{border-color:var(--ink);background:var(--surface);font-weight:600}
+.rate{display:flex;gap:2px}
+.rate button{border:0;background:transparent;font-size:22px;color:var(--line);padding:0 2px}
+.rate button.on{color:var(--star)}
+.actions{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.actions div{display:flex;gap:8px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:999px;font-size:14px;z-index:20}
+@media (prefers-reduced-motion:no-preference){.bar>span{transition:width .4s ease}}
+.ic{width:15px;height:15px;flex:none;display:inline-block;vertical-align:-2px}
+.cover{position:relative;overflow:hidden;align-content:center;gap:3px}
+.cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.cover.sq{height:44px;border-radius:5px}
+.cover .fic{opacity:.9;width:14px;height:14px}
+.cover .badge{position:absolute;right:2px;bottom:2px;width:18px;height:18px;border-radius:50%;background:var(--surface);display:grid;place-items:center}
+.cover .badge .ic{width:12px;height:12px}
+.coverrow{display:flex;gap:12px;align-items:flex-start}
+.coverbox{width:72px;height:104px;border:1px dashed var(--line);border-radius:6px;display:grid;place-items:center;text-align:center;font-size:11px;color:var(--muted);overflow:hidden;flex:none;background:var(--bg);padding:4px;cursor:pointer}
+.coverbox img{width:100%;height:100%;object-fit:cover;margin:-4px;width:calc(100% + 8px);height:calc(100% + 8px)}
+.coverbox.over,.drop.over{border-color:var(--link);background:var(--soft)}
+.covertools{display:flex;flex-direction:column;gap:6px;font-size:13px;min-width:0}
+.covertools a{color:var(--link)}
+.linkrow{display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center}
+.drop{border:1.5px dashed var(--line);border-radius:12px;padding:22px;text-align:center;color:var(--muted);cursor:pointer;display:block}
+.drop strong{color:var(--link)}
+.imp-list{max-height:44vh;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.imp-row{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);font-size:14px}
+.imp-row:last-child{border-bottom:0}
+.imp-row .t{min-width:0;overflow-wrap:anywhere}
+.imp-row.dup{opacity:.55}
+.option{border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.status{font-size:14px;color:var(--muted)}
+#rateDlg .sheet{align-items:center;text-align:center}
+.bigrate{display:flex;gap:4px;justify-content:center}
+.bigrate button{border:0;background:transparent;font-size:40px;line-height:1;color:var(--line);padding:2px}
+.bigrate button.on,.bigrate button:hover,.bigrate button:hover~button{color:var(--star)}
+.bigrate{flex-direction:row-reverse}
+.ratecover{width:84px;height:120px;font-size:24px}
+.timerrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--soft);border-radius:10px;padding:8px 10px}
+.clock{font-size:22px;font-weight:600;min-width:4.5ch}
+.quick input.pdate{flex:0 0 auto;width:9.8em}
+.tags{display:flex;gap:4px;flex-wrap:wrap}
+.gtag{font-size:11px;padding:1px 8px;border-radius:999px;background:var(--soft);color:var(--muted)}
+.series{font-size:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:2px 10px;display:inline-flex;gap:4px;align-items:center;max-width:100%;text-align:left}
+.series:hover{background:var(--soft)}
+#randDlg .sheet{align-items:center;text-align:center}
+.randcover{width:110px;height:160px;font-size:28px}
+.randcover.sq{width:140px;height:140px}
+.randfilters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}
+@media (max-width:460px){.randfilters{grid-template-columns:1fr}}
+.sel{width:20px;height:20px;margin:2px 4px 0 0;flex:none;accent-color:var(--accent)}
+.bulkbar{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:5;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.14)}
+.bulkbar select,.imp-row select{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 8px;max-width:100%}
+.row .v{font-variant-numeric:tabular-nums;white-space:nowrap}
+.row.total{font-weight:600}
+.slide{display:flex;gap:10px;align-items:center}
+.slide input[type=range]{flex:1;min-width:0;height:28px}
+.slide .num{min-width:7ch;text-align:right;font-size:13px;color:var(--muted)}
+.hist{max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:0 10px}
+.only-touch{display:none}
+@media (pointer:coarse){.only-touch{display:inline-flex}span.only-touch{display:inline}.only-mouse{display:none}}
+svg.sym{width:1.1em;height:1.1em;flex:none;display:inline-block;vertical-align:-3px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+svg.star{width:1em;height:1em;fill:currentColor;stroke:none;vertical-align:-2px}
+.rate button svg.star{width:24px;height:24px}.bigrate button svg.star{width:40px;height:40px}
+.ghost,.primary{display:inline-flex;align-items:center;gap:6px}
+textarea.search{font:inherit}
+.dgrid{display:flex;flex-direction:column;gap:12px}
+.dgrid ol{margin:0;padding-left:20px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-dice" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.2"/><circle cx="15" cy="15" r="1.2"/><circle cx="15" cy="9" r="1.2"/><circle cx="9" cy="15" r="1.2"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-books" viewBox="0 0 24 24"><rect x="4" y="4" width="4" height="16" rx="1"/><rect x="9.5" y="4" width="4" height="16" rx="1"/><path d="M15.5 5.5l3.8-1 3 14.7-3.8 1z"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 4.5 5-4.5"/><path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7 8.5 12 4l5 4.5"/><path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 15h18M9.5 4v16"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11A8 8 0 0 0 5.6 6.4M4 3v4.5h4.5"/><path d="M4 13a8 8 0 0 0 14.4 4.6M20 21v-4.5h-4.5"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/></symbol>
+</svg>
+
+<div class="app">
+  <header class="top">
+    <div>
+      <h1><svg class="sym" style="width:28px;height:28px;vertical-align:-4px"><use href="#i-books"/></svg> Lesespur</h1>
+      <p id="sub">Bücher, E-Books und Hörbücher an einem Ort</p>
+    </div>
+    <div class="quick"><button id="impBtn" class="ghost" type="button">Importieren</button><button id="addBtn" class="primary" type="button"><svg class="sym"><use href="#i-plus"/></svg>Buch</button></div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button id="tab-books" role="tab" aria-selected="true" data-tab="books" type="button">Bücher</button>
+    <button id="tab-stats" role="tab" aria-selected="false" data-tab="stats" type="button">Auswertung</button>
+    <button id="tab-data" role="tab" aria-selected="false" data-tab="data" type="button">Daten</button>
+  </nav>
+
+  <section id="view-books" class="filters">
+    <div class="chips" id="statusChips"></div>
+    <div class="chips" id="formatChips"></div>
+    <div class="chips" id="tagChips"></div>
+    <select id="seriesSel" class="search" aria-label="Reihe wählen" hidden></select>
+    <input id="q" class="search" type="search" placeholder="Titel oder Autor suchen">
+    <div class="quick"><button type="button" class="ghost" id="randBtn"><svg class="sym"><use href="#i-dice"/></svg>Zufallsbuch</button><button type="button" class="ghost" id="genreBtn" hidden>Genres ergänzen</button><button type="button" class="ghost" id="bulkBtn">Mehrere auswählen</button><span class="muted" id="bulkHint" hidden>Tipp: erst filtern oder suchen, dann „Alle sichtbaren“.</span></div>
+    <div id="list" class="group"></div>
+    <div class="bulkbar" id="bulkBar" hidden>
+      <span class="num" id="bulkCount">0 ausgewählt</span>
+      <button type="button" class="ghost" id="bulkAll">Alle sichtbaren</button>
+      <select id="bulkFmt" aria-label="Format setzen"><option value="">Format …</option></select>
+      <select id="bulkStatus" aria-label="Status setzen"><option value="">Status …</option></select>
+      <button type="button" class="primary" id="bulkApply">Anwenden</button>
+      <button type="button" class="ghost danger" id="bulkDel">Löschen</button>
+    </div>
+  </section>
+
+  <section id="view-stats" hidden style="display:flex;flex-direction:column;gap:12px">
+    <div class="periodbar">
+      <div class="seg" id="modeSeg">
+        <button type="button" data-mode="day">Tag</button>
+        <button type="button" data-mode="month">Monat</button>
+        <button type="button" data-mode="year">Jahr</button>
+      </div>
+      <div class="pnav">
+        <button class="icon" id="prev" type="button" aria-label="Zurück"><svg class="sym"><use href="#i-left"/></svg></button>
+        <span class="lbl" id="plabel"></span>
+        <button class="icon" id="next" type="button" aria-label="Weiter"><svg class="sym"><use href="#i-right"/></svg></button>
+        <button class="ghost" id="todayBtn" type="button">Heute</button>
+      </div>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <div class="card">
+      <div class="card-head">
+        <h2 id="chartTitle">Verlauf</h2>
+        <div class="seg" id="metricSeg"></div>
+      </div>
+      <div id="chart"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="card">
+      <h2>Nach Format</h2>
+      <div style="overflow-x:auto"><table id="fmtTable"></table></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Kosten</h2><button type="button" class="ghost" id="aboAdd"><svg class="sym"><use href="#i-plus"/></svg>Abo</button></div>
+      <div class="rows" id="costs"></div>
+      <div id="aboForm" class="option" hidden>
+        <strong id="aboFormTitle">Abo hinzufügen</strong>
+        <div class="grid2">
+          <div class="field"><label for="aName">Name</label><input id="aName" placeholder="z. B. Kindle Unlimited"></div>
+          <div class="field"><label for="aPrice">Preis pro Monat (€)</label><input id="aPrice" inputmode="decimal" placeholder="11,99"></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label for="aKind">Gilt für</label><select id="aKind"><option value="ku">Kindle Unlimited</option><option value="audio">Hörbücher (z. B. Audible)</option><option value="other">Sonstiges</option></select></div>
+          <div class="field"><label for="aFrom">Seit (Monat)</label><input id="aFrom" type="month" placeholder="2026-01"></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label for="aTo">Bis (leer = läuft noch)</label><input id="aTo" type="month" placeholder="2026-12"></div>
+          <div class="field" style="justify-content:flex-end"><div class="quick"><button type="button" class="ghost" id="aCancel">Abbrechen</button><button type="button" class="primary" id="aSave">Speichern</button></div></div>
+        </div>
+      </div>
+      <div class="rows" id="abos"></div>
+    </div>
+    <div class="card">
+      <h2 id="listTitle">Beendet</h2>
+      <div class="rows" id="periodList"></div>
+    </div>
+  </section>
+
+  <section id="view-data" class="dgrid" hidden></section>
+  <p class="note" id="storeNote">Bibliothek wird geladen …</p>
+</div>
+
+<dialog id="sheet">
+  <form class="sheet" id="form">
+    <h3 id="formTitle" style="font-size:22px">Buch hinzufügen</h3>
+    <div class="field"><label for="fTitle">Titel</label><input id="fTitle" required autocomplete="off"></div>
+    <div class="field"><label for="fAuthor">Autor:in</label><input id="fAuthor" autocomplete="off"></div>
+    <div class="field"><label for="fTags">Genre / Tags</label><input id="fTags" list="tagList" autocomplete="off" placeholder="z. B. Romance, New Adult, Thriller"><datalist id="tagList"></datalist></div>
+    <div class="grid2"><div class="field"><label for="fSeries">Reihe</label><input id="fSeries" list="seriesList" autocomplete="off" placeholder="z. B. The Pretenders"><datalist id="seriesList"></datalist></div><div class="field"><label for="fSeriesNo">Band Nr.</label><input id="fSeriesNo" inputmode="decimal" placeholder="z. B. 2"></div></div>
+    <div class="field"><span class="flabel">Cover</span>
+      <div class="coverrow">
+        <div class="coverbox" id="coverBox" tabindex="0" role="button" aria-label="Coverbild wählen">Bild hierher ziehen</div>
+        <div class="covertools">
+          <div class="linkrow"><button type="button" class="ghost" id="coverPick">Bild wählen</button><button type="button" class="ghost only-touch" id="coverCam"><svg class="sym"><use href="#i-camera"/></svg>Foto machen</button><button type="button" class="ghost" id="coverDel" hidden>Entfernen</button></div>
+          <div class="linkrow"><span class="muted">Im Netz suchen:</span><a id="lnkGoogle" href="https://www.google.com/search?tbm=isch&amp;q=Buch" target="_blank" rel="noopener">Google Bilder</a><a id="lnkOL" href="https://openlibrary.org/search" target="_blank" rel="noopener">Open Library</a></div>
+          <span class="muted only-mouse">Dort Rechtsklick auf das Cover → „Bild kopieren“, dann hier mit ⌘V einfügen.</span>
+          <span class="muted only-touch">Am Handy: Cover dort lange drücken → „Bild sichern“ bzw. „Bild herunterladen“, dann hier „Bild wählen“ → Fotos/Dateien. Oder das Buch direkt mit „Foto machen“ abfotografieren.</span>
+        </div>
+        <input type="file" id="coverFile" accept="image/*" hidden>
+        <input type="file" id="coverCamFile" accept="image/*" capture="environment" hidden>
+      </div>
+    </div>
+    <div class="field"><span class="flabel">Format</span><div class="fmt" id="fFormat"></div></div>
+    <div class="grid2">
+      <div class="field"><label for="fStatus">Status</label>
+        <select id="fStatus">
+          <option value="reading">Lese gerade</option>
+          <option value="want">Bücherregal (ungelesen)</option>
+          <option value="wish">Wunschliste</option>
+          <option value="done">Gelesen</option>
+          <option value="paused">Pausiert</option>
+          <option value="abandoned">Abgebrochen</option>
+        </select></div>
+      <div class="field"><label for="fTotal" id="fTotalLbl">Seiten gesamt</label><input id="fTotal" inputmode="numeric" placeholder="z. B. 320"></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label for="fPrice">Preis (€)</label><input id="fPrice" inputmode="decimal" placeholder="z. B. 12,99 – bei KU leer"></div>
+      <div class="field"><label for="fBought">Gekauft am</label><input id="fBought" type="date"></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label for="fStart">Begonnen</label><input id="fStart" type="date"></div>
+      <div class="field"><label for="fEnd">Beendet</label><input id="fEnd" type="date"></div>
+    </div>
+    <div class="field" id="fPosWrap"><label for="fPos" id="fPosLbl">Aktuell bei Seite</label><input id="fPos" inputmode="numeric" placeholder="0"></div>
+    <div class="field"><span class="flabel">Bewertung</span><div class="rate" id="fRate"></div></div>
+    <div class="field" id="fHistWrap" hidden><span class="flabel">Verlauf (letzte 30 Änderungen)</span><div class="rows hist" id="fHist"></div></div>
+    <div class="actions">
+      <div><button type="button" class="ghost danger" id="delBtn" hidden>Löschen</button></div>
+      <div><button type="button" class="ghost" id="cancelBtn">Abbrechen</button><button type="submit" class="primary">Speichern</button></div>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="rateDlg">
+  <div class="sheet">
+    <div id="rateCover"></div>
+    <h3 style="font-size:22px">Geschafft!</h3>
+    <p class="muted" id="rateText" style="margin:0">Wie hat dir das Buch gefallen?</p>
+    <div class="bigrate" id="bigRate">
+      <button type="button" data-big="5" aria-label="5 Sterne"><svg class="star"><use href="#i-star"/></svg></button><button type="button" data-big="4" aria-label="4 Sterne"><svg class="star"><use href="#i-star"/></svg></button><button type="button" data-big="3" aria-label="3 Sterne"><svg class="star"><use href="#i-star"/></svg></button><button type="button" data-big="2" aria-label="2 Sterne"><svg class="star"><use href="#i-star"/></svg></button><button type="button" data-big="1" aria-label="1 Stern"><svg class="star"><use href="#i-star"/></svg></button>
+    </div>
+    <button type="button" class="ghost" id="rateSkip">Später</button>
+  </div>
+</dialog>
+
+<dialog id="randDlg">
+  <div class="sheet">
+    <h3 style="font-size:22px">Was liest du als Nächstes?</h3>
+    <div class="randfilters">
+      <div class="field"><label for="rSrc">Aus</label><select id="rSrc"><option value="want">Bücherregal</option><option value="want,wish">Regal + Wunschliste</option><option value="want,paused">Regal + Pausiert</option><option value="wish">Wunschliste</option></select></div>
+      <div class="field"><label for="rFmt">Format</label><select id="rFmt"></select></div>
+      <div class="field"><label for="rTag">Genre</label><select id="rTag"></select></div>
+    </div>
+    <div id="randOut" style="display:flex;flex-direction:column;align-items:center;gap:8px;min-height:220px;justify-content:center"></div>
+    <div class="quick" style="justify-content:center"><button type="button" class="ghost" id="rAgain"><svg class="sym"><use href="#i-dice"/></svg>Nochmal</button><button type="button" class="primary" id="rStart">Jetzt beginnen</button><button type="button" class="ghost" id="rClose">Schließen</button></div>
+  </div>
+</dialog>
+
+<dialog id="imp">
+  <div class="sheet">
+    <h3 style="font-size:22px">Importieren</h3>
+    <p class="muted" style="margin:0">CSV (z. B. Goodreads-Export oder eigene Tabelle), Text der Kindle-Bibliothek oder eine Datei vom Lesespur-Helfer (Claude). Eine Lesespur-Sicherung (.json) bitte unter „Daten“ einlesen.</p>
+    <label class="drop" id="impDrop"><input type="file" id="impFile" accept=".csv,.tsv,.txt,.json,text/csv,application/json" hidden><strong>Datei wählen</strong> oder hierher ziehen</label>
+    <div id="impBody" style="display:flex;flex-direction:column;gap:10px"></div>
+    <div class="actions"><div></div><div><button type="button" class="ghost" id="impClose">Schließen</button><button type="button" class="primary" id="impGo" hidden>Importieren</button></div></div>
+  </div>
+</dialog>
+
+<script>
+(() => {
+const STAR = '<svg class="star"><use href="#i-star"/></svg>';
+const FORMATS = {
+  print:  {label:"Physisch", short:"Buch", unit:"pages", color:"var(--print)", ink:"var(--print-ink)"},
+  kindle: {label:"Kindle", short:"Kindle", unit:"pages", color:"var(--kindle)", ink:"var(--kindle-ink)"},
+  ku:     {label:"Kindle Unlimited", short:"KU", unit:"pages", color:"var(--ku)", ink:"var(--ku-ink)"},
+  audio:  {label:"Hörbuch", short:"Hörbuch", unit:"min", color:"var(--audio)", ink:"var(--audio-ink)"},
+};
+const FKEYS = Object.keys(FORMATS);
+const STATUS = {reading:"Lese gerade", paused:"Pausiert", want:"Bücherregal", wish:"Wunschliste", done:"Gelesen", abandoned:"Abgebrochen"};
+const ICONS = {
+  print: '<path d="M2 5.5C5 4.3 8.6 4.6 12 7c3.4-2.4 7-2.7 10-1.5V19c-3-1.2-6.6-.9-10 1.5C8.6 18.1 5 17.8 2 19z"/><path d="M12 7v13.5"/>',
+  kindle: '<rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M8.5 6.5h7M8.5 10h7M8.5 13.5h4"/><path d="M11 18.5h2"/>',
+  ku: '<rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M8.7 11c1.6-2.4 3.1 2.4 4.6 0s3.1-2.4 1.5 0-3 2.4-4.6 0-3-2.4-1.5 0"/><path d="M11 18.5h2"/>',
+  audio: '<path d="M3.5 16v-4a8.5 8.5 0 0 1 17 0v4"/><path d="M3.5 15h3.5v6.5H5A1.5 1.5 0 0 1 3.5 20zM20.5 15H17v6.5h2a1.5 1.5 0 0 0 1.5-1.5z"/>',
+};
+const ic = (k, cls = "ic", color) => `<svg class="${cls}" style="color:${color || FORMATS[k].ink}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
+const okCover = s => typeof s === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s);
+const MONTHS = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
+const MSHORT = ["J","F","M","A","M","J","J","A","S","O","N","D"];
+const WD = ["So","Mo","Di","Mi","Do","Fr","Sa"];
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const iso = d => { const z = new Date(d); return z.getFullYear()+"-"+String(z.getMonth()+1).padStart(2,"0")+"-"+String(z.getDate()).padStart(2,"0"); };
+const today = () => iso(new Date());
+const parseISO = s => { const [y,m,d] = s.split("-").map(Number); return new Date(y, m-1, d); };
+const addDays = (s, n) => { const d = parseISO(s); d.setDate(d.getDate()+n); return iso(d); };
+const fmtDate = s => s ? parseISO(s).toLocaleDateString("de-DE",{day:"numeric",month:"short",year:"numeric"}) : "";
+const fmtMin = m => { m = Math.round(m||0); const h = Math.floor(m/60), r = m%60; return h ? (r ? `${h} h ${r} min` : `${h} h`) : `${r} min`; };
+const fmtHM = m => { m = Math.round(m||0); return Math.floor(m/60)+":"+String(m%60).padStart(2,"0"); };
+const fmtAmt = (fmt, a) => FORMATS[fmt]?.unit === "min" ? fmtMin(a) : `${Math.round(a).toLocaleString("de-DE")} S.`;
+const nf = n => Math.round(n).toLocaleString("de-DE");
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+
+let books = [], settings = {};
+const SETTINGS_ID = "settings";
+let ui = {tab:"books", status:"all", format:"all", q:"", mode:"month", anchor:today(), metric:"pages", bulk:false, tag:"all", series:""};
+const selected = new Set();
+const eur = n => (Math.round((n||0)*100)/100).toLocaleString("de-DE", {style:"currency", currency:"EUR"});
+const parseEur = s => { const v = parseFloat(String(s||"").replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}\b)/g, "").replace(",", ".")); return isFinite(v) && v >= 0 ? Math.round(v*100)/100 : 0; };
+try { const s = JSON.parse(localStorage.getItem("lesespur-ui")||"{}"); if (["books","stats","data"].includes(s.tab)) ui.tab = s.tab; if (s.mode) ui.mode = s.mode; } catch(e){}
+const saveUi = () => { try { localStorage.setItem("lesespur-ui", JSON.stringify({tab:ui.tab, mode:ui.mode})); } catch(e){} };
+
+/* ---------- Speicher: nur in diesem Browser (localStorage „lesespur-daten“) ---------- */
+const SPEICHER = "lesespur-daten";
+const store = {
+  kind: "local",
+  async save(b){
+    recordHistory(b);
+    const i = books.findIndex(x => x.id === b.id); if (i >= 0) books[i] = b; else books.push(b);
+    this.persistLocal(); render();
+  },
+  async remove(id){ books = books.filter(b => b.id !== id); this.persistLocal(); render(); },
+  async saveSettings(s){ settings = s; this.persistLocal(); render(); },
+  persistLocal(){
+    try { localStorage.setItem(SPEICHER, JSON.stringify({format: "lesespur", version: 1, books, settings})); }
+    catch(e){ toast("Speichern fehlgeschlagen – Speicher voll? Bitte unter „Daten“ exportieren und Cover verkleinern."); return; }
+    if (window.AB) window.AB.track();
+  },
+  loadLocal(){
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(SPEICHER)); } catch(e){}
+    if (d && Array.isArray(d.books)) { books = d.books; settings = d.settings || {}; }
+    else { // ältere Speicherform
+      try { books = JSON.parse(localStorage.getItem("lesespur-books") || "[]"); } catch(e){ books = []; }
+      try { settings = JSON.parse(localStorage.getItem("lesespur-settings") || "{}"); } catch(e){ settings = {}; }
+    }
+    $("#storeNote").textContent = "Alle Daten bleiben nur auf diesem Gerät. Sichern und abgleichen unter „Daten“.";
+    render();
+  }
+};
+async function initStore(){ store.loadLocal(); }
+
+/* ---------- history: every change to an existing book keeps the previous values, so it can be undone ---------- */
+const HIST_FIELDS = {title:"Titel", author:"Autor", format:"Format", status:"Status", start:"Begonnen", end:"Beendet", pos:"Position", total:"Länge", rating:"Bewertung", series:"Reihe", seriesNo:"Band", tags:"Genres", price:"Preis", bought:"Gekauft am", log:"Lese-Einträge", pausedAt:"Pausiert am", quitAt:"Abgebrochen am"};
+const HIST_MAX = 30;
+let histSrc = "";
+const histVal = v => v === undefined || v === "" ? null : v;
+function recordHistory(b){
+  const src = histSrc; histSrc = "";
+  const old = books.find(x => x.id === b.id); if (!old) return;
+  const prev = {};
+  for (const k of Object.keys(HIST_FIELDS)) if (JSON.stringify(histVal(old[k])) !== JSON.stringify(histVal(b[k]))) prev[k] = histVal(old[k]) === null ? null : JSON.parse(JSON.stringify(old[k]));
+  const ch = Object.keys(prev); if (!ch.length) return;
+  const st = ch.includes("status") ? `Status: ${STATUS[old.status] || "–"} → ${STATUS[b.status] || "–"}` : "";
+  const auto = st || (ch.every(k => k === "pos" || k === "log") ? "Fortschritt eingetragen" : "Bearbeitet");
+  const label = src ? src + (st ? " · " + st : "") : auto;
+  const h = Array.isArray(b.history) ? b.history : [];
+  h.push({at: Date.now(), src: label, prev});
+  b.history = h.slice(-HIST_MAX);
+}
+function renderHist(b){
+  const h = Array.isArray(b?.history) ? b.history : [];
+  $("#fHistWrap").hidden = !h.length;
+  $("#fHist").innerHTML = h.map((e, i) => [e, i]).reverse().map(([e, i]) => `<div class="row"><span class="t"><strong>${esc(new Date(e.at).toLocaleString("de-DE", {day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}))}</strong> · ${esc(e.src || "Bearbeitet")}<br><span class="muted" style="font-size:12px">geändert: ${esc(Object.keys(e.prev || {}).map(k => HIST_FIELDS[k] || k).join(", "))}</span></span><button type="button" class="edit" data-hist="${i}">Zurück auf Stand davor</button></div>`).join("");
+}
+async function restoreHist(i){
+  const cur = byId(editing); if (!cur) return;
+  const b = clone(cur), h = Array.isArray(b.history) ? b.history : [];
+  if (!h[i]) return;
+  for (let j = h.length - 1; j >= i; j--) for (const [k, v] of Object.entries(h[j].prev || {})) { if (v === null) delete b[k]; else b[k] = JSON.parse(JSON.stringify(v)); }
+  b.history = h.slice(0, i);
+  histSrc = "Wiederhergestellt";
+  $("#sheet").close();
+  await safeSave(b, "Früherer Stand wiederhergestellt");
+}
+
+/* ---------- domain ---------- */
+function addLog(b, d, a, t){
+  a = a > 0 ? a : 0; t = t > 0 ? Math.round(t) : 0;
+  if (!a && !t) return;
+  b.log = b.log || [];
+  const e = b.log.find(x => x.d === d);
+  if (e) { e.a += a; if (t) e.t = (e.t || 0) + t; } else b.log.push(t ? {d, a, t} : {d, a});
+}
+function applyPos(b, newPos, d, t){
+  newPos = Math.max(0, Math.round(newPos));
+  if (b.total) newPos = Math.min(newPos, b.total);
+  const delta = newPos - (b.pos||0);
+  if (delta > 0 || t > 0) addLog(b, d, Math.max(0, delta), t);
+  b.pos = newPos;
+  if (["want","wish","paused","abandoned"].includes(b.status)) { b.status = "reading"; b.start = b.start || d; delete b.pausedAt; delete b.quitAt; }
+  if (!b.start) b.start = d;
+  if (b.total && newPos >= b.total) { b.status = "done"; b.end = b.end || d; }
+}
+function parseProgress(b, str){
+  str = String(str).trim().replace(",", ".");
+  if (!str) return null;
+  const isAudio = FORMATS[b.format].unit === "min";
+  let rel = false;
+  if (str.startsWith("+")) { rel = true; str = str.slice(1).trim(); }
+  let v;
+  if (isAudio) {
+    if (str.includes(":")) { const [h,m] = str.split(":").map(Number); v = h*60 + (m||0); }
+    else if (/h$/i.test(str)) v = parseFloat(str)*60;
+    else v = parseFloat(str);
+  } else if (str.endsWith("%")) {
+    if (!b.total) return {error:"Für Prozent braucht das Buch eine Seitenzahl."};
+    v = b.total * parseFloat(str) / 100;
+  } else v = parseFloat(str);
+  if (!isFinite(v)) return {error:"Eingabe nicht erkannt."};
+  return {pos: rel ? (b.pos||0) + v : v};
+}
+const parseTotal = (fmt, s) => {
+  s = String(s||"").trim(); if (!s) return 0;
+  if (FORMATS[fmt].unit === "min") {
+    if (s.includes(":")) { const [h,m] = s.split(":").map(Number); return h*60+(m||0); }
+    return Math.round(parseFloat(s.replace(",", "."))*60) || 0; // plain number = hours
+  }
+  return Math.round(parseFloat(s)) || 0;
+};
+const lastActivity = b => (b.log||[]).reduce((m,e) => e.d > m ? e.d : m, b.start || "");
+function streak(){
+  const days = new Set(); books.forEach(b => (b.log||[]).forEach(e => days.add(e.d)));
+  let d = today(); if (!days.has(d)) d = addDays(d, -1);
+  let n = 0; while (days.has(d)) { n++; d = addDays(d, -1); }
+  return n;
+}
+
+/* ---------- books view ---------- */
+function coverHTML(b){
+  const ini = (b.title||"?").split(/\s+/).filter(w => /^[\p{L}\d]/u.test(w)).slice(0,2).map(w => w[0]).join("").toUpperCase();
+  const sq = b.format === "audio" ? " sq" : "";
+  if (okCover(b.cover)) return `<div class="cover${sq}" aria-hidden="true"><img src="${b.cover}" alt=""><span class="badge">${ic(b.format)}</span></div>`;
+  return `<div class="cover${sq}" style="background:${FORMATS[b.format].color}" aria-hidden="true"><span>${esc(ini)}</span>${ic(b.format, "fic", FORMATS[b.format].ink)}</div>`;
+}
+function bookHTML(b){
+  const f = FORMATS[b.format], isA = f.unit === "min";
+  const pct = b.total ? Math.min(100, Math.round((b.pos||0)/b.total*100)) : 0;
+  const stars = b.rating ? `<span class="stars" aria-label="${b.rating} von 5 Sternen">${STAR.repeat(b.rating)}</span>` : "";
+  let detail = "";
+  if (b.status === "reading") {
+    const posTxt = isA ? `${fmtHM(b.pos)} von ${b.total ? fmtHM(b.total) : "?"} h` : `Seite ${nf(b.pos||0)}${b.total ? " von " + nf(b.total) : ""}`;
+    const ph = isA ? "gehört bis h:mm, oder +30" : (b.format === "print" ? "bis Seite, oder +20" : "bis Seite, 45 %, oder +20");
+    detail = `<div class="book-meta"><span class="num">${esc(posTxt)}</span>${b.total ? `<span class="num">${pct} %</span>` : ""}</div>
+      ${b.total ? `<div class="bar"><span style="width:${pct}%;background:${f.color}"></span></div>` : ""}
+      ${b.timer ? `<div class="timerrow"><span class="clock num" data-since="${Number(b.timer)}">0:00</span><span class="muted">${isA ? "Hörzeit läuft" : "Lesezeit läuft"}</span><button class="primary" type="button" data-tstop="${esc(b.id)}">Stopp</button><button class="edit" type="button" data-tcancel="${esc(b.id)}">Verwerfen</button></div>`
+        : `<div class="quick"><button class="ghost" type="button" data-tstart="${esc(b.id)}"><svg class="sym"><use href="#i-timer"/></svg>Timer starten</button>${b.pendingMin ? `<span class="muted">${b.pendingMin} Min gelesen – trag ein, bis wohin</span>` : ""}</div>`}
+      ${b.total ? `<div class="slide"><input type="range" min="0" max="${b.total}" step="1" value="${Math.min(b.pos||0, b.total)}" data-slide="${esc(b.id)}" style="accent-color:${f.color}" aria-label="${isA ? "Hörposition" : "Seite"} für ${esc(b.title)} wählen"><span class="num" id="sv-${esc(b.id)}">${isA ? fmtHM(b.pos||0) + " h" : "S. " + nf(b.pos||0)}</span></div>` : ""}
+      <div class="quick"><input id="p-${esc(b.id)}" data-prog="${esc(b.id)}" placeholder="${ph}" aria-label="Fortschritt für ${esc(b.title)}">
+      <input type="date" class="pdate" id="pd-${esc(b.id)}" value="${today()}" max="${today()}" aria-label="Datum für ${esc(b.title)}">
+      <button class="ghost" type="button" data-save="${esc(b.id)}">Eintragen</button>
+      <button class="ghost" type="button" data-finish="${esc(b.id)}">Fertig</button>
+      <button class="edit" type="button" data-pause="${esc(b.id)}">Pausieren</button><button class="edit" type="button" data-quit="${esc(b.id)}">Abbrechen</button></div>`;
+  } else if (b.status === "done") {
+    detail = `<div class="book-meta"><span>Beendet ${esc(fmtDate(b.end))}</span>${b.total ? `<span class="num">${isA ? fmtMin(b.total) : nf(b.total)+" S."}</span>` : ""}${stars}</div>`;
+  } else if (b.status === "want") {
+    detail = `<div class="quick"><button class="ghost" type="button" data-begin="${esc(b.id)}">Jetzt beginnen</button></div>`;
+  } else if (b.status === "paused") {
+    const pct2 = b.total ? Math.min(100, Math.round((b.pos||0)/b.total*100)) : 0;
+    detail = `<div class="book-meta"><span>Pausiert${b.pausedAt ? " seit " + esc(fmtDate(b.pausedAt)) : ""}</span>${b.total ? `<span class="num">${pct2} %</span>` : ""}</div>
+      ${b.total ? `<div class="bar"><span style="width:${pct2}%;background:var(--muted)"></span></div>` : ""}
+      <div class="quick"><button class="ghost" type="button" data-resume="${esc(b.id)}">Weiterlesen</button><button class="edit" type="button" data-quit="${esc(b.id)}">Abbrechen</button></div>`;
+  } else if (b.status === "wish") {
+    detail = `<div class="quick"><button class="ghost" type="button" data-own="${esc(b.id)}">Gekauft – ins Regal</button><button class="ghost" type="button" data-begin="${esc(b.id)}">Jetzt beginnen</button></div>`;
+  } else {
+    detail = `<div class="book-meta"><span>Abgebrochen${b.quitAt ? " am " + esc(fmtDate(b.quitAt)) : ""}</span>${b.total && b.pos ? `<span class="num">bei ${esc(FORMATS[b.format].unit === "min" ? fmtHM(b.pos) + " h" : "Seite " + nf(b.pos))}</span>` : ""}</div>
+      <div class="quick"><button class="ghost" type="button" data-resume="${esc(b.id)}">Doch weiterlesen</button></div>`;
+  }
+  return `<article class="book">${coverHTML(b)}<div class="book-main">
+    <div class="book-head">${ui.bulk ? `<input type="checkbox" class="sel" data-sel="${esc(b.id)}" ${selected.has(b.id) ? "checked" : ""} aria-label="${esc(b.title)} auswählen">` : ""}<div style="min-width:0;flex:1"><div class="book-title">${esc(titleOnly(b))}</div>
+      <div class="book-meta">${b.author ? `<span>${esc(b.author)}</span>` : ""}<span class="tag" style="color:${f.ink}">${ic(b.format)}${f.label}</span>${b.sample ? `<span class="muted">Beispiel</span>` : ""}${ui.series ? `<span class="muted">· ${esc(STATUS[b.status] || "")}</span>` : ""}</div>${seriesPill(b)}${(b.tags||[]).length ? `<div class="tags">${b.tags.map(t => `<span class="gtag">${esc(t)}</span>`).join("")}</div>` : ""}</div>
+      <button class="edit" type="button" data-edit="${esc(b.id)}">Bearbeiten</button></div>
+    ${detail}</div></article>`;
+}
+function renderChips(){
+  renderSeriesSel();
+  const sc = [["all","Alle"],["reading","Lese gerade"],["paused","Pausiert"],["want","Bücherregal"],["wish","Wunschliste"],["done","Gelesen"],["abandoned","Abgebrochen"]];
+  $("#statusChips").innerHTML = sc.map(([k,l]) => {
+    const n = k === "all" ? books.length : books.filter(b => b.status === k).length;
+    return `<button class="chip" type="button" data-status="${k}" aria-pressed="${ui.status===k}">${l} <span class="num">${n}</span></button>`;
+  }).join("");
+  const tg = allTags();
+  if (ui.tag !== "all" && !tg.some(([t]) => t === ui.tag)) ui.tag = "all";
+  $("#tagChips").innerHTML = tg.length ? `<button class="chip" type="button" data-tagf="all" aria-pressed="${ui.tag==="all"}">Alle Genres</button>` +
+    tg.slice(0, 14).map(([t, n]) => `<button class="chip" type="button" data-tagf="${esc(t)}" aria-pressed="${ui.tag===t}">${esc(t)} <span class="num">${n}</span></button>`).join("") : "";
+  $("#formatChips").innerHTML = `<button class="chip" type="button" data-format="all" aria-pressed="${ui.format==="all"}">Alle Formate</button>` +
+    FKEYS.map(k => `<button class="chip" type="button" data-format="${k}" aria-pressed="${ui.format===k}">${ic(k)}${FORMATS[k].label}</button>`).join("");
+}
+function renderList(){
+  if (store.kind === "loading") { $("#list").innerHTML = `<div class="empty">Bibliothek wird geladen …</div>`; return; }
+  if (!books.length) {
+    $("#list").innerHTML = `<div class="empty"><strong>Noch keine Bücher</strong>
+      <span>Füge dein aktuelles Buch hinzu: Taschenbuch, Kindle, Kindle Unlimited oder Hörbuch. Danach trägst du hier mit einer Zeile ein, bis wohin du gelesen oder gehört hast.</span>
+      <div class="quick" style="justify-content:center"><button class="primary" type="button" data-add><svg class="sym"><use href="#i-plus"/></svg>Erstes Buch</button><button class="ghost" type="button" data-sample>Beispieldaten ansehen</button></div></div>`;
+    return;
+  }
+  serIdx = new Map(allSeries().map(s => [s.key, s]));
+  const q = ui.q.trim().toLowerCase();
+  const vis = books.filter(b => (ui.series || ui.status === "all" || b.status === ui.status) && (ui.format === "all" || b.format === ui.format) &&
+    (ui.tag === "all" || (b.tags||[]).includes(ui.tag)) && (!ui.series || seriesKeyOf(b) === ui.series) &&
+    (!q || (b.title+" "+(b.author||"")+" "+(b.series||"")+" "+(b.tags||[]).join(" ")).toLowerCase().includes(q)));
+  if (ui.series && serIdx.has(ui.series)) { $("#list").innerHTML = seriesView(serIdx.get(ui.series), vis); return; }
+  const groups = [
+    ["reading","Lese gerade", (a,b) => lastActivity(b).localeCompare(lastActivity(a))],
+    ["want","Bücherregal", (a,b) => (b.created||0)-(a.created||0)],
+    ["wish","Wunschliste", (a,b) => (b.created||0)-(a.created||0)],
+    ["done","Gelesen", (a,b) => (b.end||"").localeCompare(a.end||"")],
+    ["abandoned","Abgebrochen", (a,b) => (b.quitAt||"").localeCompare(a.quitAt||"")],
+  ];
+  let html = "";
+  for (const [k,l,sort] of groups) {
+    const g = vis.filter(b => b.status === k).sort(sort);
+    if (!g.length) continue;
+    html += `<h2>${l} <span class="num">${g.length}</span></h2>` + g.map(bookHTML).join("");
+  }
+  if (books.some(b => b.sample)) html += `<div class="quick" style="justify-content:center;margin-top:8px"><button class="ghost" type="button" data-clearsample>Beispieldaten entfernen</button></div>`;
+  $("#list").innerHTML = html || `<div class="empty">Keine Bücher für diesen Filter.</div>`;
+}
+
+/* ---------- stats ---------- */
+function range(){
+  const a = parseISO(ui.anchor);
+  if (ui.mode === "day") return {from:ui.anchor, to:ui.anchor};
+  if (ui.mode === "month") return {from:iso(new Date(a.getFullYear(), a.getMonth(), 1)), to:iso(new Date(a.getFullYear(), a.getMonth()+1, 0))};
+  return {from:`${a.getFullYear()}-01-01`, to:`${a.getFullYear()}-12-31`};
+}
+function periodLabel(){
+  const a = parseISO(ui.anchor);
+  if (ui.mode === "day") return (ui.anchor === today() ? "Heute" : WD[a.getDay()] + ", " + a.toLocaleDateString("de-DE",{day:"numeric",month:"short"})) ;
+  if (ui.mode === "month") return MONTHS[a.getMonth()] + " " + a.getFullYear();
+  return String(a.getFullYear());
+}
+function shift(n){
+  const a = parseISO(ui.anchor);
+  if (ui.mode === "day") a.setDate(a.getDate()+n);
+  else if (ui.mode === "month") { a.setDate(1); a.setMonth(a.getMonth()+n); }
+  else a.setFullYear(a.getFullYear()+n);
+  ui.anchor = iso(a); renderStats();
+}
+function entries(from, to){
+  const out = [];
+  books.forEach(b => (b.log||[]).forEach(e => { if (e.d >= from && e.d <= to) out.push({b, d:e.d, a:e.a, t:e.t||0}); }));
+  return out;
+}
+const finished = (from, to) => books.filter(b => b.status === "done" && b.end && b.end >= from && b.end <= to);
+
+function niceMax(v){ if (v <= 0) return 4; const p = Math.pow(10, Math.floor(Math.log10(v))); const n = v/p; return (n<=1?1:n<=2?2:n<=2.5?2.5:n<=5?5:10)*p; }
+
+function chartSVG(buckets, labels, showLabel, valueFmt, avg, avgLabel){
+  const W = 640, H = 220, L = 44, R = 8, T = 12, B = 26;
+  const max = niceMax(Math.max(0, ...buckets.map(x => FKEYS.reduce((s,k) => s + (x[k]||0), 0))));
+  const iw = W-L-R, ih = H-T-B, bw = iw / buckets.length, gap = Math.min(6, bw*0.25);
+  let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Verlaufsdiagramm">`;
+  for (let i = 0; i <= 4; i++) {
+    const v = max*i/4, y = T + ih - ih*i/4;
+    s += `<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="1"/>`;
+    s += `<text x="${L-6}" y="${y+4}" text-anchor="end">${esc(valueFmt(v))}</text>`;
+  }
+  buckets.forEach((x, i) => {
+    let y = T + ih; const bx = L + i*bw + gap/2, w = Math.max(1, bw-gap);
+    FKEYS.forEach(k => { const v = x[k]||0; if (!v) return; const h = ih * v / max; y -= h;
+      s += `<rect x="${bx.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${FORMATS[k].color}" rx="2"><title>${esc(labels[i])}: ${esc(FORMATS[k].label)} ${esc(valueFmt(v, true))}</title></rect>`; });
+    if (x.hl) s += `<rect x="${bx.toFixed(1)}" y="${T+ih+3}" width="${w.toFixed(1)}" height="2" fill="var(--ink)"/>`;
+    if (showLabel(i)) s += `<text x="${(bx + w/2).toFixed(1)}" y="${H-6}" text-anchor="middle">${esc(labels[i])}</text>`;
+  });
+  if (avg > 0) {
+    const y = (T + ih - ih * avg / max).toFixed(1), txt = "Ø " + avgLabel;
+    const w = txt.length * 6.6 + 10;
+    s += `<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="5 4" opacity=".75"/>`;
+    s += `<rect x="${W-R-w}" y="${(y-17).toFixed(1)}" width="${w}" height="15" rx="4" fill="var(--surface)" opacity=".92"/>`;
+    s += `<text x="${W-R-5}" y="${(y-6).toFixed(1)}" text-anchor="end" style="fill:var(--ink);font-weight:600">${esc(txt)}</text>`;
+  }
+  return s + `</svg>`;
+}
+
+function renderStats(){
+  document.querySelectorAll("#modeSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === ui.mode));
+  $("#plabel").textContent = periodLabel();
+  const {from, to} = range();
+  const ent = entries(from, to);
+  const pages = ent.filter(e => FORMATS[e.b.format].unit === "pages").reduce((s,e) => s+e.a, 0);
+  const mins = ent.filter(e => FORMATS[e.b.format].unit === "min").reduce((s,e) => s+e.a, 0);
+  const fin = finished(from, to);
+  const readMin = ent.filter(e => FORMATS[e.b.format].unit === "pages").reduce((s,e) => s + (e.t||0), 0);
+  const days = new Set(ent.map(e => e.d)).size;
+
+  let tiles;
+  if (ui.mode === "day") {
+    const touched = new Set(ent.map(e => e.b.id)).size;
+    tiles = [["Seiten", nf(pages), readMin ? `in ${fmtHM(readMin)} h Lesezeit` : "gelesen"],["Hörzeit", fmtHM(mins), "Stunden:Minuten"],["Bücher", nf(touched), "in der Hand"],["Beendet", nf(fin.length), fin.length === 1 ? "Buch" : "Bücher"]];
+  } else {
+    tiles = [["Beendet", nf(fin.length), fin.length === 1 ? "Buch" : "Bücher"],["Seiten", nf(pages), (days ? `Ø ${nf(pages/days)} pro Lesetag` : "gelesen") + (readMin ? ` · ${fmtHM(readMin)} h gestoppt` : "")],["Hörzeit", fmtHM(mins), "Stunden:Minuten"],["Lesetage", nf(days), `Serie aktuell: ${streak()} Tage`]];
+  }
+  $("#kpis").innerHTML = tiles.map(([k,v,s]) => `<div class="kpi"><span class="k">${k}</span><span class="v">${esc(v)}</span><span class="s">${esc(s)}</span></div>`).join("");
+
+  // metric toggle
+  const metrics = ui.mode === "year" ? [["books","Bücher"],["pages","Seiten"],["min","Hörzeit"]] : [["pages","Seiten"],["min","Hörzeit"]];
+  if (!metrics.some(m => m[0] === ui.metric)) ui.metric = "pages";
+  $("#metricSeg").innerHTML = metrics.map(([k,l]) => `<button type="button" data-metric="${k}" aria-pressed="${ui.metric===k}">${l}</button>`).join("");
+
+  // buckets
+  let keys = [], labels = [], showLabel, title;
+  const t = today();
+  if (ui.mode === "day") {
+    for (let i = 13; i >= 0; i--) keys.push(addDays(ui.anchor, -i));
+    labels = keys.map(k => { const d = parseISO(k); return WD[d.getDay()] + " " + d.getDate() + "."; });
+    showLabel = i => i % 2 === 1; title = "Letzte 14 Tage";
+  } else if (ui.mode === "month") {
+    for (let d = from; d <= to; d = addDays(d, 1)) keys.push(d);
+    labels = keys.map(k => String(parseISO(k).getDate()));
+    showLabel = i => i === 0 || (i+1) % 5 === 0; title = "Pro Tag";
+  } else {
+    const y = from.slice(0,4); keys = Array.from({length:12}, (_,i) => `${y}-${String(i+1).padStart(2,"0")}`);
+    labels = MSHORT; showLabel = () => true; title = "Pro Monat";
+  }
+  const wideFrom = ui.mode === "day" ? keys[0] : from;
+  const buckets = keys.map(k => ({hl: ui.mode === "year" ? t.startsWith(k) : k === (ui.mode === "day" ? ui.anchor : t)}));
+  const idx = d => ui.mode === "year" ? Number(d.slice(5,7)) - 1 : keys.indexOf(d);
+  if (ui.metric === "books") {
+    finished(from, to).forEach(b => { const i = idx(b.end); if (i >= 0) buckets[i][b.format] = (buckets[i][b.format]||0) + 1; });
+  } else {
+    const unit = ui.metric === "min" ? "min" : "pages";
+    entries(wideFrom, to).forEach(e => { if (FORMATS[e.b.format].unit !== unit) return; const i = idx(e.d); if (i >= 0) buckets[i][e.b.format] = (buckets[i][e.b.format]||0) + e.a; });
+  }
+  const vf = ui.metric === "min" ? (v, long) => long ? fmtMin(v) : (v >= 60 ? (Math.round(v/6)/10).toLocaleString("de-DE") + " h" : Math.round(v) + "′")
+           : ui.metric === "books" ? (v, long) => long ? `${v} ${v === 1 ? "Buch" : "Bücher"}` : (Number.isInteger(v) ? String(v) : "")
+           : (v, long) => long ? nf(v) + " Seiten" : nf(v);
+  $("#chartTitle").textContent = title;
+  // average over the periods that have already happened (future days/months don't drag it down)
+  const nowKey = ui.mode === "year" ? t.slice(0, 7) : t;
+  const past = keys.map((k, i) => [k, i]).filter(([k]) => k <= nowKey);
+  const sumOf = i => FKEYS.reduce((s, k) => s + (buckets[i][k] || 0), 0);
+  const avg = past.length ? past.reduce((s, [, i]) => s + sumOf(i), 0) / past.length : 0;
+  const per = ui.mode === "year" ? "pro Monat" : "pro Tag";
+  const avgLabel = ui.metric === "books" ? `${(Math.round(avg*10)/10).toLocaleString("de-DE")} ${avg === 1 ? "Buch" : "Bücher"}`
+    : ui.metric === "min" ? fmtMin(avg) : `${nf(avg)} Seiten`;
+  $("#chart").innerHTML = chartSVG(buckets, labels, showLabel, vf, avg, avgLabel);
+  const used = ui.metric === "min" ? ["audio"] : ui.metric === "pages" ? ["print","kindle","ku"] : FKEYS;
+  $("#legend").innerHTML = used.map(k => `<span>${ic(k)}${FORMATS[k].label}</span>`).join("") +
+    (avg > 0 ? `<span><svg width="18" height="6" aria-hidden="true"><line x1="0" x2="18" y1="3" y2="3" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>Durchschnitt: <strong class="num">${esc(avgLabel)}</strong> ${per}</span>` : "");
+
+  // format table
+  $("#fmtTable").innerHTML = `<thead><tr><th>Format</th><th class="r">Beendet</th><th class="r">Gelesen / gehört</th><th class="r">Bücher aktiv</th></tr></thead><tbody>` +
+    FKEYS.map(k => {
+      const e = ent.filter(x => x.b.format === k), a = e.reduce((s,x) => s+x.a, 0);
+      return `<tr><td><span class="tag" style="color:${FORMATS[k].ink}">${ic(k)}${FORMATS[k].label}</span></td>
+        <td class="r num">${fin.filter(b => b.format === k).length}</td><td class="r num">${a ? esc(fmtAmt(k, a)) : "–"}</td><td class="r num">${new Set(e.map(x => x.b.id)).size}</td></tr>`;
+    }).join("") + `</tbody>`;
+
+  // list
+  if (ui.mode === "day") {
+    $("#listTitle").textContent = "Einträge an diesem Tag";
+    $("#periodList").innerHTML = ent.length ? ent.map(e => `<div class="row"><span class="t">${ic(e.b.format)} ${esc(e.b.title)}</span><span class="num muted">${esc(fmtAmt(e.b.format, e.a))}</span></div>`).join("")
+      : `<div class="muted">An diesem Tag ist nichts eingetragen.</div>`;
+  } else {
+    $("#listTitle").textContent = `Beendet im ${ui.mode === "month" ? MONTHS[parseISO(from).getMonth()] : "Jahr " + from.slice(0,4)}`;
+    const s = fin.slice().sort((a,b) => b.end.localeCompare(a.end));
+    $("#periodList").innerHTML = s.length ? s.map(b => `<div class="row"><span class="t">${ic(b.format)} <strong>${esc(b.title)}</strong>${b.author ? ` <span class="muted">· ${esc(b.author)}</span>` : ""}${b.rating ? ` <span class="stars">${STAR.repeat(b.rating)}</span>` : ""}</span><span class="num muted" style="white-space:nowrap">${esc(parseISO(b.end).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"}))}</span></div>`).join("")
+      : `<div class="muted">In diesem Zeitraum noch kein Buch beendet.</div>`;
+  }
+  renderCosts(from, to, fin);
+}
+
+/* ---------- costs: book prices + subscriptions ---------- */
+const priceDate = b => b.bought || b.start || b.end || (b.created ? iso(new Date(b.created)) : "");
+const daysInMonth = ym => new Date(Number(ym.slice(0,4)), Number(ym.slice(5,7)), 0).getDate();
+function aboCost(a, from, to){
+  const now = today().slice(0,7);
+  let sum = 0, m = from.slice(0,7);
+  while (m <= to.slice(0,7)) {
+    if (m <= now && (!a.from || m >= a.from) && (!a.to || m <= a.to)) sum += ui.mode === "day" ? a.price / daysInMonth(m) : a.price;
+    const [y, mo] = m.split("-").map(Number); m = mo === 12 ? `${y+1}-01` : `${y}-${String(mo+1).padStart(2,"0")}`;
+  }
+  return sum;
+}
+function renderCosts(from, to, fin){
+  const abos = Array.isArray(settings.abos) ? settings.abos : [];
+  const bought = books.filter(b => b.price > 0 && (d => d && d >= from && d <= to)(priceDate(b)));
+  const bookSum = bought.reduce((s,b) => s + b.price, 0);
+  const aboRows = abos.map(a => ({a, v: aboCost(a, from, to)})).filter(x => x.v > 0);
+  const aboSum = aboRows.reduce((s,x) => s + x.v, 0), total = bookSum + aboSum;
+  const kuRead = fin.filter(b => b.format === "ku"), kuAbo = aboRows.filter(x => x.a.kind === "ku").reduce((s,x) => s + x.v, 0);
+  const audRead = fin.filter(b => b.format === "audio"), audAbo = aboRows.filter(x => x.a.kind === "audio").reduce((s,x) => s + x.v, 0);
+  const row = (t, v, cls = "") => `<div class="row ${cls}"><span class="t">${t}</span><span class="v num">${esc(v)}</span></div>`;
+  let h = row(`Gekaufte Bücher <span class="muted">(${bought.length})</span>`, eur(bookSum));
+  aboRows.forEach(x => { h += row(`${esc(x.a.name)} <span class="muted">· Abo</span>`, eur(x.v)); });
+  h += row("Gesamt", eur(total), "total");
+  if (fin.length && total) h += row(`Pro beendetem Buch <span class="muted">(${fin.length})</span>`, eur(total / fin.length));
+  if (kuAbo) { const list = kuRead.reduce((s,b) => s + (b.price||0), 0);
+    h += row(`${ic("ku")} Kindle Unlimited: ${kuRead.length} gelesen`, kuRead.length ? eur(kuAbo / kuRead.length) + " pro Buch" : "–");
+    if (list) h += row(`<span class="muted">Listenpreis dieser KU-Bücher</span>`, eur(list) + (list > kuAbo ? ` · ${eur(list - kuAbo)} gespart` : "")); }
+  if (audAbo) h += row(`${ic("audio")} Hörbuch-Abo: ${audRead.length} gehört`, audRead.length ? eur(audAbo / audRead.length) + " pro Hörbuch" : "–");
+  if (!bookSum && !abos.length) h = `<div class="muted">Trag beim Buch einen Preis ein oder hinterlege dein Abo (z. B. Kindle Unlimited), dann siehst du hier, was dich Lesen kostet.</div>`;
+  $("#costs").innerHTML = h;
+  $("#abos").innerHTML = abos.length ? `<h2 style="margin-top:6px">Deine Abos</h2>` + abos.map((a, i) => `<div class="row"><span class="t">${a.kind !== "other" ? ic(a.kind) + " " : ""}<strong>${esc(a.name)}</strong> <span class="muted">· ${esc(eur(a.price))}/Monat · ${a.from ? "seit " + esc(a.from) : "ohne Start"}${a.to ? " bis " + esc(a.to) : ""}</span></span>
+    <span class="quick"><button type="button" class="edit" data-aedit="${i}">Bearbeiten</button><button type="button" class="edit" data-adel="${i}">${aboDelArm === i ? "Wirklich?" : "Löschen"}</button></span></div>`).join("") : "";
+}
+let aboEdit = -1, aboDelArm = -1;
+function openAbo(i){
+  aboEdit = i; const a = i >= 0 ? settings.abos[i] : {name: "Kindle Unlimited", price: 11.99, kind: "ku", from: today().slice(0,7), to: ""};
+  $("#aboFormTitle").textContent = i >= 0 ? "Abo bearbeiten" : "Abo hinzufügen";
+  $("#aName").value = a.name; $("#aPrice").value = String(a.price).replace(".", ","); $("#aKind").value = a.kind; $("#aFrom").value = a.from || ""; $("#aTo").value = a.to || "";
+  $("#aboForm").hidden = false; $("#aName").focus();
+}
+$("#aboAdd").onclick = () => openAbo(-1);
+$("#aCancel").onclick = () => { $("#aboForm").hidden = true; };
+$("#aKind").onchange = () => { const n = $("#aName"); if (!n.value || ["Kindle Unlimited","Audible"].includes(n.value)) n.value = $("#aKind").value === "ku" ? "Kindle Unlimited" : $("#aKind").value === "audio" ? "Audible" : ""; };
+$("#aSave").onclick = async () => {
+  const ym = s => /^\d{4}-\d{2}$/.test(s.trim()) ? s.trim() : "";
+  const a = {name: $("#aName").value.trim() || "Abo", price: parseEur($("#aPrice").value), kind: $("#aKind").value, from: ym($("#aFrom").value), to: ym($("#aTo").value)};
+  if (!a.price) { toast("Bitte einen Monatspreis eingeben."); return; }
+  const s = clone(settings); s.abos = Array.isArray(s.abos) ? s.abos : [];
+  if (aboEdit >= 0) s.abos[aboEdit] = a; else s.abos.push(a);
+  $("#aboForm").hidden = true;
+  try { await store.saveSettings(s); toast("Abo gespeichert"); } catch(e){ toast("Speichern fehlgeschlagen."); }
+};
+document.addEventListener("click", async ev => {
+  const el = ev.target.closest("[data-aedit],[data-adel]"); if (!el) return;
+  if (el.dataset.aedit) return openAbo(Number(el.dataset.aedit));
+  const i = Number(el.dataset.adel);
+  if (aboDelArm !== i) { aboDelArm = i; renderStats(); return; }
+  aboDelArm = -1; const s = clone(settings); s.abos.splice(i, 1);
+  try { await store.saveSettings(s); toast("Abo gelöscht"); } catch(e){ toast("Löschen fehlgeschlagen."); }
+});
+
+/* ---------- bulk edit ---------- */
+let bulkDelArm = false;
+$("#bulkFmt").innerHTML += FKEYS.map(k => `<option value="${k}">${FORMATS[k].label}</option>`).join("");
+$("#bulkStatus").innerHTML += Object.entries(STATUS).map(([k,l]) => `<option value="${k}">${l}</option>`).join("");
+function renderBulk(){
+  $("#bulkBtn").textContent = ui.bulk ? "Auswahl beenden" : "Mehrere auswählen";
+  $("#bulkHint").hidden = !ui.bulk;
+  $("#bulkBar").hidden = !ui.bulk || ui.tab !== "books";
+  $("#bulkCount").textContent = `${selected.size} ausgewählt`;
+  $("#bulkDel").textContent = bulkDelArm ? `${selected.size} wirklich löschen?` : "Löschen";
+}
+$("#bulkBtn").onclick = () => { ui.bulk = !ui.bulk; selected.clear(); bulkDelArm = false; renderList(); renderBulk(); };
+document.addEventListener("change", e => { const id = e.target.dataset?.sel; if (!id) return; e.target.checked ? selected.add(id) : selected.delete(id); bulkDelArm = false; renderBulk(); });
+$("#bulkAll").onclick = () => {
+  const boxes = [...document.querySelectorAll("#list [data-sel]")];
+  const all = boxes.every(x => x.checked);
+  boxes.forEach(x => { x.checked = !all; all ? selected.delete(x.dataset.sel) : selected.add(x.dataset.sel); });
+  renderBulk();
+};
+$("#bulkApply").onclick = async () => {
+  const f = $("#bulkFmt").value, st = $("#bulkStatus").value;
+  if (!selected.size) { toast("Erst Bücher auswählen."); return; }
+  if (!f && !st) { toast("Wähle ein Format oder einen Status."); return; }
+  const ids = [...selected]; let n = 0;
+  $("#bulkApply").disabled = true;
+  for (const id of ids) {
+    const cur = byId(id); if (!cur) continue;
+    const b = clone(cur);
+    if (f) b.format = f;
+    if (st && st !== b.status) {
+      if (st === "done") { b.end = b.end || today(); if (b.total) { const rest = b.total - (b.pos||0); if (rest > 0) addLog(b, b.end, rest); b.pos = b.total; } }
+      if (st === "reading") b.start = b.start || today();
+      if (st !== "done") b.end = "";
+      b.status = st;
+    }
+    $("#bulkApply").textContent = `${++n}/${ids.length} …`;
+    await safeSave(b);
+  }
+  $("#bulkApply").disabled = false; $("#bulkApply").textContent = "Anwenden";
+  $("#bulkFmt").value = ""; $("#bulkStatus").value = "";
+  toast(`${n} ${n === 1 ? "Buch" : "Bücher"} geändert`);
+};
+$("#bulkDel").onclick = async () => {
+  if (!selected.size) return;
+  if (!bulkDelArm) { bulkDelArm = true; renderBulk(); return; }
+  const ids = [...selected]; bulkDelArm = false; selected.clear();
+  for (const id of ids) { try { await store.remove(id); } catch(e){} }
+  renderBulk(); toast(`${ids.length} gelöscht`);
+};
+
+function renderHeader(){
+  const r = books.filter(b => b.status === "reading").length, s = streak();
+  const yr = today().slice(0,4), fy = finished(`${yr}-01-01`, `${yr}-12-31`).length;
+  $("#sub").textContent = books.length ? `${r} in Arbeit · ${fy} beendet in ${yr} · ${s} ${s === 1 ? "Tag" : "Tage"} in Folge` : "Bücher, E-Books und Hörbücher an einem Ort";
+}
+function render(){
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === ui.tab));
+  $("#view-books").hidden = ui.tab !== "books";
+  $("#view-stats").hidden = ui.tab !== "stats";
+  $("#view-data").hidden = ui.tab !== "data";
+  if (ui.tab === "data") renderData();
+  for (const id of [...selected]) if (!byId(id)) selected.delete(id);
+  renderHeader(); renderChips(); renderList(); renderBulk(); renderGenreBtn();
+  if (ui.tab === "stats") renderStats();
+}
+function toast(msg){ const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2200); }
+async function safeSave(b, msg){ try { await store.save(b); if (msg) toast(msg); } catch(e){ toast(e.code === "quota_exceeded" ? "Speicher voll – lösche alte Einträge." : "Speichern fehlgeschlagen. Bitte noch einmal versuchen."); } }
+const byId = id => books.find(b => b.id === id);
+const clone = b => JSON.parse(JSON.stringify(b));
+
+/* ---------- form ---------- */
+let editing = null, fFormat = "print", fRating = 0, delArmed = false;
+function setFormFormat(k){
+  fFormat = k;
+  $("#fFormat").innerHTML = FKEYS.map(x => `<button type="button" data-ff="${x}" aria-pressed="${x===k}">${ic(x)}${FORMATS[x].label}</button>`).join("");
+  const a = FORMATS[k].unit === "min";
+  $("#fTotalLbl").textContent = a ? "Dauer (h:mm)" : "Seiten gesamt";
+  $("#fTotal").placeholder = a ? "z. B. 9:45" : "z. B. 320";
+  $("#fPosLbl").textContent = a ? "Gehört bis (h:mm)" : "Aktuell bei Seite";
+  $("#fPos").placeholder = a ? "0:00" : "0";
+}
+function setRating(n){ fRating = n; $("#fRate").innerHTML = [1,2,3,4,5].map(i => `<button type="button" data-rate="${i}" class="${i<=n?"on":""}" aria-label="${i} Sterne"><svg class="star"><use href="#i-star"/></svg></button>`).join(""); }
+function syncPosVisibility(){ $("#fPosWrap").hidden = $("#fStatus").value !== "reading"; }
+function openForm(b){
+  editing = b ? b.id : null; delArmed = false;
+  $("#formTitle").textContent = b ? "Buch bearbeiten" : "Buch hinzufügen";
+  $("#fTitle").value = b?.title || ""; $("#fAuthor").value = b?.author || "";
+  $("#fTags").value = (b?.tags || []).join(", ");
+  const bs = b ? seriesOf(b) : null;
+  $("#fSeries").value = bs?.name || ""; $("#fSeriesNo").value = bs?.no ? String(bs.no).replace(".", ",") : "";
+  $("#seriesList").innerHTML = allSeries().map(s => `<option value="${esc(s.name)}">`).join("");
+  $("#tagList").innerHTML = allTags().map(([t]) => `<option value="${esc(t)}">`).join("");
+  setFormFormat(b?.format || "print");
+  $("#fStatus").value = b?.status || "reading";
+  const a = FORMATS[b?.format || "print"].unit === "min";
+  $("#fTotal").value = b?.total ? (a ? fmtHM(b.total) : b.total) : "";
+  $("#fPos").value = b?.pos ? (a ? fmtHM(b.pos) : b.pos) : "";
+  $("#fStart").value = b?.start || (b ? "" : today()); $("#fEnd").value = b?.end || "";
+  $("#fPrice").value = b?.price ? String(b.price).replace(".", ",") : ""; $("#fBought").value = b?.bought || "";
+  setRating(b?.rating || 0);
+  setCover(b?.cover || "");
+  updateSearchLinks();
+  $("#delBtn").hidden = !b; $("#delBtn").textContent = "Löschen";
+  renderHist(b);
+  syncPosVisibility();
+  $("#sheet").showModal(); if (!b) $("#fTitle").focus();
+}
+$("#fStatus").addEventListener("change", () => { syncPosVisibility(); if ($("#fStatus").value === "done" && !$("#fEnd").value) $("#fEnd").value = today(); });
+$("#form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const title = $("#fTitle").value.trim(); if (!title) return;
+  const old = editing ? byId(editing) : null;
+  const b = old ? clone(old) : {id:uid(), created:Date.now(), log:[], pos:0};
+  const prevStatus = old?.status;
+  b.title = title; b.author = $("#fAuthor").value.trim(); b.format = fFormat;
+  b.tags = cleanTags($("#fTags").value.split(/[,;]/)); if (!b.tags.length) delete b.tags;
+  { const sn = $("#fSeries").value.trim(), sno = parseFloat($("#fSeriesNo").value.replace(",", ".")) || 0, pm = title.match(SERIES_RE);
+    const fromTitle = pm && pm[1].trim() === sn && parseFloat(pm[2].replace(",", ".")) === sno;
+    if (sn && !fromTitle) { b.series = sn; if (sno > 0) b.seriesNo = sno; else delete b.seriesNo; } else { delete b.series; delete b.seriesNo; } }
+  b.total = parseTotal(fFormat, $("#fTotal").value);
+  b.start = $("#fStart").value || ""; b.end = $("#fEnd").value || ""; b.rating = fRating || 0;
+  b.price = parseEur($("#fPrice").value); b.bought = $("#fBought").value || (b.price && !old?.price ? today() : (old?.bought || ""));
+  if (!b.price) { delete b.price; if (!$("#fBought").value) delete b.bought; }
+  const st = $("#fStatus").value;
+  const isA = FORMATS[fFormat].unit === "min";
+  if (st === "reading") {
+    b.status = "reading"; b.end = "";
+    const raw = $("#fPos").value.trim();
+    if (raw) { const p = parseTotal(fFormat, isA ? (raw.includes(":") ? raw : "0:"+raw) : raw);
+      if (old) applyPos(b, p, today()); else b.pos = b.total ? Math.min(p, b.total) : p; } // new book: earlier progress isn't counted as today's reading
+  } else if (st === "done") {
+    const end = b.end || today(); b.end = end;
+    if (prevStatus !== "done" && b.total) { const rest = b.total - (b.pos||0); if (rest > 0) addLog(b, end, rest); b.pos = b.total; }
+    b.status = "done";
+  } else {
+    b.status = st; b.end = "";
+    if (st === "paused" && prevStatus !== "paused") b.pausedAt = today();
+    if (st === "abandoned" && prevStatus !== "abandoned") b.quitAt = today();
+  }
+  if (okCover(fCover)) b.cover = fCover; else delete b.cover;
+  $("#sheet").close();
+  await safeSave(b, old ? "Gespeichert" : "Buch hinzugefügt");
+  if (st === "done" && prevStatus !== "done" && !b.rating) openRate(b);
+});
+$("#cancelBtn").onclick = () => $("#sheet").close();
+$("#delBtn").onclick = async () => {
+  if (!delArmed) { delArmed = true; $("#delBtn").textContent = "Wirklich löschen?"; return; }
+  const id = editing; $("#sheet").close();
+  try { await store.remove(id); toast("Gelöscht"); } catch(e){ toast("Löschen fehlgeschlagen."); }
+};
+
+/* ---------- events ---------- */
+document.addEventListener("click", async ev => {
+  const el = ev.target.closest("button"); if (!el) return;
+  const d = el.dataset;
+  if (d.series !== undefined) { ui.series = d.series; render(); window.scrollTo({top: 0}); return; }
+  if (d.seriesadd !== undefined) {
+    const s = serIdx.get(d.seriesadd); openForm(null);
+    if (s) { const mx = Math.max(0, ...s.books.map(x => Math.floor(seriesOf(x)?.no || 0))); $("#fSeries").value = s.name; $("#fSeriesNo").value = mx + 1; $("#fStatus").value = "want"; $("#fStart").value = ""; syncPosVisibility(); }
+    return;
+  }
+  if (d.tab) { ui.tab = d.tab; saveUi(); render(); }
+  else if (d.status) { ui.status = d.status; ui.series = ""; render(); }
+  else if (d.format) { ui.format = d.format; render(); }
+  else if (d.tagf) { ui.tag = d.tagf; render(); }
+  else if (d.mode) { ui.mode = d.mode; saveUi(); renderStats(); }
+  else if (d.metric) { ui.metric = d.metric; renderStats(); }
+  else if (d.ff) setFormFormat(d.ff);
+  else if (d.rate) setRating(Number(d.rate) === fRating ? 0 : Number(d.rate));
+  else if (d.edit) openForm(byId(d.edit));
+  else if ("add" in d) openForm(null);
+  else if ("sample" in d) loadSamples();
+  else if ("clearsample" in d) { for (const b of books.filter(x => x.sample)) { try { await store.remove(b.id); } catch(e){} } toast("Beispieldaten entfernt"); }
+  else if (d.save) saveProgress(d.save);
+  else if (d.finish) { const b = clone(byId(d.finish)); if (b.total) applyPos(b, b.total, today()); b.status = "done"; b.end = b.end || today(); await safeSave(b); openRate(b); }
+  else if (d.begin) { const b = clone(byId(d.begin)); b.status = "reading"; b.start = today(); await safeSave(b, "Viel Spaß beim Lesen"); }
+  else if (d.pause) { const b = clone(byId(d.pause)); b.status = "paused"; b.pausedAt = today(); await safeSave(b, "Pausiert – du findest es unter „Pausiert“"); }
+  else if (d.quit) { const b = clone(byId(d.quit)); b.status = "abandoned"; b.quitAt = today(); delete b.pausedAt; await safeSave(b, "Abgebrochen"); }
+  else if (d.resume) { const b = clone(byId(d.resume)); b.status = "reading"; b.start = b.start || today(); delete b.pausedAt; delete b.quitAt; await safeSave(b, "Weiter geht’s"); }
+  else if (d.tstart) timerStart(d.tstart);
+  else if (d.tstop) timerStop(d.tstop);
+  else if (d.tcancel) timerStop(d.tcancel, true);
+  else if (d.own) { const b = clone(byId(d.own)); b.status = "want"; await safeSave(b, "Ins Bücherregal gestellt"); }
+  else if (d.big) setBookRating(Number(d.big));
+  else if (d.hist !== undefined) restoreHist(Number(d.hist));
+});
+async function saveProgress(id){
+  const input = document.getElementById("p-" + id), b0 = byId(id); if (!input || !b0) return;
+  const r = parseProgress(b0, input.value); if (!r) return;
+  if (r.error) { toast(r.error); return; }
+  const dEl = document.getElementById("pd-" + id);
+  const d = dEl && /^\d{4}-\d{2}-\d{2}$/.test(dEl.value) && dEl.value <= today() ? dEl.value : today();
+  const b = clone(b0), before = b.pos||0; applyPos(b, r.pos, d, b.pendingMin || 0); delete b.pendingMin;
+  const delta = b.pos - before;
+  const finishedNow = b.status === "done" && b0.status !== "done";
+  await safeSave(b, finishedNow ? "" : delta > 0 ? `+${fmtAmt(b.format, delta)} eingetragen` : "Position aktualisiert");
+  if (finishedNow) openRate(b);
+}
+
+/* ---------- reading timer (start time is stored on the book, so it survives reloads and other devices) ---------- */
+async function timerStart(id){
+  const cur = byId(id); if (!cur) return;
+  if (books.some(x => x.timer && x.id !== id)) { toast("Es läuft schon ein Timer bei einem anderen Buch."); return; }
+  const b = clone(cur); b.timer = Date.now(); if (b.status !== "reading") { b.status = "reading"; b.start = b.start || today(); }
+  await safeSave(b, "Timer läuft – viel Spaß");
+}
+async function timerStop(id, discard){
+  const cur = byId(id); if (!cur || !cur.timer) return;
+  const b = clone(cur), min = Math.max(1, Math.round((Date.now() - Number(b.timer)) / 60000)); delete b.timer;
+  if (discard) { await safeSave(b, "Timer verworfen"); return; }
+  if (FORMATS[b.format].unit === "min") {
+    const was = b.status; applyPos(b, (b.pos || 0) + min, today(), min);
+    await safeSave(b, `${fmtMin(min)} gehört eingetragen`);
+    if (b.status === "done" && was !== "done") openRate(b);
+  } else {
+    b.pendingMin = (b.pendingMin || 0) + min;
+    await safeSave(b, `${min} Min gelesen – bis welche Seite?`);
+    setTimeout(() => document.getElementById("p-" + id)?.focus(), 300);
+  }
+}
+setInterval(() => {
+  document.querySelectorAll(".clock[data-since]").forEach(el => {
+    const s = Math.max(0, Math.floor((Date.now() - Number(el.dataset.since)) / 1000));
+    el.textContent = (s >= 3600 ? Math.floor(s/3600) + ":" + String(Math.floor(s/60)%60).padStart(2,"0") : Math.floor(s/60)) + ":" + String(s%60).padStart(2,"0");
+  });
+}, 1000);
+
+/* ---------- rating popup on finish ---------- */
+let rateId = null;
+function openRate(b){
+  rateId = b.id;
+  $("#rateCover").innerHTML = coverHTML(b).replace('class="cover', 'class="cover ratecover');
+  $("#rateText").textContent = `„${b.title}“ ist beendet. Wie hat es dir gefallen?`;
+  document.querySelectorAll("#bigRate button").forEach(x => x.classList.toggle("on", Number(x.dataset.big) <= (b.rating||0)));
+  if (!$("#rateDlg").open) $("#rateDlg").showModal();
+}
+async function setBookRating(n){
+  const cur = byId(rateId); $("#rateDlg").close(); if (!cur) return;
+  const b = clone(cur); b.rating = n; await safeSave(b, `${n} ${n === 1 ? "Stern" : "Sterne"} gespeichert`);
+}
+$("#rateSkip").onclick = () => $("#rateDlg").close();
+
+/* ---------- covers ---------- */
+let fCover = "";
+function setCover(s){
+  fCover = okCover(s) ? s : "";
+  $("#coverBox").innerHTML = fCover ? `<img src="${fCover}" alt="Cover">` : "Bild hierher ziehen oder einfügen";
+  $("#coverDel").hidden = !fCover;
+}
+function updateSearchLinks(){
+  const q = ($("#fTitle").value + " " + $("#fAuthor").value).trim();
+  $("#lnkGoogle").href = "https://www.google.com/search?tbm=isch&q=" + encodeURIComponent((q || "Buch") + " Buchcover");
+  $("#lnkOL").href = "https://openlibrary.org/search?q=" + encodeURIComponent(q);
+}
+function shrink(source, w, h){
+  const s = Math.min(1, 420 / h, 300 / w);
+  const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w*s)); c.height = Math.max(1, Math.round(h*s));
+  const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(source, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.8);
+}
+async function imageToCover(blob){
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    await new Promise((ok, bad) => { img.onload = ok; img.onerror = bad; img.src = url; });
+    return shrink(img, img.naturalWidth, img.naturalHeight);
+  } finally { URL.revokeObjectURL(url); }
+}
+async function takeImage(file){
+  if (!file || !file.type.startsWith("image/")) { toast("Das ist kein Bild. Kopiere das Bild selbst (Rechtsklick → „Bild kopieren“), nicht seine Adresse."); return; }
+  try { setCover(await imageToCover(file)); } catch(e){ toast("Das Bild ließ sich nicht lesen."); }
+}
+$("#coverPick").onclick = () => $("#coverFile").click();
+$("#coverBox").onclick = () => $("#coverFile").click();
+$("#coverBox").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#coverFile").click(); } };
+$("#coverFile").onchange = e => { takeImage(e.target.files[0]); e.target.value = ""; };
+$("#coverCam").onclick = () => $("#coverCamFile").click();
+$("#coverCamFile").onchange = e => { takeImage(e.target.files[0]); e.target.value = ""; };
+$("#coverDel").onclick = () => setCover("");
+$("#fTitle").addEventListener("input", updateSearchLinks);
+$("#fAuthor").addEventListener("input", updateSearchLinks);
+function dropZone(el, onFile){
+  el.addEventListener("dragover", e => { e.preventDefault(); el.classList.add("over"); });
+  el.addEventListener("dragleave", () => el.classList.remove("over"));
+  el.addEventListener("drop", e => { e.preventDefault(); el.classList.remove("over"); const f = e.dataTransfer.files[0];
+    if (f) onFile(f); else toast("Aus dem Browser lässt sich nur die Adresse ziehen. Kopiere das Bild und füge es mit ⌘V ein."); });
+}
+dropZone($("#coverBox"), takeImage);
+document.addEventListener("paste", e => {
+  if (!$("#sheet").open) return;
+  const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/"));
+  if (item) { e.preventDefault(); takeImage(item.getAsFile()); }
+  else if (!e.target.closest("input")) toast("In der Zwischenablage ist kein Bild.");
+});
+
+/* ---------- import: CSV + PDF ---------- */
+let pending = [], sampleFn = null, impCtl = null, lastMapping = [];
+// "Royal Fake (Royal Heist 2)" by "Lena Kiefer" and "Royal Fake" by "Kiefer,Lena" are the same book
+const normTitle = t => String(t||"").toLowerCase().split(/\s[\(\[|]/)[0].replace(/[^a-z0-9äöüß]+/g, " ").trim();
+// equal titles, or one is the other plus a subtitle ("Die Problemlöserin" / "Die Problemlöserin - Ein Kurz-Thriller")
+const titleMatch = (x, y) => x === y || (Math.min(x.length, y.length) >= 6 && (x.startsWith(y + " ") || y.startsWith(x + " ")));
+const authorTokens = a => new Set(String(a||"").toLowerCase().split(/[^a-zäöüß]+/).filter(w => w.length > 1));
+const sameBook = (b, p) => {
+  if (!titleMatch(normTitle(b.title), normTitle(p.title))) return false;
+  const x = authorTokens(b.author), y = authorTokens(p.author);
+  return !x.size || !y.size || [...y].some(w => x.has(w));
+};
+const keyOf = (t, a) => normTitle(t) + "|" + [...authorTokens(a)].sort().join(" ");
+const isDup = p => books.some(b => sameBook(b, p));
+function parseCSV(text){
+  text = text.replace(/^﻿/, "");
+  const first = text.split(/\r?\n/, 1)[0];
+  const cnt = ch => first.split(ch).length;
+  const del = [",", ";", "\t"].sort((a,b) => cnt(b) - cnt(a))[0];
+  const rows = []; let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i+1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === del) { row.push(f); f = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i+1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; }
+    else f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim()));
+}
+function parseDuration(s){
+  s = String(s||"").trim().toLowerCase().replace(",", ".");
+  if (!s || /^(0|0:00|0:00:00|-|n\/a)$/.test(s)) return 0;
+  let m = s.match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/);
+  if (m) return m[3] !== undefined ? Number(m[1])*60 + Number(m[2]) + Math.round(Number(m[3])/60) : Number(m[1])*60 + Number(m[2]);
+  const h = s.match(/(\d+(?:\.\d+)?)\s*(h|std|stunde|hrs?|hours?)/), mi = s.match(/(\d+)\s*(m|min|minute)/);
+  if (h || mi) return Math.round((h ? parseFloat(h[1])*60 : 0) + (mi ? Number(mi[1]) : 0));
+  const n = parseFloat(s);
+  if (!isFinite(n) || n <= 0) return 0;
+  return n <= 48 ? Math.round(n*60) : Math.round(n); // small number = hours, large = minutes
+}
+function normDate(s){
+  s = String(s||"").trim(); if (!s) return "";
+  let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/); if (m) return `${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`;
+  m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})/); if (m) return `${m[3].length === 2 ? "20"+m[3] : m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;
+  m = s.match(/^(\d{4})$/); if (m) return `${m[1]}-12-31`;
+  return "";
+}
+function normFormat(s){
+  s = String(s||"").toLowerCase();
+  if (!s) return null;
+  if (/audio|hör|hoer|audible|mp3|cd/.test(s)) return "audio";
+  if (/unlimited|\bku\b|prime reading|leihe|geliehen|ausgeliehen|\babo\b|flatrate|borrow/.test(s)) return "ku";
+  if (/kindle|e-?book|epub|digital|pdf|tolino/.test(s)) return "kindle";
+  return "print";
+}
+function normStatus(s, end, start){
+  s = String(s||"").trim().toLowerCase();
+  // a finish date wins: the book is read, unless the file says it was dropped
+  if (end && !/abgebrochen|dnf|abandon|did not finish/.test(s)) return "done";
+  if (/wunsch|wish|kaufen|merkliste/.test(s)) return "wish";
+  if (/abgebrochen|dnf|abandon|did not finish/.test(s)) return "abandoned";
+  if (/pausiert|paused|on hold|pause/.test(s)) return "paused";
+  if (/ungelesen|unread|to-read|to read|tbr|will lesen|want|bookshelf|shelf|regal|stapel|\bsub\b|bibliothek|library|owned/.test(s)) return start && !end ? "reading" : "want";
+  if (/currently|lese gerade|lese ich|lesend|am lesen|reading|aktuell|in progress|begonnen|gestartet|hör(e|t)? gerade|listening/.test(s)) return "reading";
+  if (/^read$|^gelesen|gehört|^done|fertig|beendet|finished|completed|abgeschlossen/.test(s)) return "done";
+  if (end) return "done";
+  if (start) return "reading";
+  return "want";
+}
+function fromCSV(text){
+  const rows = parseCSV(text); if (rows.length < 2) return null;
+  const head = rows[0].map(h => h.trim().toLowerCase());
+  // exact header first, then "starts with", then "contains" (so "Date Finished" or "Purchase Price (EUR)" still match)
+  const col = (...names) => { for (const test of [(h, n) => h === n, (h, n) => h.startsWith(n), (h, n) => n.length > 3 && h.includes(n)]) {
+    const i = head.findIndex(h => names.some(n => test(h, n))); if (i >= 0) return i; } return -1; };
+  const c = {
+    title: col("title","titel","buchtitel","buch","name"), author: col("author","autor","autorin","autor:in","verfasser","authors"),
+    pages: col("number of pages","pages","seiten","seitenzahl","seitenanzahl"), format: col("binding","format","typ","medium","art"),
+    genre: col("genre","genres","kategorie","category","categories","subjects","themen"),
+    price: col("purchase price","kaufpreis","preis","price","betrag","kosten"), bought: col("gekauft am","kaufdatum","gekauft","purchase date","order date","bestelldatum"),
+    status: col("exclusive shelf","read status","lesestatus","status","bookshelf","bücherregal","regal","shelf","liste","list","kategorie","sammlung","collection"), end: col("date read","date finished","finished","beendet","gelesen am","ende","end date","completed","abgeschlossen"),
+    start: col("date started","started","begonnen","angefangen","start date","start"), rating: col("my rating","rating","bewertung","sterne"),
+    dur: head.findIndex(h => /duration|dauer|laufzeit|hörzeit|spielzeit|listening length|^länge$|^length$/.test(h)),
+  };
+  if (c.title < 0) return null;
+  const names = {title:"Titel", author:"Autor", format:"Format", status:"Status", pages:"Seiten", dur:"Hörbuch-Dauer", start:"Begonnen", end:"Beendet", rating:"Bewertung", price:"Preis", bought:"Gekauft"};
+  lastMapping = Object.entries(names).filter(([k]) => c[k] >= 0).map(([k, l]) => `${l} = „${rows[0][c[k]].trim()}“`);
+  const v = (r, i) => i >= 0 ? String(r[i] ?? "").trim() : "";
+  // a separate yes/no column such as "Kindle Unlimited", "KU", "Abo", "Ausgeliehen"
+  const kuCol = head.findIndex((h, i) => i !== c.format && /unlimited|\bku\b|\babo\b|leihe|geliehen|borrow|prime/.test(h));
+  const yes = s => /^(ja|j|yes|y|x|✓|✔|true|wahr|1|ku|kindle unlimited)$/i.test(String(s).trim());
+  // any cell in the row that says Kindle Unlimited (tags, shelves, notes)
+  // tags / shelves / notes that mark Kindle Unlimited: "Kindle Unlimited", "kindle-unlimited", "KU", "#ku"
+  const KU_RE = /kindle[\s_-]*unlimited|kindleunlimited|(^|[\s,;|#/])ku($|[\s,;|/])/i;
+  const tagCols = head.map((h, i) => /tag|schlagw|label|shelves|regale|notiz|note|kommentar|comment/.test(h) ? i : -1).filter(i => i >= 0);
+  const kuAnywhere = r => (tagCols.length ? tagCols : r.map((_, i) => i)).some(i => i !== c.title && KU_RE.test(String(r[i] ?? "")));
+  return rows.slice(1).map(r => {
+    const end = normDate(v(r, c.end)), fmtRaw = v(r, c.format);
+    const durRaw = v(r, c.dur), durMin = parseDuration(durRaw);
+    // a book with an audiobook duration is an audiobook, whatever the format column says
+    let format = durMin > 0 ? "audio" : normFormat(fmtRaw);
+    if (format !== "audio" && ((kuCol >= 0 && yes(v(r, kuCol))) || kuAnywhere(r))) format = "ku";
+    const dur = v(r, c.dur);
+    return { title: v(r, c.title), author: v(r, c.author), format, status: normStatus(v(r, c.status), end, normDate(v(r, c.start))), end, start: normDate(v(r, c.start)),
+      pages: parseInt(v(r, c.pages)) || 0, minutes: durMin, rating: Math.max(0, Math.min(5, parseInt(v(r, c.rating)) || 0)),
+      price: parseEur(v(r, c.price)), bought: normDate(v(r, c.bought)),
+      tags: cleanTags([...v(r, c.genre).split(/[,;|\/]/), ...tagCols.filter(i => i !== c.genre).flatMap(i => String(r[i] ?? "").split(/[,;|]/))]) };
+  }).filter(p => p.title);
+}
+async function askClaude(text){
+  if (!sampleFn) return null;
+  impCtl = new AbortController();
+  const prompt = `Unten steht Text aus einer Datei, die eine Person in ihren Bücher-Tracker importieren will. Finde alle Bücher, die im Text genannt werden, und gib sie zurück.
+Antworte nur mit einem JSON-Array. Jedes Element: {"title": string, "author": string, "format": "print"|"kindle"|"ku"|"audio"|null, "status": "done"|"reading"|"paused"|"abandoned"|"want"|"wish"|null, "pages": number|null, "durationMinutes": number|null, "finished": "YYYY-MM-DD"|null, "started": "YYYY-MM-DD"|null, "rating": 1-5|null, "price": number|null, "genres": string[]}. "genres" sind 1–3 kurze deutsche Genre-Begriffe, nur wenn im Text genannt. "price" ist der Kaufpreis in Euro, falls angegeben.
+"ku" = Kindle Unlimited, "audio" = Hörbuch, "want" = besessen aber ungelesen (auch "Bookshelf", "Regal", "TBR"), "wish" = Wunschliste (auch "Wishlist"). Begonnen aber nicht beendet = "reading". Gehört ein Buch zu einer Reihe, hänge sie an den Titel an, z. B. "Burn (The Pretenders #3)". Nur Angaben übernehmen, die im Text stehen; nichts erfinden, Unbekanntes ist null. Kein Buch gefunden: [].
+Beispiel: [{"title":"Momo","author":"Michael Ende","format":"print","status":"done","pages":304,"durationMinutes":null,"finished":"2025-03-02","started":null,"rating":5}]
+
+TEXT:
+${text.slice(0, 90000)}`;
+  const arr = await sampleFn.json(prompt, {signal: impCtl.signal});
+  if (!Array.isArray(arr)) return [];
+  return arr.filter(x => x && typeof x.title === "string" && x.title.trim()).map(x => {
+    const end = normDate(x.finished);
+    return { title: x.title.trim().slice(0, 200), author: String(x.author || "").trim().slice(0, 200), format: FORMATS[x.format] ? x.format : null,
+      status: STATUS[x.status] ? x.status : (end ? "done" : normDate(x.started) ? "reading" : "want"), end, start: normDate(x.started),
+      pages: Number(x.pages) > 0 ? Math.round(x.pages) : 0, minutes: Number(x.durationMinutes) > 0 ? Math.round(x.durationMinutes) : 0,
+      rating: Math.max(0, Math.min(5, Math.round(Number(x.rating) || 0))), price: Number(x.price) > 0 ? Math.round(x.price*100)/100 : 0, bought: "", tags: cleanTags(Array.isArray(x.genres) ? x.genres : []) };
+  });
+}
+function fromLines(text){
+  return text.split(/\n/).map(l => l.replace(/^\s*(\d+[.)]|[-•*–])\s*/, "").trim()).filter(l => l.length > 2 && l.length < 140)
+    .map(l => { const m = l.match(/^(.+?)\s+(?:[–—-]|von|by)\s+(.+)$/i); return m ? {title: m[1].trim(), author: m[2].trim()} : null; })
+    .filter(Boolean).slice(0, 300).map(p => ({...p, format: null, status: "want", end: "", start: "", pages: 0, minutes: 0, rating: 0}));
+}
+function makeBook(p, fallbackFmt){
+  const format = p.format || fallbackFmt;
+  const total = FORMATS[format].unit === "min" ? (p.minutes || 0) : (p.pages || 0);
+  const b = {id: uid(), created: Date.now(), title: p.title, author: p.author || "", format, total, status: p.status || "want",
+    start: p.start || "", end: p.status === "done" ? (p.end || "") : "", rating: p.rating || 0, log: [], pos: 0};
+  if (okCover(p.cover)) b.cover = p.cover;
+  if (p.price > 0) { b.price = p.price; b.bought = p.bought || b.start || b.end || ""; }
+  if (p.tags && p.tags.length) b.tags = p.tags;
+  if (b.status === "done") { b.pos = total; if (total && b.end) b.log = spreadLog(b.start, b.end, total); }
+  return b;
+}
+// imported finished books have no daily entries: spread their pages/minutes evenly from start to finish
+function spreadLog(start, end, total){
+  if (!end || !(total > 0)) return [];
+  if (!start || start > end) return [{d: end, a: total}];
+  const days = []; for (let d = start; d <= end && days.length < 730; d = addDays(d, 1)) days.push(d);
+  const n = days.length, per = Math.floor(total / n), extra = total - per * n;
+  return days.map((d, i) => ({d, a: per + (i < extra ? 1 : 0)})).filter(e => e.a > 0);
+}
+const isLumpLog = (log, end) => !log || !log.length || (log.length === 1 && log[0].d === end);
+const findExisting = p => (p.id && byId(p.id)) || books.find(b => sameBook(b, p));
+// a book the app already tracks reading for: anything beyond "unread on the shelf / wishlist"
+const hasReading = b => !b ? false : (!['want','wish'].includes(b.status) || (b.log||[]).length > 0 || (b.pos||0) > 0 || (b.rating||0) > 0 || !!b.start || !!b.end);
+// re-import of a duplicate: the app's reading status (status, progress, log, dates, rating, format, length) is never overwritten.
+// The file only fills gaps (author, tags, price, cover) — and may set the status only for books still unread in the app.
+function mergeBook(old, p, fallbackFmt){
+  const b = clone(old), fresh = makeBook(p, p.format || old.format || fallbackFmt);
+  if (p.author && !b.author) b.author = p.author;
+  if (!seriesOf(b) && SERIES_RE.test(p.title)) b.title = p.title;
+  if (p.tags && p.tags.length) b.tags = cleanTags([...(b.tags||[]), ...p.tags]);
+  if (p.price > 0 && !(b.price > 0)) { b.price = p.price; b.bought = p.bought || b.bought || b.start || b.end || ""; }
+  if (!okCover(b.cover) && okCover(p.cover)) b.cover = p.cover;
+  if (hasReading(old)) { if (!b.total && fresh.total && fresh.format === b.format) b.total = fresh.total; return b; }
+  b.format = fresh.format;
+  if (fresh.total) b.total = fresh.total;
+  if (p.status && p.status !== old.status) {
+    b.status = p.status;
+    if (p.status === "done") { b.end = p.end || old.end || today(); const rest = (b.total||0) - (b.pos||0); if (rest > 0) addLog(b, b.end, rest); b.pos = b.total || b.pos; }
+    else if (p.status !== "reading") b.end = "";
+  } else if (p.end && b.status === "done") b.end = p.end;
+  if (p.start) b.start = p.start;
+  if (p.rating) b.rating = p.rating;
+  if (b.status === "done" && b.total && b.end && isLumpLog(b.log, b.end)) b.log = spreadLog(b.start, b.end, b.total);
+  return b;
+}
+function showPending(note){
+  const body = $("#impBody");
+  const dups = pending.filter(p => findExisting(p)).length;
+  const opt = (sel) => `<option value="">${"Standard"}</option>` + FKEYS.map(k => `<option value="${k}" ${sel === k ? "selected" : ""}>${FORMATS[k].label}</option>`).join("");
+  body.innerHTML = `<div class="status">${pending.length} ${pending.length === 1 ? "Buch" : "Bücher"} gefunden${dups ? ` · ${dups} schon vorhanden – werden nur ergänzt, Lesestatus bleibt` : ""}${note ? " · " + esc(note) : ""}</div>
+    <div class="grid2">
+      <div class="field"><label for="impFmt">Standard-Format (wenn nichts erkannt)</label><select id="impFmt">${FKEYS.map(k => `<option value="${k}">${FORMATS[k].label}</option>`).join("")}</select></div>
+      <div class="field"><label for="impAllFmt">Allen ausgewählten zuweisen</label><select id="impAllFmt"><option value="">–</option>${FKEYS.map(k => `<option value="${k}">${FORMATS[k].label}</option>`).join("")}</select></div>
+    </div>
+    ${dups ? `<label class="quick" style="font-size:14px"><input type="checkbox" id="impUpd" checked> Vorhandene Bücher ergänzen (Autor, Genres, Preis, Cover – dein Lesestatus wird nicht überschrieben)</label>` : ""}
+    <div class="imp-list">${pending.map((p, i) => { const d = !!findExisting(p); return `<div class="imp-row${d ? " dup" : ""}"><input type="checkbox" data-pi="${i}" checked aria-label="${esc(p.title)} übernehmen">
+      <span class="t"><strong>${esc(p.title)}</strong>${p.author ? ` <span class="muted">· ${esc(p.author)}</span>` : ""}<br><span class="muted" style="font-size:12px">${d ? (hasReading(findExisting(p)) ? "vorhanden · bleibt „" + esc(STATUS[findExisting(p).status] || "") + "“" : "vorhanden · " + esc(STATUS[p.status] || "")) : esc(STATUS[p.status] || "")}${p.price ? " · " + esc(eur(p.price)) : ""}</span></span>
+      <select data-pf="${i}" aria-label="Format für ${esc(p.title)}">${opt(p.format)}</select></div>`; }).join("")}</div>`;
+  body.querySelectorAll("[data-pf]").forEach(s => s.onchange = () => { pending[Number(s.dataset.pf)].format = s.value || null; });
+  $("#impAllFmt").onchange = e => { const v = e.target.value; if (!v) return;
+    body.querySelectorAll("[data-pi]").forEach(x => { if (!x.checked) return; const i = Number(x.dataset.pi); pending[i].format = v; body.querySelector(`[data-pf="${i}"]`).value = v; }); };
+  $("#impUpd")?.addEventListener("change", e => body.querySelectorAll(".imp-row.dup [data-pi]").forEach(x => x.checked = e.target.checked));
+  $("#impGo").hidden = !pending.length;
+  $("#impGo").textContent = "Übernehmen";
+}
+$("#impGo").onclick = async () => {
+  const fb = $("#impFmt")?.value || "print";
+  const pick = [...document.querySelectorAll("#impBody [data-pi]")].filter(x => x.checked).map(x => pending[Number(x.dataset.pi)]);
+  if (!pick.length) { toast("Nichts ausgewählt."); return; }
+  $("#impGo").disabled = true;
+  let n = 0, added = 0, updated = 0;
+  for (const p of pick) {
+    $("#impGo").textContent = `Speichere ${++n}/${pick.length} …`;
+    const old = findExisting(p);
+    if (old && p.nurGenres) { const b = clone(old); b.tags = cleanTags([...(b.tags||[]), ...(p.tags||[])]); histSrc = "Genres"; await safeSave(b); updated++; }
+    else if (old) { histSrc = "Import"; await safeSave(mergeBook(old, p, fb)); updated++; } else { await safeSave(makeBook(p, fb)); added++; }
+  }
+  $("#impGo").disabled = false; $("#imp").close();
+  toast([added && `${added} neu`, updated && `${updated} aktualisiert`].filter(Boolean).join(" · "));
+};
+function kindleUI(){
+  $("#impBody").innerHTML = `<div class="option"><strong style="display:inline-flex;gap:6px;align-items:center">${ic("kindle")}Aus der Kindle-Bibliothek</strong>
+    <span class="muted">1. Öffne deine Bibliothek: <a href="https://read.amazon.com/kindle-library" target="_blank" rel="noopener">Kindle-Bibliothek</a> oder <a href="https://www.amazon.de/hz/mycd/digital-console/contentlist/booksAll/dateDsc/" target="_blank" rel="noopener">Inhalte und Geräte (amazon.de)</a>.<br>
+    2. Scrolle bis ganz nach unten, damit alle Bücher geladen sind, dann ⌘A und ⌘C.<br>3. Hier einfügen:</span>
+    <textarea id="kText" rows="5" class="search" style="resize:vertical" placeholder="Kopierten Text der Bibliotheksseite hier einfügen"></textarea>
+    <div><button type="button" class="ghost" id="kGo">Bücher erkennen</button></div></div>`;
+  $("#kGo").onclick = async () => {
+    const text = $("#kText").value.trim(); if (text.length < 10) { toast("Füge zuerst den kopierten Text ein."); return; }
+    const hint = "Das ist kopierter Text der Kindle-Bibliothek. Format ist \"kindle\", außer der Eintrag ist als Kindle Unlimited / Prime Reading markiert (dann \"ku\") oder ist ein Audible-Hörbuch (\"audio\"). Status \"want\", außer Lesefortschritt 100 % oder \"gelesen\" (\"done\") bzw. ein Fortschritt dazwischen (\"reading\"). Ignoriere Menüs, Filter und Navigation.\n\n";
+    if (!sampleFn) { pending = fromLines(text).map(p => ({...p, format: "kindle"})); showPending("einfache Zeilenerkennung"); return; }
+    busy("Claude liest deine Kindle-Bibliothek … (dauert meist unter einer Minute)", true);
+    try { pending = (await askClaude(hint + text)).map(p => ({...p, format: p.format || "kindle"})); showPending("von Claude erkannt – bitte prüfen"); } catch(e){ impError(e); }
+  };
+}
+function openImport(){ pending = []; kindleUI(); $("#impGo").hidden = true; $("#imp").showModal(); }
+$("#impBtn").onclick = openImport;
+$("#impClose").onclick = () => { impCtl?.abort(); $("#imp").close(); };
+$("#impFile").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) handleImport(f); };
+dropZone($("#impDrop"), handleImport);
+function busy(msg, stoppable){
+  $("#impBody").innerHTML = `<div class="status">${esc(msg)}</div>${stoppable ? `<div><button type="button" class="ghost" id="impStop">Abbrechen</button></div>` : ""}`;
+  $("#impGo").hidden = true;
+  if (stoppable) $("#impStop").onclick = () => impCtl?.abort();
+}
+function impError(e, fallback){
+  const m = {not_granted:"Claude wurde für diese Seite nicht erlaubt.", rate_limited:"Gerade zu viele Anfragen. Versuch es in ein paar Minuten noch einmal.", invalid_json:"Die Antwort ließ sich nicht lesen. Versuch es noch einmal.", cancelled:"Abgebrochen."};
+  $("#impBody").innerHTML = `<div class="status">${esc(m[e?.code] || fallback || "Das hat nicht geklappt. Versuch es noch einmal.")}</div>`;
+}
+async function handleImport(file){
+  const name = file.name.toLowerCase();
+  if (name.endsWith(".pdf") || file.type === "application/pdf") { impError(null, "PDF-Import gibt es in dieser Version nicht. Bitte eine CSV-Datei nehmen (z. B. Goodreads-Export) oder die Kindle-Bibliothek als Text einfügen."); return; }
+  const text = await file.text();
+  if (name.endsWith(".json")) { try { const d = JSON.parse(text); if (d && d.format === "lesespur-helfer") { zeigeHelfer(d); return; } } catch(e){} impError(null, "Diese JSON-Datei ist keine Datei vom Lesespur-Helfer. Sicherungen bitte unter „Daten“ einlesen."); return; }
+  let list = fromCSV(text);
+  if (list && list.length) { pending = list; showPending("aus CSV-Spalten"); const t = document.createElement("div"); t.className = "status"; t.style.fontSize = "12px"; t.textContent = "Erkannte Spalten: " + lastMapping.join(" · ") + ` · ${list.filter(p => p.format === "audio").length} Hörbücher, ${list.filter(p => p.format === "ku").length} Kindle Unlimited`; $("#impBody").prepend(t); return; }
+  if (sampleFn) {
+    busy("Spalten nicht erkannt – Claude liest die Datei … (dauert meist unter einer Minute)", true);
+    try { pending = await askClaude(text); showPending("von Claude erkannt – bitte prüfen"); } catch(e){ impError(e); }
+  } else { pending = fromLines(text); showPending("einfache Zeilenerkennung"); }
+}
+
+/* Ohne Claude: keine KI-Erkennung, einfache Zeilen- und CSV-Erkennung */
+document.addEventListener("keydown", ev => { if (ev.key === "Enter" && ev.target.dataset?.prog) { ev.preventDefault(); saveProgress(ev.target.dataset.prog); } });
+// slider: drag to the page / listening position, then tap "Eintragen"
+document.addEventListener("input", ev => {
+  const id = ev.target.dataset?.slide; if (!id) return;
+  const b = byId(id); if (!b) return;
+  const v = Number(ev.target.value), isA = FORMATS[b.format].unit === "min";
+  const lbl = document.getElementById("sv-" + id); if (lbl) lbl.textContent = isA ? fmtHM(v) + " h" : "S. " + nf(v);
+  const inp = document.getElementById("p-" + id); if (inp) inp.value = isA ? fmtHM(v) : String(v);
+});
+$("#addBtn").onclick = () => openForm(null);
+$("#q").addEventListener("input", e => { ui.q = e.target.value; renderList(); });
+$("#prev").onclick = () => shift(-1); $("#next").onclick = () => shift(1);
+$("#todayBtn").onclick = () => { ui.anchor = today(); renderStats(); };
+
+/* ---------- series: from the fields "Reihe"/"Band" or from titles like "Burn (The Pretenders #3)" ---------- */
+const SERIES_RE = /\s*[\(\[]\s*([^()\[\]]+?)[,;:]?\s*(?:#|Band|Bd\.?|Teil|Book|Buch|Vol\.?|Volume)\s*(\d+(?:[.,]\d+)?)\s*[\)\]]\s*$/i;
+let serIdx = new Map();
+function seriesOf(b){
+  if (b.series) return {name: b.series, no: Number(b.seriesNo) || 0};
+  const m = String(b.title || "").match(SERIES_RE);
+  return m ? {name: m[1].trim(), no: parseFloat(m[2].replace(",", ".")) || 0} : null;
+}
+const seriesKeyOf = b => { const s = seriesOf(b); return s ? s.name.toLowerCase() : ""; };
+const titleOnly = b => String(b.title || "").replace(SERIES_RE, "").trim() || b.title;
+function allSeries(){
+  const m = new Map();
+  books.forEach(b => { const s = seriesOf(b); if (!s) return; const k = s.name.toLowerCase(); if (!m.has(k)) m.set(k, {key: k, name: s.name, books: []}); m.get(k).books.push(b); });
+  return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, "de"));
+}
+function seriesPill(b){
+  const s = seriesOf(b); if (!s) return "";
+  const sr = serIdx.get(s.name.toLowerCase()), n = sr ? sr.books.length : 1, read = sr ? sr.books.filter(x => x.status === "done").length : 0;
+  return `<div><button class="series" type="button" data-series="${esc(s.name.toLowerCase())}" title="Alle Bände dieser Reihe zeigen"><svg class="sym"><use href="#i-books"/></svg> ${esc(s.name)}${s.no ? " · Band " + s.no.toLocaleString("de-DE") : ""}${n > 1 ? ` · ${read}/${n} gelesen` : ""}</button></div>`;
+}
+function seriesView(s, vis){
+  const no = b => seriesOf(b)?.no || 0;
+  const all = s.books.slice().sort((a, b) => (no(a) || 999) - (no(b) || 999) || titleOnly(a).localeCompare(titleOnly(b), "de"));
+  const shown = all.filter(b => vis.includes(b));
+  const read = all.filter(b => b.status === "done").length, pct = Math.round(read / all.length * 100);
+  const nums = new Set(all.map(no).filter(n => n > 0 && Number.isInteger(n))), maxNo = Math.max(0, ...nums);
+  const gaps = []; for (let i = 1; i < maxNo; i++) if (!nums.has(i)) gaps.push(i);
+  const next = all.find(b => !["done", "abandoned"].includes(b.status));
+  return `<div class="card"><div class="card-head"><h3 style="font-size:20px"><svg class="sym"><use href="#i-books"/></svg> ${esc(s.name)}</h3><button class="ghost" type="button" data-series="">Alle Bücher</button></div>
+    <div class="bar"><span style="width:${pct}%;background:var(--accent)"></span></div>
+    <span class="muted">${read} von ${all.length} ${all.length === 1 ? "Band" : "Bänden"} gelesen${next ? ` · als Nächstes: ${no(next) ? "Band " + no(next).toLocaleString("de-DE") + " – " : ""}„${esc(titleOnly(next))}“` : ""}${gaps.length ? ` · fehlt in deiner Liste: Band ${gaps.join(", ")}` : ""}</span>
+    <div class="quick"><button class="ghost" type="button" data-seriesadd="${esc(s.key)}"><svg class="sym"><use href="#i-plus"/></svg>Band hinzufügen</button></div></div>` +
+    (shown.length ? shown.map(bookHTML).join("") : `<div class="empty">Keine Bände für diesen Filter.</div>`);
+}
+function renderSeriesSel(){
+  const ss = allSeries(), sel = $("#seriesSel");
+  if (ui.series && !ss.some(s => s.key === ui.series)) ui.series = "";
+  sel.hidden = !ss.length;
+  sel.innerHTML = `<option value="">Alle Reihen (${ss.length})</option>` + ss.map(s => `<option value="${esc(s.key)}" ${ui.series === s.key ? "selected" : ""}>${esc(s.name)} · ${s.books.length} ${s.books.length === 1 ? "Band" : "Bände"}</option>`).join("");
+}
+$("#seriesSel").onchange = e => { ui.series = e.target.value; render(); };
+
+/* ---------- genres / tags ---------- */
+const NOT_GENRE = /^(read|to-read|currently-reading|gelesen|ungelesen|wishlist|bookshelf|kindle unlimited|kindle-unlimited|ku|owned|favorites?|favoriten|dnf)$/i;
+function cleanTags(list){
+  const out = [];
+  for (let t of list || []) {
+    t = String(t || "").replace(/^#/, "").trim(); if (!t || t.length > 30 || NOT_GENRE.test(t)) continue;
+    t = t.charAt(0).toUpperCase() + t.slice(1);
+    if (!out.some(x => x.toLowerCase() === t.toLowerCase())) out.push(t);
+  }
+  return out.slice(0, 6);
+}
+function allTags(){
+  const m = new Map(); books.forEach(b => (b.tags||[]).forEach(t => m.set(t, (m.get(t)||0) + 1)));
+  return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+async function autoGenres(){
+  if (!sampleFn) return;
+  const todo = books.filter(b => !(b.tags||[]).length).slice(0, 150);
+  if (!todo.length) { toast("Alle Bücher haben schon ein Genre."); return; }
+  const btn = $("#genreBtn"); btn.disabled = true; btn.textContent = `Claude ordnet ${todo.length} Bücher zu …`;
+  const known = allTags().map(([t]) => t).slice(0, 30);
+  const prompt = `Ordne jedem Buch 1–3 kurze deutsche Genre-Tags zu (z. B. Romance, New Adult, Thriller, Krimi, Fantasy, Sachbuch, Finanzen, Romantasy, Dark Romance, Wohlfühlroman, Jugendbuch, Sports Romance, Klassiker).${known.length ? " Nutze nach Möglichkeit diese vorhandenen Tags: " + known.join(", ") + "." : ""}
+Antworte nur mit einem JSON-Objekt {"<id>": ["Tag", ...]}. Wenn du ein Buch nicht kennst, leite das Genre vorsichtig aus Titel und Autor ab.
+${todo.map(b => `${b.id} | ${b.title.slice(0, 90)} | ${b.author || ""}`).join("\n")}`;
+  try {
+    const res = await sampleFn.json(prompt, {modelTier: "quick"});
+    let n = 0;
+    for (const b0 of todo) {
+      const tags = cleanTags(Array.isArray(res?.[b0.id]) ? res[b0.id] : []);
+      if (!tags.length) continue;
+      const cur = byId(b0.id); if (!cur || (cur.tags||[]).length) continue;
+      const b = clone(cur); b.tags = tags; btn.textContent = `Speichere ${++n} …`; await safeSave(b);
+    }
+    toast(`${n} Bücher mit Genre versehen – bitte kurz prüfen`);
+  } catch(e){ toast(e?.code === "not_granted" ? "Claude wurde für diese Seite nicht erlaubt." : "Das hat nicht geklappt. Versuch es später noch einmal."); }
+  btn.disabled = false; btn.textContent = "Genres ergänzen"; renderGenreBtn();
+}
+function renderGenreBtn(){ const n = books.filter(b => !(b.tags||[]).length).length; $("#genreBtn").hidden = !sampleFn || !n; if (!$("#genreBtn").disabled) $("#genreBtn").textContent = `Genres ergänzen (${n})`; }
+$("#genreBtn").onclick = autoGenres;
+
+/* ---------- random pick ---------- */
+let randPick = null, randLast = null;
+function randPool(){
+  const src = $("#rSrc").value.split(","), f = $("#rFmt").value, t = $("#rTag").value;
+  return books.filter(b => src.includes(b.status) && (!f || b.format === f) && (!t || (b.tags||[]).includes(t)));
+}
+function rollRandom(){
+  const pool = randPool(), out = $("#randOut");
+  if (!pool.length) { randPick = null; out.innerHTML = `<div class="muted">Keine Bücher für diese Auswahl.</div>`; $("#rStart").hidden = true; return; }
+  let pick = pool[Math.floor(Math.random() * pool.length)];
+  if (pool.length > 1 && randLast && pick.id === randLast) pick = pool.find(b => b.id !== randLast) && pool.filter(b => b.id !== randLast)[Math.floor(Math.random() * (pool.length - 1))];
+  randPick = pick; randLast = pick.id;
+  out.innerHTML = coverHTML(pick).replace('class="cover', 'class="cover randcover') +
+    `<strong style="font-size:18px">${esc(pick.title)}</strong>${pick.author ? `<span class="muted">${esc(pick.author)}</span>` : ""}
+     <span class="tag" style="color:${FORMATS[pick.format].ink}">${ic(pick.format)}${FORMATS[pick.format].label} · ${esc(STATUS[pick.status])}</span>
+     ${(pick.tags||[]).length ? `<div class="tags" style="justify-content:center">${pick.tags.map(t => `<span class="gtag">${esc(t)}</span>`).join("")}</div>` : ""}
+     <span class="muted num" style="font-size:12px">1 von ${pool.length}</span>`;
+  $("#rStart").hidden = false;
+}
+$("#randBtn").onclick = () => {
+  $("#rFmt").innerHTML = `<option value="">Alle</option>` + FKEYS.map(k => `<option value="${k}">${FORMATS[k].label}</option>`).join("");
+  $("#rTag").innerHTML = `<option value="">Alle</option>` + allTags().map(([t]) => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
+  $("#randDlg").showModal(); rollRandom();
+};
+["#rSrc","#rFmt","#rTag"].forEach(sel => $(sel).onchange = rollRandom);
+$("#rAgain").onclick = rollRandom;
+$("#rClose").onclick = () => $("#randDlg").close();
+$("#rStart").onclick = async () => {
+  if (!randPick) return; const cur = byId(randPick.id); if (!cur) return;
+  const b = clone(cur); b.status = "reading"; b.start = today(); delete b.pausedAt;
+  $("#randDlg").close(); await safeSave(b, `Viel Spaß mit „${b.title}“`);
+};
+
+/* ---------- sample data (clearly marked, removable) ---------- */
+async function loadSamples(){
+  let seed = 7; const rnd = () => (seed = (seed*16807) % 2147483647) / 2147483647;
+  const t = today();
+  const spec = [
+    ["Kairos","Jenny Erpenbeck","print",416,"done",-300,-270,5],
+    ["Die Vermessung der Welt","Daniel Kehlmann","audio",540,"done",-280,-255,4],
+    ["Tschick","Wolfgang Herrndorf","kindle",256,"done",-240,-228,5],
+    ["Altes Land","Dörte Hansen","ku",288,"done",-210,-190,4],
+    ["Der Schwarm","Frank Schätzing","audio",1980,"done",-180,-120,3],
+    ["Siddhartha","Hermann Hesse","print",128,"done",-150,-143,4],
+    ["Effi Briest","Theodor Fontane","kindle",352,"done",-110,-88,3],
+    ["Momo","Michael Ende","print",304,"done",-70,-55,5],
+    ["Unterleuten","Juli Zeh","ku",640,"done",-60,-25,4],
+    ["Der Process","Franz Kafka","audio",480,"done",-30,-12,4],
+    ["Der Zauberberg","Thomas Mann","print",1008,"reading",-20,null,0],
+    ["Blasmusikpop","Vea Kaiser","kindle",496,"reading",-9,null,0],
+    ["Ein ganzes Leben","Robert Seethaler","audio",210,"reading",-5,null,0],
+    ["Der Vorleser","Bernhard Schlink","print",208,"want",null,null,0],
+  ];
+  const out = [];
+  for (const [title, author, format, total, status, s, e, rating] of spec) {
+    const b = {id:uid(), created:Date.now(), title, author, format, total, status, rating, sample:true, log:[], pos:0, start: s != null ? addDays(t, s) : "", end: e != null ? addDays(t, e) : ""};
+    if (status !== "want") {
+      const last = e != null ? e : 0, span = last - s + 1;
+      const target = status === "done" ? total : Math.round(total * (0.25 + rnd()*0.4));
+      const days = []; for (let i = 0; i < span; i++) if (rnd() < 0.7 || i === span-1) days.push(addDays(t, s+i));
+      let left = target; days.forEach((d, i) => { const a = i === days.length-1 ? left : Math.min(left, Math.round(target/days.length*(0.5+rnd()))); if (a > 0) { b.log.push({d, a}); left -= a; } });
+      b.pos = target;
+    }
+    out.push(b);
+  }
+  for (const b of out) await safeSave(b);
+  toast("Beispieldaten geladen");
+}
+
+/* ---------- Daten: sichern, Excel, abgleichen ---------- */
+function herunterladen(inhalt, name, typ){
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([inhalt], {type: typ})); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+window.LS = { get books(){ return books; }, set books(v){ books = v; }, get settings(){ return settings; }, set settings(v){ settings = v; },
+  save(){ store.persistLocal(); }, render(){ render(); }, toast, herunterladen, esc };
+function renderData(){
+  $("#view-data").innerHTML = `
+  ${window.AB ? AB.panel() : ""}
+  <div class="card"><h2>Daten sichern</h2>
+    <span class="muted">Deine Bücher liegen nur in diesem Browser auf diesem Gerät. Exportiere sie ab und zu als Datei, z. B. nach iCloud Drive.</span>
+    <div class="quick"><button type="button" class="primary" id="dExp"><svg class="sym"><use href="#i-download"/></svg>Export (JSON)</button>
+      <label class="ghost" style="cursor:pointer"><svg class="sym"><use href="#i-upload"/></svg>Import (JSON)<input type="file" id="dImp" accept=".json,application/json" hidden></label>
+      <button type="button" class="ghost" id="dCsv"><svg class="sym"><use href="#i-table"/></svg>Excel / CSV</button></div>
+    <span class="muted">Import erkennt: Lesespur-Sicherungen, den Export „Alle Daten exportieren“ aus der alten Claude-Lesespur und Abgleich-Dateien.</span>
+  </div>
+  <div class="card"><h2>Daten einfügen</h2>
+    <span class="muted">Klappt der Datei-Import nicht, füge hier den Text einer Export-Datei ein.</span>
+    <textarea id="dPaste" rows="4" class="search" placeholder='{"format": "lesespur-daten", …}' aria-label="Exportierte Daten einfügen"></textarea>
+    <div class="quick"><button type="button" class="ghost" id="dPasteGo">Übernehmen</button></div>
+  </div>
+  <div class="card"><h2>Alles löschen</h2>
+    <span class="muted">Löscht alle Bücher, Abos und Einstellungen auf diesem Gerät.</span>
+    <div class="quick"><button type="button" class="ghost danger" id="dWipe"><svg class="sym"><use href="#i-trash"/></svg>Alle Daten löschen</button></div>
+  </div>`;
+}
+function exportJson(){
+  herunterladen(JSON.stringify({format: "lesespur", version: 1, exportiert: today(), books, settings}), "lesespur-" + today() + ".json", "application/json");
+  toast("Export gespeichert");
+}
+function exportCsv(){
+  const H = ["Titel","Autor","Format","Status","Seiten bzw. Minuten","Position","Begonnen","Beendet","Bewertung","Reihe","Band","Genres","Preis","Gekauft am"];
+  const rows = books.map(b => { const sr = seriesOf(b);
+    return [titleOnly(b), b.author||"", FORMATS[b.format]?.label||b.format, STATUS[b.status]||b.status, b.total||"", b.pos||"", b.start||"", b.end||"", b.rating||"", sr?.name||"", sr?.no||"", (b.tags||[]).join(", "), b.price ? String(b.price).replace(".", ",") : "", b.bought||""]; });
+  const csv = "\ufeff" + [H, ...rows].map(r => r.map(w => '"' + String(w ?? "").replace(/"/g, '""') + '"').join(";")).join("\n");
+  herunterladen(csv, "lesespur-" + today() + ".csv", "text/csv");
+}
+function helferListe(d){
+  const ok = v => typeof v === "string" ? v.trim().slice(0, 200) : "";
+  return (Array.isArray(d.buecher) ? d.buecher : []).filter(x => x && ok(x.title)).map(x => ({
+    id: ok(x.id) || undefined, nurGenres: !!x.nurGenres, title: ok(x.title), author: ok(x.author),
+    format: FORMATS[x.format] ? x.format : null, status: STATUS[x.status] ? x.status : "want",
+    start: /^\d{4}-\d{2}-\d{2}$/.test(x.start) ? x.start : "", end: /^\d{4}-\d{2}-\d{2}$/.test(x.end) ? x.end : "",
+    pages: Number(x.pages) > 0 ? Math.round(x.pages) : 0, minutes: Number(x.minutes) > 0 ? Math.round(x.minutes) : 0,
+    rating: Math.max(0, Math.min(5, Math.round(Number(x.rating) || 0))), price: Number(x.price) > 0 ? Math.round(x.price * 100) / 100 : 0, bought: "",
+    tags: cleanTags(Array.isArray(x.tags) ? x.tags.map(String) : []) }));
+}
+function zeigeHelfer(d){
+  pending = helferListe(d); kindleUI(); $("#imp").showModal();
+  if (!pending.length) { impError(null, "In der Datei vom Lesespur-Helfer stehen keine Bücher."); return; }
+  showPending(d.art === "genres" ? "Genres vom Lesespur-Helfer – nur Genres werden ergänzt" : "vom Lesespur-Helfer erkannt – bitte prüfen");
+}
+function importData(d){
+  if (!d || typeof d !== "object") throw new Error("Keine gültigen Daten");
+  if (d.format === "lesespur-helfer") { zeigeHelfer(d); return; }
+  if (window.AB && AB.isFile(d)) { AB.holen(d); return; }
+  if (!["lesespur", "lesespur-daten"].includes(d.format) || !Array.isArray(d.books)) throw new Error("Das ist keine Lesespur-Datei");
+  const snap = JSON.stringify({books, settings});
+  books = d.books.filter(b => b && b.id && b.title).map(b => ({...b, format: FORMATS[b.format] ? b.format : "print"}));
+  settings = d.settings && typeof d.settings === "object" ? d.settings : {};
+  store.persistLocal(); render();
+  toastUndo(`${books.length} Bücher übernommen`, () => { const s0 = JSON.parse(snap); books = s0.books; settings = s0.settings; store.persistLocal(); render(); });
+}
+function toastUndo(msg, undo){
+  const t = document.createElement("div"); t.className = "toast"; t.style.display = "flex"; t.style.gap = "10px"; t.style.alignItems = "center";
+  t.innerHTML = `<span></span><button type="button" style="background:transparent;border:1px solid currentColor;color:inherit;border-radius:999px;padding:2px 10px">Rückgängig</button>`;
+  t.querySelector("span").textContent = msg; t.querySelector("button").onclick = () => { t.remove(); undo(); };
+  document.body.appendChild(t); setTimeout(() => t.remove(), 7000);
+}
+window.LS.toastUndo = toastUndo;
+let wipeArm = false;
+document.addEventListener("click", ev => {
+  const id = ev.target.closest("button")?.id;
+  if (id === "dExp") exportJson();
+  else if (id === "dCsv") exportCsv();
+  else if (id === "dPasteGo") { const t = $("#dPaste").value.trim(); if (!t) { toast("Erst Text einfügen"); return; }
+    try { importData(JSON.parse(t)); } catch(e){ toast(e instanceof SyntaxError ? "Das ist kein gültiger Export-Text" : e.message); } }
+  else if (id === "dWipe") { if (!wipeArm) { wipeArm = true; ev.target.closest("button").lastChild.textContent = "Wirklich alles löschen? Nochmal tippen."; setTimeout(() => { wipeArm = false; }, 4000); return; }
+    localStorage.removeItem(SPEICHER); localStorage.removeItem("lesespur-books"); localStorage.removeItem("lesespur-settings"); location.reload(); }
+});
+document.addEventListener("change", async ev => {
+  if (ev.target.id !== "dImp" || !ev.target.files[0]) return;
+  const f = ev.target.files[0]; ev.target.value = "";
+  try { importData(JSON.parse(await f.text())); } catch(e){ toast(e instanceof SyntaxError ? "Datei nicht lesbar" : e.message); }
+});
+
+setRating(0); setFormFormat("print");
+render();
+initStore();
+})();
+</script>
+
+<script src="js/abgleich.js"></script>
+</body>
+</html>
