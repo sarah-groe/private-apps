@@ -36,6 +36,7 @@ button{cursor:pointer}
 :focus-visible{outline:2px solid var(--link);outline-offset:2px}
 .num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
 .top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--accent);border-radius:16px;padding:16px}
+.top .topdaten{margin-top:10px}
 .top p{margin:2px 0 0;color:#4a4e55;font-size:14px}
 .primary{background:var(--accent);color:var(--accent-ink);border:1px solid #b5d2ec;border-radius:999px;padding:10px 18px;font-weight:600}
 .ghost{background:#fff;border:1px solid var(--line);border-radius:999px;padding:7px 14px;color:var(--ink)}
@@ -53,6 +54,13 @@ button{cursor:pointer}
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
 .search{width:100%;border:1px solid var(--line);background:var(--eingabe);border-radius:10px;padding:9px 12px}
 .group{display:flex;flex-direction:column;gap:8px}
+/* Mac und große Bildschirme: Breite ausnutzen, Bücher in mehreren Spalten */
+@media (min-width:1000px){
+  .app{max-width:min(1400px,94vw)}
+  #list.group{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:10px;align-items:start}
+  #list.group>h2,#list.group>.quick,#list.group>.empty,#list.group>:not(.book){grid-column:1/-1}
+  #view-data.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px;align-items:start}
+}
 .group h2{margin-top:6px}
 @media (hover:hover){.book[data-open]{cursor:pointer}.book[data-open]:hover{border-color:var(--muted)}}
 .keys{font-size:12px;color:var(--muted);margin:2px 0 0}
@@ -204,8 +212,9 @@ textarea.search{font:inherit}
     <div>
       <h1><svg class="sym" style="width:28px;height:28px;vertical-align:-4px"><use href="#i-books"/></svg> Lesespur</h1>
       <p id="sub">Bücher, E-Books und Hörbücher an einem Ort</p>
+      <div class="quick topdaten"><button id="expBtn" class="ghost" type="button" title="Alle Daten als Datei sichern (Taste E)"><svg class="sym"><use href="#i-download"/></svg>Exportieren</button><button id="impBtn" class="ghost" type="button" title="Datei einlesen (Taste I)"><svg class="sym"><use href="#i-upload"/></svg>Importieren</button></div>
     </div>
-    <div class="quick"><button id="impBtn" class="ghost" type="button">Importieren</button><button id="addBtn" class="primary" type="button"><svg class="sym"><use href="#i-plus"/></svg>Buch</button></div>
+    <div class="quick"><button id="addBtn" class="primary" type="button"><svg class="sym"><use href="#i-plus"/></svg>Buch</button></div>
   </header>
 
   <nav class="tabs" role="tablist">
@@ -221,7 +230,7 @@ textarea.search{font:inherit}
     <select id="seriesSel" class="search" aria-label="Reihe wählen" hidden></select>
     <input id="q" class="search" type="search" placeholder="Titel oder Autor suchen">
     <div class="quick"><button type="button" class="ghost" id="randBtn"><svg class="sym"><use href="#i-dice"/></svg>Zufallsbuch</button><button type="button" class="ghost" id="genreBtn" hidden>Genres ergänzen</button><button type="button" class="ghost" id="bulkBtn">Mehrere auswählen</button><span class="muted" id="bulkHint" hidden>Tipp: erst filtern oder suchen, dann „Alle sichtbaren“.</span></div>
-    <p class="keys only-mouse">Klick auf ein Buch: bearbeiten · <kbd>N</kbd> neues Buch · <kbd>/</kbd> suchen · <kbd>Z</kbd> Zufallsbuch · <kbd>1</kbd>–<kbd>3</kbd> Bereiche · im Formular <kbd>⌘</kbd><kbd>S</kbd> speichern, <kbd>esc</kbd> schließen</p>
+    <p class="keys only-mouse">Klick auf ein Buch: bearbeiten · <kbd>N</kbd> neues Buch · <kbd>/</kbd> suchen · <kbd>Z</kbd> Zufallsbuch · <kbd>E</kbd> exportieren · <kbd>1</kbd>–<kbd>3</kbd> Bereiche · im Formular <kbd>⌘</kbd><kbd>S</kbd> speichern, <kbd>esc</kbd> schließen</p>
     <div id="list" class="group"></div>
     <div class="bulkbar" id="bulkBar" hidden>
       <span class="num" id="bulkCount">0 ausgewählt</span>
@@ -435,7 +444,9 @@ const DB = (() => {
     if (!window.indexedDB) { rej(new Error("kein IndexedDB")); return; }
     const r = indexedDB.open("lesespur", 1);
     r.onupgradeneeded = () => r.result.createObjectStore("kv");
-    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error("blockiert"));
+    r.onsuccess = () => { const db = r.result; db.onversionchange = () => db.close(); res(db); };
+    r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error("blockiert"));
+    setTimeout(() => rej(new Error("zeitueberschreitung")), 8000); // manche Browser antworten gelegentlich gar nicht
   }));
   const tx = (mode, fn) => open().then(db => new Promise((res, rej) => {
     const t = db.transaction("kv", mode), req = fn(t.objectStore("kv"));
@@ -473,7 +484,7 @@ const store = {
   async remove(id){ books = books.filter(b => b.id !== id); this.persistLocal(); render(); },
   async saveSettings(s){ settings = s; this.persistLocal(); render(); },
   persistLocal(){
-    if (!geladen) return; // nie den Stand überschreiben, bevor er geladen ist
+    if (!geladen) { toast("Nicht gespeichert: Deine Bücher sind noch nicht geladen. Bitte die Seite neu laden."); return; } // nie den Stand überschreiben, bevor er geladen ist
     const text = datenText();
     if (nurLocal) {
       try { localStorage.setItem(SPEICHER, text); }
@@ -483,7 +494,20 @@ const store = {
   },
   async loadLocal(){
     let d = null, text = null;
-    try { text = await DB.get("daten"); } catch(e){ nurLocal = true; }
+    try { text = await DB.get("daten"); }
+    catch(e){
+      if (/zeitueberschreitung|blockiert/.test(e.message) || !window.indexedDB) {
+        if (window.indexedDB) { // Datenbank da, antwortet aber nicht: nichts überschreiben, Hinweis zeigen
+          $("#storeNote").textContent = "Deine Bücher konnten gerade nicht geladen werden. Bitte die Seite neu laden (installierte App: schließen und neu öffnen). Bis dahin wird nichts gespeichert.";
+          $("#storeNote").style.color = "var(--danger, #b3362f)"; $("#storeNote").style.fontWeight = "600";
+          const w = document.createElement("div"); w.setAttribute("role", "alert"); w.textContent = $("#storeNote").textContent;
+          w.style.cssText = "background:#fbe9e7;color:#b3362f;border-radius:12px;padding:12px 14px;font-weight:600";
+          $("header.top").after(w);
+          return false;
+        }
+      }
+      nurLocal = true;
+    }
     try { d = text ? JSON.parse(text) : null; } catch(e){ d = null; }
     let ausAltem = false;
     if (!(d && Array.isArray(d.books))) { // noch in localStorage (frühere Version)
@@ -508,7 +532,7 @@ const store = {
   }
 };
 async function initStore(){
-  await store.loadLocal();
+  if (await store.loadLocal() === false) { render(); return; }
   if (window.AB) window.AB.start();
   render();
 }
@@ -1074,6 +1098,7 @@ $("#delBtn").onclick = async () => {
 
 /* ---------- events ---------- */
 // Klick auf ein Buch (nicht auf Knöpfe, Felder, Links) öffnet „Bearbeiten“; in der Mehrfachauswahl wird es an- bzw. abgewählt
+document.addEventListener("click", ev => { if (ev.target.closest("#expBtn")) exportJson(); });
 document.addEventListener("click", ev => {
   const card = ev.target.closest(".book[data-open]");
   if (!card || ev.target.closest("button,input,select,textarea,label,a")) return;
@@ -1097,6 +1122,7 @@ document.addEventListener("keydown", ev => {
   else if (k === "/") { ev.preventDefault(); zuSuche(); }
   else if (k === "z") { if (ui.tab !== "books") { ui.tab = "books"; saveUi(); render(); } $("#randBtn").click(); }
   else if (k === "i") { $("#impBtn").click(); }
+  else if (k === "e") { exportJson(); }
   else if (["1","2","3"].includes(k)) { ui.tab = ["books","stats","data"][Number(k) - 1]; saveUi(); render(); }
 });
 function zuSuche(){ if (ui.tab !== "books") { ui.tab = "books"; saveUi(); render(); } $("#q").focus(); $("#q").select(); }
