@@ -286,33 +286,19 @@ textarea.search{font:inherit}
           <div class="field"><label for="aPrice">Preis pro Monat (€)</label><input id="aPrice" inputmode="decimal" placeholder="11,99"></div>
         </div>
         <div class="grid2">
-          <div class="field"><label for="aKind">Gilt für</label><select id="aKind"><option value="ku">Kindle+ (Kindle Unlimited)</option><option value="audio">Hörbücher (z. B. Audible)</option><option value="other">Sonstiges</option></select></div>
+          <div class="field"><label for="aKind">Gilt für</label><select id="aKind"><option value="ku">Kindle+ (Kindle Unlimited)</option><option value="audio">Hörbücher (z. B. Nextory, Audible)</option><option value="other">Sonstiges</option></select></div>
           <div class="field"><label for="aFrom">Seit (Monat)</label><input id="aFrom" type="month" placeholder="2026-01"></div>
         </div>
         <div class="grid2">
           <div class="field"><label for="aTo">Bis (leer = läuft noch)</label><input id="aTo" type="month" placeholder="2026-12"></div>
+          <div class="field" id="aLimitWrap"><label for="aLimit">Stunden pro Monat (leer = unbegrenzt)</label><input id="aLimit" inputmode="decimal" placeholder="z. B. 20"></div>
+        </div>
+        <div class="grid2">
+          <div></div>
           <div class="field" style="justify-content:flex-end"><div class="quick"><button type="button" class="ghost" id="aCancel">Abbrechen</button><button type="button" class="primary" id="aSave">Speichern</button></div></div>
         </div>
       </div>
       <div class="rows" id="abos"></div>
-    </div>
-    <div class="card rechner">
-      <div class="card-head"><h2>Kaufen oder Abo?</h2></div>
-      <p class="muted" style="margin:0">Für ein Hörbuch-Abo wie Nextory. Gelesene Bücher (Kindle oder Papier) zählen immer mit ihrem Kaufpreis. Felder mit „aus deinen Daten“ sind aus deiner Lesespur vorausgefüllt, du kannst sie überschreiben. Leeres Feld = wieder automatisch.</p>
-      <div class="grid2">
-        <div class="field"><label for="kPreis">Abo pro Monat (€)</label><input id="kPreis" inputmode="decimal" placeholder="z. B. 14,99"><span class="muted" id="kPreisH"></span></div>
-        <div class="field"><label for="kLimit">Stunden im Abo pro Monat</label><input id="kLimit" inputmode="decimal" placeholder="leer = unbegrenzt"><span class="muted" id="kLimitH"></span></div>
-      </div>
-      <h3 class="tag" style="color:var(--audio-ink);margin:4px 0 0"><span data-fic="audio"></span>Hörbücher</h3>
-      <div class="grid2">
-        <div class="field"><label for="kHZeit">Hörzeit pro Monat (h)</label><input id="kHZeit" inputmode="decimal" placeholder="z. B. 20"><span class="muted" id="kHZeitH"></span></div>
-        <div class="field"><label for="kHLaenge">Länge eines Hörbuchs (Ø h)</label><input id="kHLaenge" inputmode="decimal" placeholder="z. B. 10"><span class="muted" id="kHLaengeH"></span></div>
-      </div>
-      <div class="grid2">
-        <div class="field"><label for="kHKauf">Hörbuch kaufen (Ø €)</label><input id="kHKauf" inputmode="decimal" placeholder="z. B. 9,95"><span class="muted" id="kHKaufH"></span></div>
-        <div></div>
-      </div>
-      <div id="kOut"></div>
     </div>
     <div class="card">
       <h2 id="listTitle">Beendet</h2>
@@ -920,7 +906,6 @@ function renderStats(){
       : `<div class="muted">In diesem Zeitraum noch kein Buch beendet.</div>`;
   }
   renderCosts(from, to, fin);
-  renderRechner();
 }
 
 /* ---------- costs: book prices + subscriptions ---------- */
@@ -958,22 +943,23 @@ function renderCosts(from, to, fin){
     if (sum) h += row(`Gespart durch günstigeres Format oder Angebot <span class="muted">(${sp.length} ${sp.length === 1 ? "Buch" : "Bücher"})</span>`, eur(sum), "gespart"); }
   if (!bookSum && !abos.length) h = `<div class="muted">Trag beim Buch einen Preis ein oder hinterlege dein Abo (z. B. Kindle+), dann siehst du hier, was dich Lesen kostet.</div>`;
   $("#costs").innerHTML = h;
-  $("#abos").innerHTML = abos.length ? `<h2 style="margin-top:6px">Deine Abos</h2>` + abos.map((a, i) => `<div class="row"><span class="t">${a.kind !== "other" ? ic(a.kind) + " " : ""}<strong>${esc(a.name)}</strong> <span class="muted">· ${esc(eur(a.price))}/Monat · ${a.from ? "seit " + esc(a.from) : "ohne Start"}${a.to ? " bis " + esc(a.to) : ""}</span></span>
+  $("#abos").innerHTML = abos.length ? `<h2 style="margin-top:6px">Deine Abos</h2>` + abos.map((a, i) => `<div class="row"><span class="t">${a.kind !== "other" ? ic(a.kind) + " " : ""}<strong>${esc(a.name)}</strong> <span class="muted">· ${esc(eur(a.price))}/Monat${a.limit ? ` · ${String(a.limit).replace(".", ",")} h/Monat` : ""} · ${a.from ? "seit " + esc(a.from) : "ohne Start"}${a.to ? " bis " + esc(a.to) : ""}</span></span>
     <span class="quick"><button type="button" class="edit" data-aedit="${i}">Bearbeiten</button><button type="button" class="edit" data-adel="${i}">${aboDelArm === i ? "Wirklich?" : "Löschen"}</button></span></div>`).join("") : "";
 }
 let aboEdit = -1, aboDelArm = -1;
 function openAbo(i){
   aboEdit = i; const a = i >= 0 ? settings.abos[i] : {name: "Kindle+", price: 11.99, kind: "ku", from: today().slice(0,7), to: ""};
   $("#aboFormTitle").textContent = i >= 0 ? "Abo bearbeiten" : "Abo hinzufügen";
-  $("#aName").value = a.name; $("#aPrice").value = String(a.price).replace(".", ","); $("#aKind").value = a.kind; $("#aFrom").value = a.from || ""; $("#aTo").value = a.to || "";
+  $("#aName").value = a.name; $("#aPrice").value = String(a.price).replace(".", ","); $("#aKind").value = a.kind; $("#aFrom").value = a.from || ""; $("#aTo").value = a.to || ""; $("#aLimit").value = a.limit ? String(a.limit).replace(".", ",") : ""; $("#aLimitWrap").hidden = a.kind !== "audio";
   $("#aboForm").hidden = false; $("#aName").focus();
 }
 $("#aboAdd").onclick = () => openAbo(-1);
 $("#aCancel").onclick = () => { $("#aboForm").hidden = true; };
-$("#aKind").onchange = () => { const n = $("#aName"); if (!n.value || ["Kindle Unlimited","Kindle+","Audible"].includes(n.value)) n.value = $("#aKind").value === "ku" ? "Kindle Unlimited" : $("#aKind").value === "audio" ? "Audible" : ""; };
+$("#aKind").onchange = () => { $("#aLimitWrap").hidden = $("#aKind").value !== "audio"; const n = $("#aName"); if (!n.value || ["Kindle Unlimited","Kindle+","Audible"].includes(n.value)) n.value = $("#aKind").value === "ku" ? "Kindle Unlimited" : $("#aKind").value === "audio" ? "Audible" : ""; };
 $("#aSave").onclick = async () => {
   const ym = s => /^\d{4}-\d{2}$/.test(s.trim()) ? s.trim() : "";
   const a = {name: $("#aName").value.trim() || "Abo", price: parseEur($("#aPrice").value), kind: $("#aKind").value, from: ym($("#aFrom").value), to: ym($("#aTo").value)};
+  { const l = parseFloat($("#aLimit").value.replace(",", ".")); if (a.kind === "audio" && l > 0) a.limit = Math.round(l * 10) / 10; }
   if (!a.price) { toast("Bitte einen Monatspreis eingeben."); return; }
   const s = clone(settings); s.abos = Array.isArray(s.abos) ? s.abos : [];
   if (aboEdit >= 0) s.abos[aboEdit] = a; else s.abos.push(a);
@@ -989,101 +975,37 @@ document.addEventListener("click", async ev => {
   try { await store.saveSettings(s); toast("Abo gelöscht"); } catch(e){ toast("Löschen fehlgeschlagen."); }
 });
 
-/* ---------- Rechner: Hörbuch kaufen oder Abo (z. B. Nextory); gelesene Bücher zählen immer mit Kaufpreis ---------- */
-const RFELD = {preis:"kPreis", limit:"kLimit", hZeit:"kHZeit", hLaenge:"kHLaenge", hKauf:"kHKauf"};
-// Zahl aus „12,5“ oder Stunden aus „12:30“
-const parseZahl = s => { s = String(s ?? "").trim(); if (!s) return null;
-  const m = s.match(/^(\d+):(\d{1,2})$/); if (m) return Number(m[1]) + Number(m[2]) / 60;
-  const v = parseFloat(s.replace(/[^\d,.]/g, "").replace(",", ".")); return isFinite(v) && v >= 0 ? v : null; };
-const zahlTxt = v => v == null ? "" : String(Math.round(v * 100) / 100).replace(".", ",");
-function rechnerAuto(){
-  const avg = (arr, f) => arr.reduce((s, b) => s + f(b), 0) / arr.length;
-  const aud = books.filter(b => b.format === "audio");
+/* ---------- Rechner im Buch: Hörbuch kaufen oder im Abo (z. B. Nextory) ---------- */
+// Basis: laufendes Hörbuch-Abo (Preis, Stunden pro Monat) und deine Hörzeit der letzten 6 Monate
+function aboBasis(){
   const abo = (Array.isArray(settings.abos) ? settings.abos : []).find(a => a.kind === "audio" && !a.to);
-  const hPreis = aud.filter(b => b.price > 0), hLang = aud.filter(b => b.total > 0);
   const bis = today(), min6 = entries(addDays(bis, -182), bis).filter(e => e.b.format === "audio").reduce((s, e) => s + e.a, 0);
-  return {
-    preis: abo ? {v: abo.price, h: `aus deinem Abo „${abo.name}“`} : null,
-    hZeit: min6 ? {v: min6 / 6 / 60, h: "aus deinen Daten (Ø der letzten 6 Monate)"} : null,
-    hLaenge: hLang.length ? {v: avg(hLang, b => b.total) / 60, h: `aus deinen Daten (${hLang.length} Hörbücher)`} : null,
-    hKauf: hPreis.length ? {v: avg(hPreis, b => b.price), h: `aus deinen Daten (${hPreis.length} Hörbücher mit Preis)`} : null,
-  };
-}
-function rechnerWerte(){
-  const auto = rechnerAuto(), w = {};
-  for (const k in RFELD) { const v = parseZahl($("#" + RFELD[k]).value); w[k] = v ?? auto[k]?.v ?? null; }
-  return w;
-}
-function renderRechner(){
-  const auto = rechnerAuto(), r = settings.rechner || {};
-  for (const k in RFELD) {
-    const el = $("#" + RFELD[k]), eigen = r[k] != null;
-    if (document.activeElement !== el) el.value = zahlTxt(eigen ? r[k] : auto[k]?.v ?? null);
-    $("#" + RFELD[k] + "H").textContent = !eigen && auto[k] ? auto[k].h : "";
-  }
-  rechne();
-}
-function rechne(){
-  const w = rechnerWerte(), A = w.preis, lim = w.limit, H = w.hZeit || 0, L = w.hLaenge, P = w.hKauf, out = $("#kOut");
-  if (!(A > 0) || !H || !(L > 0) || !(P > 0)) { out.innerHTML = `<div class="muted">Trag Abo-Preis, deine Hörzeit pro Monat, die Länge eines Hörbuchs und den Kaufpreis ein. Dann siehst du hier, was sich mehr lohnt.</div>`; return; }
-  const n = H / L, kauf = n * P;
-  // über dem Limit: was nicht mehr ins Abo passt, wird als gekauft gerechnet
-  const rest = lim > 0 ? Math.max(0, H - lim) : 0, abo = A + rest / L * P, diff = kauf - abo;
-  const hTxt = h => (Math.round(h * 10) / 10).toLocaleString("de-DE") + " h";
-  const bTxt = x => (Math.round(x * 10) / 10).toLocaleString("de-DE");
-  const row = (t, v) => `<div class="row"><span class="t">${t}</span><span class="v num">${esc(v)}</span></div>`;
-  const h = `<div class="rows">` + row(`Hörbücher kaufen <span class="muted">· ca. ${bTxt(n)} × ${esc(eur(P))}</span>`, eur(kauf) + " / Monat")
-    + row(`Abo${rest > 0 ? ` <span class="muted">· + ${esc(hTxt(rest))} über dem Limit gekauft</span>` : ""}`, eur(abo) + " / Monat") + `</div>`;
-  const urteil = Math.abs(diff) < 0.5 ? `<strong>Ungefähr gleich teuer</strong>`
-    : diff > 0 ? `<strong>Das Abo lohnt sich: ca. ${esc(eur(diff))} weniger im Monat</strong><span>Das sind ca. ${esc(eur(diff * 12))} im Jahr.</span>`
-    : `<strong>Kaufen ist günstiger: ca. ${esc(eur(-diff))} weniger im Monat</strong><span>Das sind ca. ${esc(eur(-diff * 12))} im Jahr.</span>`;
-  const schwelle = lim > 0 && lim / L * P <= A
-    ? `Mit ${esc(hTxt(lim))} im Monat lohnt sich das Abo nie: so viel Hörzeit kostet gekauft nur ca. ${esc(eur(lim / L * P))}.`
-    : `Das Abo lohnt sich ab ca. ${bTxt(A / P)} Hörbüchern bzw. ${esc(hTxt(A / P * L))} Hörzeit im Monat.`;
-  const warn = rest > 0 ? `<span>Du hörst ca. ${esc(hTxt(H))} im Monat, das Abo deckt ${esc(hTxt(lim))}. Den Rest habe ich als gekauft gerechnet. Ein größerer Tarif kann günstiger sein.</span>` : "";
-  out.innerHTML = h + `<div class="ergebnis" style="margin-top:10px">${urteil}<span>${schwelle}</span>${warn}</div>`;
-}
-// Rechner pro Buch: was kostet dieses Buch anteilig im Abo, verglichen mit dem Kaufpreis
-function rechnerBasis(){
-  const auto = rechnerAuto(), r = settings.rechner || {}, w = {};
-  for (const k in RFELD) w[k] = r[k] ?? auto[k]?.v ?? null;
-  return w;
+  return {abo, preis: abo?.price || 0, limit: abo?.limit || 0, hZeit: min6 / 6 / 60};
 }
 function buchRechner(){
   const el = $("#fAbo"); if (!el) return;
-  const w = rechnerBasis(), A = w.preis, st = $("#fStatus").value;
+  const w = aboBasis(), A = w.preis, st = $("#fStatus").value;
   const dauer = parseTotal("audio", $("#fDauer").value), P = parseEur($("#fPrice").value);
   // nur mit Hörbuch-Dauer rechnen, sonst ausblenden
   $("#fAboWrap").hidden = !dauer || st === "done" || st === "abandoned";
   if (!dauer) { el.innerHTML = ""; return; }
   const hinweis = t => { el.innerHTML = `<div class="muted">${t}</div>`; };
-  if (!(A > 0)) return hinweis("Trag unter Auswertung → „Kaufen oder Abo?“ deinen Abo-Preis ein, dann siehst du hier, ob sich dieses Hörbuch im Abo lohnt.");
-  const std = dauer / 60;
-  const monat = w.hZeit || 0;
-  const basis = w.limit > 0 ? w.limit : monat;
-  if (!basis) return hinweis("Trag unter Auswertung → „Kaufen oder Abo?“ deine Hörzeit pro Monat oder das Stundenlimit ein.");
-  const anteil = A * std / basis;
+  if (!(A > 0)) return hinweis("Hinterlege unter Auswertung → Kosten → „+ Abo“ dein Hörbuch-Abo (Gilt für: Hörbücher) mit Preis und Stunden pro Monat, dann siehst du hier, ob sich dieses Hörbuch im Abo lohnt.");
+  const basis = w.limit > 0 ? w.limit : w.hZeit;
+  if (!basis) return hinweis(`Trag bei deinem Abo „${esc(w.abo.name)}“ die Stunden pro Monat ein, dann rechne ich den Anteil dieses Hörbuchs aus.`);
+  const std = dauer / 60, anteil = A * std / basis;
   const hTxt = h => (Math.round(h * 10) / 10).toLocaleString("de-DE") + " h";
   const row = (t, v) => `<div class="row"><span class="t">${t}</span><span class="v num">${esc(v)}</span></div>`;
-  const von = w.limit > 0 ? `${esc(hTxt(w.limit))} Limit` : `deinen ${esc(hTxt(monat))}`;
-  let h = `<div class="rows">` + row(`Im Abo <span class="muted">· ${esc(hTxt(std))} von ${von} im Monat</span>`, "ca. " + eur(anteil))
+  const von = w.limit > 0 ? `${esc(hTxt(w.limit))} im Abo` : `deinen ${esc(hTxt(w.hZeit))} Hörzeit`;
+  let h = `<div class="rows">` + row(`Im Abo <span class="muted">· ${esc(hTxt(std))} von ${von} pro Monat</span>`, "ca. " + eur(anteil))
     + row("Kaufen", P > 0 ? eur(P) : "Preis oben eintragen") + `</div>`;
   let urteil = "";
   if (P > 0) { const d = P - anteil;
     urteil = Math.abs(d) < 0.5 ? `<strong>Ungefähr gleich teuer</strong>` : d > 0 ? `<strong>Im Abo ca. ${esc(eur(d))} günstiger</strong>` : `<strong>Kaufen ca. ${esc(eur(-d))} günstiger</strong>`; }
-  const warn = w.limit > 0 && std > w.limit ? `<span>Das Hörbuch ist länger als dein Monatslimit und braucht mehr als einen Monat im Abo.</span>` : "";
+  const warn = w.limit > 0 && std > w.limit ? `<span>Das Hörbuch ist länger als die Stunden im Abo und braucht mehr als einen Monat.</span>` : "";
   el.innerHTML = h + (urteil || warn ? `<div class="ergebnis" style="margin-top:8px">${urteil}${warn}</div>` : "");
 }
 ["#fSeiten", "#fDauer", "#fPrice"].forEach(s => $(s).addEventListener("input", buchRechner));
-document.querySelectorAll("[data-fic]").forEach(el => { el.outerHTML = ic(el.dataset.fic); });
-Object.values(RFELD).forEach(id => {
-  $("#" + id).addEventListener("input", rechne);
-  $("#" + id).addEventListener("change", async () => {
-    const s = clone(settings); s.rechner = {...(s.rechner || {})};
-    for (const k in RFELD) if (RFELD[k] === id) { const v = parseZahl($("#" + id).value); if (v == null) delete s.rechner[k]; else s.rechner[k] = v; }
-    try { await store.saveSettings(s); } catch(e){ toast("Speichern fehlgeschlagen."); }
-  });
-});
 
 /* ---------- bulk edit ---------- */
 let bulkDelArm = false;
