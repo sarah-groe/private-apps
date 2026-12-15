@@ -122,6 +122,7 @@ form.sheet{padding:18px;display:flex;flex-direction:column;gap:14px}
 .note-b{font-size:13px;color:var(--muted);margin:4px 0 0;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .field input,.field select{border:1px solid var(--line);background:var(--eingabe);border-radius:8px;padding:9px 10px;width:100%;min-width:0}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .fmt{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 @media (max-width:460px){.fmt{grid-template-columns:1fr 1fr}}
 .fmt button{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 6px;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:4px}
@@ -179,6 +180,7 @@ form.sheet{padding:18px;display:flex;flex-direction:column;gap:14px}
 .bulkbar select,.imp-row select{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 8px;max-width:100%}
 .row .v{font-variant-numeric:tabular-nums;white-space:nowrap}
 .row.total{font-weight:600}
+.row.gespart{background:var(--ergebnis);border-radius:8px;padding:8px 10px;border-bottom:0;margin-top:4px}
 .slide{display:flex;gap:10px;align-items:center}
 .slide input[type=range]{flex:1;min-width:0;height:28px}
 .slide .num{min-width:7ch;text-align:right;font-size:13px;color:var(--muted)}
@@ -364,6 +366,13 @@ textarea.search{font:inherit}
     <div class="grid2">
       <div class="field"><label for="fPrice" id="fPriceLbl">Preis (€)</label><input id="fPrice" inputmode="decimal" placeholder="z. B. 12,99 – bei KU leer"></div>
       <div class="field" id="fBoughtWrap"><label for="fBought">Gekauft am</label><input id="fBought" type="date"></div>
+    </div>
+    <div class="field"><span class="flabel">Vergleichspreise (optional, für „gespart“)</span>
+      <div class="grid3">
+        <div class="field"><label for="fPrPrint">Buch (€)</label><input id="fPrPrint" inputmode="decimal" placeholder="z. B. 16"></div>
+        <div class="field"><label for="fPrKindle">E-Book (€)</label><input id="fPrKindle" inputmode="decimal" placeholder="z. B. 9,99"></div>
+        <div class="field"><label for="fPrAudio">Hörbuch (€)</label><input id="fPrAudio" inputmode="decimal" placeholder="z. B. 24,95"></div>
+      </div>
     </div>
     <div class="field rechner" id="fAboWrap"><span class="flabel">Kaufen oder Abo?</span><div id="fAbo"></div></div>
     <div class="grid2" id="fDatesWrap">
@@ -926,6 +935,8 @@ function aboCost(a, from, to){
   }
   return sum;
 }
+// Ersparnis eines gekauften Buchs: teuerster bekannter Vergleichspreis minus bezahlter Preis
+const gespart = b => { if (!(b.price > 0) || !b.preise) return 0; const ref = Math.max(0, ...Object.values(b.preise).filter(v => v > 0)); return ref > b.price ? ref - b.price : 0; };
 function renderCosts(from, to, fin){
   const abos = Array.isArray(settings.abos) ? settings.abos : [];
   const bought = books.filter(b => b.price > 0 && b.status !== "wish" && (d => d && d >= from && d <= to)(priceDate(b)));
@@ -943,6 +954,8 @@ function renderCosts(from, to, fin){
     h += row(`${ic("ku")} Kindle+: ${kuRead.length} gelesen`, kuRead.length ? eur(kuAbo / kuRead.length) + " pro Buch" : "–");
     if (list) h += row(`<span class="muted">Listenpreis dieser KU-Bücher</span>`, eur(list) + (list > kuAbo ? ` · ${eur(list - kuAbo)} gespart` : "")); }
   if (audAbo) h += row(`${ic("audio")} Hörbuch-Abo: ${audRead.length} gehört`, audRead.length ? eur(audAbo / audRead.length) + " pro Hörbuch" : "–");
+  { const sp = bought.filter(b => gespart(b) > 0), sum = sp.reduce((s, b) => s + gespart(b), 0);
+    if (sum) h += row(`Gespart durch günstigeres Format oder Angebot <span class="muted">(${sp.length} ${sp.length === 1 ? "Buch" : "Bücher"})</span>`, eur(sum), "gespart"); }
   if (!bookSum && !abos.length) h = `<div class="muted">Trag beim Buch einen Preis ein oder hinterlege dein Abo (z. B. Kindle+), dann siehst du hier, was dich Lesen kostet.</div>`;
   $("#costs").innerHTML = h;
   $("#abos").innerHTML = abos.length ? `<h2 style="margin-top:6px">Deine Abos</h2>` + abos.map((a, i) => `<div class="row"><span class="t">${a.kind !== "other" ? ic(a.kind) + " " : ""}<strong>${esc(a.name)}</strong> <span class="muted">· ${esc(eur(a.price))}/Monat · ${a.from ? "seit " + esc(a.from) : "ohne Start"}${a.to ? " bis " + esc(a.to) : ""}</span></span>
@@ -1182,7 +1195,9 @@ function openForm(b){
   $("#fSeiten").value = seiten || ""; $("#fDauer").value = dauer ? fmtHM(dauer) : "";
   $("#fPos").value = b?.pos ? (a ? fmtHM(b.pos) : b.pos) : "";
   $("#fStart").value = b?.start || (b ? "" : today()); $("#fEnd").value = b?.end || "";
-  $("#fPrice").value = b?.price ? String(b.price).replace(".", ",") : ""; $("#fBought").value = b?.bought || "";
+  $("#fPrice").value = b?.price ? String(b.price).replace(".", ",") : "";
+  const vp = b?.preise || {}, eurTxt = v => v > 0 ? String(v).replace(".", ",") : "";
+  $("#fPrPrint").value = eurTxt(vp.print); $("#fPrKindle").value = eurTxt(vp.kindle); $("#fPrAudio").value = eurTxt(vp.audio); $("#fBought").value = b?.bought || "";
   setRating(b?.rating || 0);
   setCover(b?.cover || "");
   updateSearchLinks();
@@ -1212,6 +1227,9 @@ $("#form").addEventListener("submit", async ev => {
   b.start = $("#fStart").value || ""; b.end = $("#fEnd").value || ""; b.rating = fRating || 0;
   b.price = parseEur($("#fPrice").value); b.bought = $("#fBought").value || (b.price && !old?.price ? today() : (old?.bought || ""));
   if (!b.price) { delete b.price; if (!$("#fBought").value) delete b.bought; }
+  { const vp = {print: parseEur($("#fPrPrint").value), kindle: parseEur($("#fPrKindle").value), audio: parseEur($("#fPrAudio").value)};
+    Object.keys(vp).forEach(k => { if (!(vp[k] > 0)) delete vp[k]; });
+    if (Object.keys(vp).length) b.preise = vp; else delete b.preise; }
   if ($("#fStatus").value === "wish") { delete b.bought; b.start = ""; b.end = ""; }
   const st = $("#fStatus").value;
   const isA = FORMATS[fFormat].unit === "min";
@@ -1885,9 +1903,9 @@ function exportJson(){
   toast("Export gespeichert");
 }
 function exportCsv(){
-  const H = ["Titel","Autor","Format","Status","Seiten bzw. Minuten","Position","Begonnen","Beendet","Bewertung","Reihe","Band","Genres","Preis","Gekauft am","Notiz","Erscheinungsdatum","Seiten","Dauer (h:mm)"];
+  const H = ["Titel","Autor","Format","Status","Seiten bzw. Minuten","Position","Begonnen","Beendet","Bewertung","Reihe","Band","Genres","Preis","Gekauft am","Notiz","Erscheinungsdatum","Seiten","Dauer (h:mm)","Vergleich Buch","Vergleich E-Book","Vergleich Hörbuch"];
   const rows = books.map(b => { const sr = seriesOf(b);
-    return [titleOnly(b), b.author||"", FORMATS[b.format]?.label||b.format, STATUS[b.status]||b.status, b.total||"", b.pos||"", b.start||"", b.end||"", b.rating||"", sr?.name||"", sr?.no||"", (b.tags||[]).join(", "), b.price ? String(b.price).replace(".", ",") : "", b.bought||"", b.note||"", b.release||"", (FORMATS[b.format]?.unit === "min" ? b.alt : b.total)||"", (d => d ? fmtHM(d) : "")(FORMATS[b.format]?.unit === "min" ? b.total : b.alt)]; });
+    return [titleOnly(b), b.author||"", FORMATS[b.format]?.label||b.format, STATUS[b.status]||b.status, b.total||"", b.pos||"", b.start||"", b.end||"", b.rating||"", sr?.name||"", sr?.no||"", (b.tags||[]).join(", "), b.price ? String(b.price).replace(".", ",") : "", b.bought||"", b.note||"", b.release||"", (FORMATS[b.format]?.unit === "min" ? b.alt : b.total)||"", (d => d ? fmtHM(d) : "")(FORMATS[b.format]?.unit === "min" ? b.total : b.alt), ...["print","kindle","audio"].map(k => b.preise?.[k] ? String(b.preise[k]).replace(".", ",") : "")]; });
   const csv = "\ufeff" + [H, ...rows].map(r => r.map(w => '"' + String(w ?? "").replace(/"/g, '""') + '"').join(";")).join("\n");
   herunterladen(csv, "lesespur-" + today() + ".csv", "text/csv");
 }
