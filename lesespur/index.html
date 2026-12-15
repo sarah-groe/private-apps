@@ -103,6 +103,8 @@ dialog::backdrop{background:rgba(10,16,22,.45)}
 form.sheet{padding:18px;display:flex;flex-direction:column;gap:14px}
 .field{display:flex;flex-direction:column;gap:5px;min-width:0}
 .field label,.flabel{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:500}
+.field textarea{border:1px solid var(--line);background:var(--eingabe);border-radius:8px;padding:9px 10px;width:100%;min-width:0;font:inherit;resize:vertical}
+.note-b{font-size:13px;color:var(--muted);margin:4px 0 0;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .field input,.field select{border:1px solid var(--line);background:var(--eingabe);border-radius:8px;padding:9px 10px;width:100%;min-width:0}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .fmt{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
@@ -290,6 +292,7 @@ textarea.search{font:inherit}
     <div class="field"><label for="fTitle">Titel</label><input id="fTitle" required autocomplete="off"></div>
     <div class="field"><label for="fAuthor">Autor:in</label><input id="fAuthor" autocomplete="off"></div>
     <div class="field"><label for="fTags">Genre / Tags</label><input id="fTags" list="tagList" autocomplete="off" placeholder="z. B. Romance, New Adult, Thriller"><datalist id="tagList"></datalist></div>
+    <div class="field"><label for="fNote">Notiz</label><textarea id="fNote" rows="2" maxlength="1000" placeholder="z. B. warum du es lesen willst, worum es geht, wer es empfohlen hat"></textarea></div>
     <div class="grid2"><div class="field"><label for="fSeries">Reihe</label><input id="fSeries" list="seriesList" autocomplete="off" placeholder="z. B. The Pretenders"><datalist id="seriesList"></datalist></div><div class="field"><label for="fSeriesNo">Band Nr.</label><input id="fSeriesNo" inputmode="decimal" placeholder="z. B. 2"></div></div>
     <div class="field"><span class="flabel">Cover</span>
       <div class="coverrow">
@@ -446,7 +449,7 @@ const store = {
 async function initStore(){ store.loadLocal(); }
 
 /* ---------- history: every change to an existing book keeps the previous values, so it can be undone ---------- */
-const HIST_FIELDS = {title:"Titel", author:"Autor", format:"Format", status:"Status", start:"Begonnen", end:"Beendet", pos:"Position", total:"Länge", rating:"Bewertung", series:"Reihe", seriesNo:"Band", tags:"Genres", price:"Preis", bought:"Gekauft am", log:"Lese-Einträge", pausedAt:"Pausiert am", quitAt:"Abgebrochen am"};
+const HIST_FIELDS = {title:"Titel", author:"Autor", format:"Format", status:"Status", start:"Begonnen", end:"Beendet", pos:"Position", total:"Länge", rating:"Bewertung", series:"Reihe", seriesNo:"Band", tags:"Genres", note:"Notiz", price:"Preis", bought:"Gekauft am", log:"Lese-Einträge", pausedAt:"Pausiert am", quitAt:"Abgebrochen am"};
 const HIST_MAX = 30;
 let histSrc = "";
 const histVal = v => v === undefined || v === "" ? null : v;
@@ -573,7 +576,7 @@ function bookHTML(b){
   }
   return `<article class="book">${coverHTML(b)}<div class="book-main">
     <div class="book-head">${ui.bulk ? `<input type="checkbox" class="sel" data-sel="${esc(b.id)}" ${selected.has(b.id) ? "checked" : ""} aria-label="${esc(b.title)} auswählen">` : ""}<div style="min-width:0;flex:1"><div class="book-title">${esc(titleOnly(b))}</div>
-      <div class="book-meta">${b.author ? `<span>${esc(b.author)}</span>` : ""}<span class="tag" style="color:${f.ink}">${ic(b.format)}${f.label}</span>${b.sample ? `<span class="muted">Beispiel</span>` : ""}${ui.series ? `<span class="muted">· ${esc(STATUS[b.status] || "")}</span>` : ""}</div>${seriesPill(b)}${(b.tags||[]).length ? `<div class="tags">${b.tags.map(t => `<span class="gtag">${esc(t)}</span>`).join("")}</div>` : ""}</div>
+      <div class="book-meta">${b.author ? `<span>${esc(b.author)}</span>` : ""}<span class="tag" style="color:${f.ink}">${ic(b.format)}${f.label}</span>${b.sample ? `<span class="muted">Beispiel</span>` : ""}${ui.series ? `<span class="muted">· ${esc(STATUS[b.status] || "")}</span>` : ""}</div>${seriesPill(b)}${(b.tags||[]).length ? `<div class="tags">${b.tags.map(t => `<span class="gtag">${esc(t)}</span>`).join("")}</div>` : ""}${b.note ? `<p class="note-b">${esc(b.note)}</p>` : ""}</div>
       <button class="edit" type="button" data-edit="${esc(b.id)}">Bearbeiten</button></div>
     ${detail}</div></article>`;
 }
@@ -603,7 +606,7 @@ function renderList(){
   const q = ui.q.trim().toLowerCase();
   const vis = books.filter(b => (ui.series || ui.status === "all" || b.status === ui.status) && (ui.format === "all" || b.format === ui.format) &&
     (ui.tag === "all" || (b.tags||[]).includes(ui.tag)) && (!ui.series || seriesKeyOf(b) === ui.series) &&
-    (!q || (b.title+" "+(b.author||"")+" "+(b.series||"")+" "+(b.tags||[]).join(" ")).toLowerCase().includes(q)));
+    (!q || (b.title+" "+(b.author||"")+" "+(b.series||"")+" "+(b.tags||[]).join(" ")+" "+(b.note||"")).toLowerCase().includes(q)));
   if (ui.series && serIdx.has(ui.series)) { $("#list").innerHTML = seriesView(serIdx.get(ui.series), vis); return; }
   const groups = [
     ["reading","Lese gerade", (a,b) => lastActivity(b).localeCompare(lastActivity(a))],
@@ -916,6 +919,7 @@ function openForm(b){
   $("#formTitle").textContent = b ? "Buch bearbeiten" : "Buch hinzufügen";
   $("#fTitle").value = b?.title || ""; $("#fAuthor").value = b?.author || "";
   $("#fTags").value = (b?.tags || []).join(", ");
+  $("#fNote").value = b?.note || "";
   const bs = b ? seriesOf(b) : null;
   $("#fSeries").value = bs?.name || ""; $("#fSeriesNo").value = bs?.no ? String(bs.no).replace(".", ",") : "";
   $("#seriesList").innerHTML = allSeries().map(s => `<option value="${esc(s.name)}">`).join("");
@@ -944,6 +948,7 @@ $("#form").addEventListener("submit", async ev => {
   const prevStatus = old?.status;
   b.title = title; b.author = $("#fAuthor").value.trim(); b.format = fFormat;
   b.tags = cleanTags($("#fTags").value.split(/[,;]/)); if (!b.tags.length) delete b.tags;
+  b.note = $("#fNote").value.trim().slice(0, 1000); if (!b.note) delete b.note;
   { const sn = $("#fSeries").value.trim(), sno = parseFloat($("#fSeriesNo").value.replace(",", ".")) || 0, pm = title.match(SERIES_RE);
     const fromTitle = pm && pm[1].trim() === sn && parseFloat(pm[2].replace(",", ".")) === sno;
     if (sn && !fromTitle) { b.series = sn; if (sno > 0) b.seriesNo = sno; else delete b.seriesNo; } else { delete b.series; delete b.seriesNo; } }
@@ -1267,6 +1272,7 @@ function makeBook(p, fallbackFmt){
   if (okCover(p.cover)) b.cover = p.cover;
   if (p.price > 0) { b.price = p.price; b.bought = p.bought || b.start || b.end || ""; }
   if (p.tags && p.tags.length) b.tags = p.tags;
+  if (p.note) b.note = p.note;
   if (b.status === "done") { b.pos = total; if (total && b.end) b.log = spreadLog(b.start, b.end, total); }
   return b;
 }
@@ -1289,12 +1295,13 @@ function mergeBook(old, p, fallbackFmt){
   if (p.author && !b.author) b.author = p.author;
   if (!seriesOf(b) && SERIES_RE.test(p.title)) b.title = p.title;
   if (p.tags && p.tags.length) b.tags = cleanTags([...(b.tags||[]), ...p.tags]);
+  if (p.note && !(b.note || "").includes(p.note)) b.note = ((b.note ? b.note + "\n" : "") + p.note).slice(0, 1000);
   if (p.price > 0 && !(b.price > 0)) { b.price = p.price; b.bought = p.bought || b.bought || b.start || b.end || ""; }
   if (!okCover(b.cover) && okCover(p.cover)) b.cover = p.cover;
   if (hasReading(old)) { if (!b.total && fresh.total && fresh.format === b.format) b.total = fresh.total; return b; }
   b.format = fresh.format;
   if (fresh.total) b.total = fresh.total;
-  if (p.status && p.status !== old.status) {
+  if (p.status && p.status !== old.status && !(p.status === "wish" && old.status !== "wish")) {
     b.status = p.status;
     if (p.status === "done") { b.end = p.end || old.end || today(); const rest = (b.total||0) - (b.pos||0); if (rest > 0) addLog(b, b.end, rest); b.pos = b.total || b.pos; }
     else if (p.status !== "reading") b.end = "";
@@ -1313,9 +1320,9 @@ function showPending(note){
       <div class="field"><label for="impFmt">Standard-Format (wenn nichts erkannt)</label><select id="impFmt">${FKEYS.map(k => `<option value="${k}">${FORMATS[k].label}</option>`).join("")}</select></div>
       <div class="field"><label for="impAllFmt">Allen ausgewählten zuweisen</label><select id="impAllFmt"><option value="">–</option>${FKEYS.map(k => `<option value="${k}">${FORMATS[k].label}</option>`).join("")}</select></div>
     </div>
-    ${dups ? `<label class="quick" style="font-size:14px"><input type="checkbox" id="impUpd" checked> Vorhandene Bücher ergänzen (Autor, Genres, Preis, Cover – dein Lesestatus wird nicht überschrieben)</label>` : ""}
+    ${dups ? `<label class="quick" style="font-size:14px"><input type="checkbox" id="impUpd" checked> Vorhandene Bücher ergänzen (Autor, Genres, Notiz, Preis, Cover – dein Lesestatus wird nicht überschrieben)</label>` : ""}
     <div class="imp-list">${pending.map((p, i) => { const d = !!findExisting(p); return `<div class="imp-row${d ? " dup" : ""}"><input type="checkbox" data-pi="${i}" checked aria-label="${esc(p.title)} übernehmen">
-      <span class="t"><strong>${esc(p.title)}</strong>${p.author ? ` <span class="muted">· ${esc(p.author)}</span>` : ""}<br><span class="muted" style="font-size:12px">${d ? (hasReading(findExisting(p)) ? "vorhanden · bleibt „" + esc(STATUS[findExisting(p).status] || "") + "“" : "vorhanden · " + esc(STATUS[p.status] || "")) : esc(STATUS[p.status] || "")}${p.price ? " · " + esc(eur(p.price)) : ""}</span></span>
+      <span class="t"><strong>${esc(p.title)}</strong>${p.author ? ` <span class="muted">· ${esc(p.author)}</span>` : ""}<br><span class="muted" style="font-size:12px">${d ? (hasReading(findExisting(p)) || (p.status === "wish" && findExisting(p).status !== "wish") ? "vorhanden · bleibt „" + esc(STATUS[findExisting(p).status] || "") + "“" : "vorhanden · " + esc(STATUS[p.status] || "")) : esc(STATUS[p.status] || "")}${p.price ? " · " + esc(eur(p.price)) : ""}${p.note ? "<br>„" + esc(p.note.length > 90 ? p.note.slice(0, 90) + "…" : p.note) + "“" : ""}</span></span>
       <select data-pf="${i}" aria-label="Format für ${esc(p.title)}">${opt(p.format)}</select></div>`; }).join("")}</div>`;
   body.querySelectorAll("[data-pf]").forEach(s => s.onchange = () => { pending[Number(s.dataset.pf)].format = s.value || null; });
   $("#impAllFmt").onchange = e => { const v = e.target.value; if (!v) return;
@@ -1578,9 +1585,9 @@ function exportJson(){
   toast("Export gespeichert");
 }
 function exportCsv(){
-  const H = ["Titel","Autor","Format","Status","Seiten bzw. Minuten","Position","Begonnen","Beendet","Bewertung","Reihe","Band","Genres","Preis","Gekauft am"];
+  const H = ["Titel","Autor","Format","Status","Seiten bzw. Minuten","Position","Begonnen","Beendet","Bewertung","Reihe","Band","Genres","Preis","Gekauft am","Notiz"];
   const rows = books.map(b => { const sr = seriesOf(b);
-    return [titleOnly(b), b.author||"", FORMATS[b.format]?.label||b.format, STATUS[b.status]||b.status, b.total||"", b.pos||"", b.start||"", b.end||"", b.rating||"", sr?.name||"", sr?.no||"", (b.tags||[]).join(", "), b.price ? String(b.price).replace(".", ",") : "", b.bought||""]; });
+    return [titleOnly(b), b.author||"", FORMATS[b.format]?.label||b.format, STATUS[b.status]||b.status, b.total||"", b.pos||"", b.start||"", b.end||"", b.rating||"", sr?.name||"", sr?.no||"", (b.tags||[]).join(", "), b.price ? String(b.price).replace(".", ",") : "", b.bought||"", b.note||""]; });
   const csv = "\ufeff" + [H, ...rows].map(r => r.map(w => '"' + String(w ?? "").replace(/"/g, '""') + '"').join(";")).join("\n");
   herunterladen(csv, "lesespur-" + today() + ".csv", "text/csv");
 }
@@ -1592,12 +1599,13 @@ function helferListe(d){
     start: /^\d{4}-\d{2}-\d{2}$/.test(x.start) ? x.start : "", end: /^\d{4}-\d{2}-\d{2}$/.test(x.end) ? x.end : "",
     pages: Number(x.pages) > 0 ? Math.round(x.pages) : 0, minutes: Number(x.minutes) > 0 ? Math.round(x.minutes) : 0,
     rating: Math.max(0, Math.min(5, Math.round(Number(x.rating) || 0))), price: Number(x.price) > 0 ? Math.round(x.price * 100) / 100 : 0, bought: "",
-    tags: cleanTags(Array.isArray(x.tags) ? x.tags.map(String) : []) }));
+    tags: cleanTags(Array.isArray(x.tags) ? x.tags.map(String) : []),
+    note: typeof x.note === "string" ? x.note.trim().slice(0, 1000) : "" }));
 }
 function zeigeHelfer(d){
   pending = helferListe(d); kindleUI(); $("#imp").showModal();
   if (!pending.length) { impError(null, "In der Datei vom Lesespur-Helfer stehen keine Bücher."); return; }
-  showPending(d.art === "genres" ? "Genres vom Lesespur-Helfer – nur Genres werden ergänzt" : "vom Lesespur-Helfer erkannt – bitte prüfen");
+  showPending(d.art === "wunsch" ? "Wunschliste vom Lesespur-Helfer – bitte prüfen" : d.art === "genres" ? "Genres vom Lesespur-Helfer – nur Genres werden ergänzt" : "vom Lesespur-Helfer erkannt – bitte prüfen");
 }
 function importData(d){
   if (!d || typeof d !== "object") throw new Error("Keine gültigen Daten");

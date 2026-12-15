@@ -8,7 +8,7 @@ Bücher, E-Books (Kindle, Kindle Unlimited) und Hörbücher an einem Ort: was du
 - **Auswertung:** Tag, Monat, Jahr mit Seiten, Hörzeit, beendeten Büchern, Lesetagen und Durchschnitt. Kosten mit Buchpreisen und Abos (z. B. Kindle Unlimited).
 - **Reihen, Genres, Zufallsbuch** für die Frage „Was lese ich als Nächstes?“.
 - **Import:** CSV (z. B. Goodreads-Export) oder Text der Kindle-Bibliothek.
-- **Mit Claude (Lesespur-Helfer):** In Claude den „Lesespur-Helfer“ öffnen. Er erkennt Bücher aus Text, PDF oder Foto und schlägt Genres vor (dafür vorher hier unter **Daten → Export (JSON)** exportieren). Seine Ergebnis-Datei hier über **Importieren** einlesen, prüfen, übernehmen.
+- **Mit Claude (Lesespur-Helfer):** In Claude den „Lesespur-Helfer“ öffnen. Er erkennt Bücher aus Text, PDF oder Foto, schlägt Genres vor und sammelt Bücher für die Wunschliste, auf Wunsch mit Kommentar (Grund oder Inhalt). Jedes Buch hat dafür hier ein Feld **Notiz**. Für die Genres vorher hier unter **Daten → Export (JSON)** exportieren. Seine Ergebnis-Datei hier über **Importieren** einlesen, prüfen, übernehmen.
 
 ## Aufs Handy
 1. Im Handy-Browser (Safari) https://sarah-groe.github.io/private-apps/lesespur/ öffnen.

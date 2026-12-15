@@ -9,9 +9,9 @@
 
 ## Daten (localStorage „lesespur-daten“)
 `{format:"lesespur", version:1, books:[…], settings:{abos:[…]}}`
-- Buch: `{id, title, author, format: print|kindle|ku|audio, status: reading|want|wish|done|paused|abandoned, total, pos, start, end, rating, log:[{d,a,t}], tags, series, seriesNo, price, bought, cover (data-URL), history, timer}`. `log` = gelesene Seiten/Minuten pro Tag.
+- Buch: `{id, title, author, format: print|kindle|ku|audio, status: reading|want|wish|done|paused|abandoned, total, pos, start, end, rating, log:[{d,a,t}], tags, note, series, seriesNo, price, bought, cover (data-URL), history, timer}`. `log` = gelesene Seiten/Minuten pro Tag.
 - Import erkennt `lesespur`, `lesespur-daten` (Export der alten Claude-Lesespur), `lesespur-abgleich` und `lesespur-helfer`.
-- `lesespur-helfer`: `{format, version, art: buecher|genres, buecher:[{title, author, format, status, pages, minutes, start, end, rating, price, tags}]}`. Läuft durch die Import-Prüfliste (`zeigeHelfer`). Einträge mit `nurGenres:true` und `id` ergänzen nur Genres; vorhandene Bücher werden sonst nur ergänzt (`mergeBook`), der Lesestand bleibt.
+- `lesespur-helfer`: `{format, version, art: buecher|genres|wunsch, buecher:[{title, author, format, status, pages, minutes, start, end, rating, price, tags, note}]}`. Läuft durch die Import-Prüfliste (`zeigeHelfer`). Einträge mit `nurGenres:true` und `id` ergänzen nur Genres; vorhandene Bücher werden sonst nur ergänzt (`mergeBook`), der Lesestand bleibt. `note` (Notiz, max. 1000 Zeichen) wird an eine vorhandene Notiz angehängt. Ein Eintrag mit Status `wish` stuft ein Buch, das schon im Regal steht oder gelesen wird, nicht auf die Wunschliste zurück.
 - Abgleich: pro Buch (id) und pro Einstellungs-Schlüssel Zeitstempel in „lesespur-abgleich“.
 
 ## Bewusst ausgelagert bzw. weggelassen

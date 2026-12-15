@@ -16,10 +16,15 @@ h2{margin:0;font-size:19px;display:flex;align-items:center;gap:8px}
 header p{margin:6px 0 0;color:#4a4e55}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
 .kachel{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;flex:none}
-.f-1{background:var(--blau)}.f-2{background:var(--gruen)}.f-3{background:var(--lila)}
+.f-4{background:#d4f1f0}.f-1{background:var(--blau)}.f-2{background:var(--gruen)}.f-3{background:var(--lila)}
 svg.sym{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .muted{color:var(--muted);font-size:14px}
 ol{margin:0;padding-left:20px}
+.wliste{display:flex;flex-direction:column;gap:6px}
+.wzeile{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:start;background:var(--eingabe);border-radius:10px;padding:8px 10px}
+.wzeile small,.buch .kommentar{color:var(--muted);display:block;white-space:pre-line;font-size:13px}
+button.klein{min-height:36px;padding:4px 10px;font-size:14px}
+label.feld{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted)}
 textarea,select,input[type=text]{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--eingabe);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 textarea{resize:vertical;min-height:110px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -50,15 +55,18 @@ label.dateiwahl input{position:absolute;inset:0;opacity:0;cursor:pointer}
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7 8.5 12 4l5 4.5"/><path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 4.5 5-4.5"/><path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M7 3.5h10v17l-5-4-5 4z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></symbol>
 </svg>
 <main>
   <header>
     <h1><svg class="sym" style="width:30px;height:30px"><use href="#i-books"/></svg>Lesespur-Helfer</h1>
-    <p>Claude erkennt Bücher und ergänzt Genres. Das Ergebnis ist eine Datei, die du in deiner Lesespur einliest. Hier wird nichts gespeichert.</p>
+    <p>Claude erkennt Bücher, ergänzt Genres und hilft bei der Wunschliste. Das Ergebnis ist eine Datei, die du in deiner Lesespur einliest. Hier wird nichts gespeichert.</p>
   </header>
 
-  <div id="ohneClaude" class="status fehler" hidden>Claude ist hier gerade nicht verfügbar. Öffne den Helfer angemeldet in Claude (Browser oder App).</div>
+  <div id="ohneClaude" class="status fehler" hidden>Claude ist hier gerade nicht verfügbar. Öffne den Helfer angemeldet in Claude (Browser oder App). Die Wunschliste geht auch ohne Claude, dann ohne Ergänzung von Autor:in und Genres.</div>
 
   <section class="card" id="karteErkennen">
     <h2><span class="kachel f-1"><svg class="sym"><use href="#i-search"/></svg></span>Bücher erkennen</h2>
@@ -77,6 +85,22 @@ label.dateiwahl input{position:absolute;inset:0;opacity:0;cursor:pointer}
     <div class="row"><button type="button" class="haupt" id="eLos"><svg class="sym"><use href="#i-spark"/></svg>Mit Claude erkennen</button><button type="button" id="eStop" hidden>Abbrechen</button></div>
     <div id="eStatus" class="status" hidden></div>
     <div id="eErgebnis"></div>
+  </section>
+
+  <section class="card" id="karteWunsch">
+    <h2><span class="kachel f-4"><svg class="sym"><use href="#i-bookmark"/></svg></span>Auf die Wunschliste</h2>
+    <span class="muted">Bücher sammeln, die du lesen möchtest. Der Kommentar ist freiwillig: warum, worum es geht oder wer es empfohlen hat.</span>
+    <label class="feld">Titel<input type="text" id="wTitel" autocomplete="off" placeholder="z. B. Der Gesang der Flusskrebse"></label>
+    <label class="feld">Autor:in (optional)<input type="text" id="wAutor" autocomplete="off"></label>
+    <label class="feld">Kommentar (optional)<textarea id="wKommentar" maxlength="1000" style="min-height:70px" placeholder="z. B. Empfehlung von Anna, spielt in den Sümpfen von North Carolina"></textarea></label>
+    <div class="row"><button type="button" id="wDazu"><svg class="sym"><use href="#i-plus"/></svg>Zur Liste</button></div>
+    <div id="wListe" class="wliste"></div>
+    <div id="wFertigZeile" hidden>
+      <label class="row muted" style="gap:6px;margin-bottom:8px"><input type="checkbox" id="wClaude" checked style="width:20px;height:20px"> Autor:in, Reihe und Genres von Claude ergänzen</label>
+      <div class="row"><button type="button" class="haupt" id="wLos"><svg class="sym"><use href="#i-spark"/></svg>Wunschliste fertig</button></div>
+    </div>
+    <div id="wStatus" class="status" hidden></div>
+    <div id="wErgebnis"></div>
   </section>
 
   <section class="card" id="karteGenres">
@@ -120,7 +144,7 @@ let sample = null, downloads = null, bilder = false;
 (async () => {
   try { sample = window.claude?.use ? await window.claude.use("sample") : null; } catch(e){ sample = null; }
   try { downloads = window.claude?.use ? await window.claude.use("downloads") : null; } catch(e){ downloads = null; }
-  if (!sample) { $("#ohneClaude").hidden = false; return; }
+  if (!sample) { $("#ohneClaude").hidden = false; $("#wClaude").checked = false; $("#wClaude").disabled = true; return; }
   try { bilder = !!(await sample.limits())?.images; } catch(e){ bilder = false; }
   if (bilder) { $("#bildHinweis").hidden = false; $("#eDatei").accept += ",image/png,image/jpeg,image/webp,image/gif"; }
 })();
@@ -202,6 +226,50 @@ function zeigeErkannt(){
     ${b.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}</span></label>`).join("")}</div>
     ${ausgabe("e")}</div>`;
   verbinde("e", () => ({art: "buecher", buecher: erkannt.filter((_, i) => $(`[data-e="${i}"]`)?.checked)}));
+}
+
+/* ---------- Wunschliste ---------- */
+let wuensche = [], wFertig = [];
+function zeigeWuensche(){
+  $("#wListe").innerHTML = wuensche.map((w, i) => `<div class="wzeile"><span><b>${esc(w.title)}</b>${w.author ? " · " + esc(w.author) : ""}${w.note ? `<small>${esc(w.note)}</small>` : ""}</span>
+    <button type="button" class="klein" data-wx="${i}" aria-label="${esc(w.title)} entfernen"><svg class="sym"><use href="#i-x"/></svg></button></div>`).join("");
+  $("#wFertigZeile").hidden = !wuensche.length;
+  $("#wListe").querySelectorAll("[data-wx]").forEach(b => b.onclick = () => { wuensche.splice(Number(b.dataset.wx), 1); zeigeWuensche(); });
+}
+function wunschDazu(){
+  const title = $("#wTitel").value.trim().slice(0, 200);
+  if (!title) { status($("#wStatus"), "Bitte zuerst einen Titel eingeben.", true); $("#wTitel").focus(); return; }
+  wuensche.push({title, author: $("#wAutor").value.trim().slice(0, 200), note: $("#wKommentar").value.trim().slice(0, 1000)});
+  $("#wTitel").value = ""; $("#wAutor").value = ""; $("#wKommentar").value = "";
+  status($("#wStatus"), ""); zeigeWuensche(); $("#wTitel").focus();
+}
+$("#wDazu").onclick = wunschDazu;
+["#wTitel", "#wAutor"].forEach(s => $(s).addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); wunschDazu(); } }));
+$("#wLos").onclick = async () => {
+  if ($("#wTitel").value.trim()) wunschDazu();
+  if (!wuensche.length) return;
+  wFertig = wuensche.map(w => ({...w, tags: []}));
+  if ($("#wClaude").checked && sample) {
+    $("#wLos").disabled = true; status($("#wStatus"), "Claude ergänzt Autor:in und Genres …");
+    const p = `Eine Person will diese Bücher auf ihre Wunschliste setzen. Ergänze für jedes Buch den vollständigen Titel, Autor:in und 1–3 kurze deutsche Genre-Tags (z. B. Romance, New Adult, Thriller, Krimi, Fantasy, Romantasy, Sachbuch, Jugendbuch, Klassiker).
+Gehört ein Buch zu einer Reihe, hänge sie an den Titel an, z. B. "Burn (The Pretenders #3)". Wenn du ein Buch nicht sicher kennst, lass Titel und Autor:in wie angegeben und setze nur vorsichtige Tags. Nichts erfinden.
+Antworte nur mit einem JSON-Objekt {"<nr>": {"title": string, "author": string, "tags": string[]}}.
+${wuensche.map((w, i) => `${i} | ${w.title} | ${w.author}`).join("\n")}`;
+    try {
+      const res = await sample.json(p, {modelTier: "quick"});
+      wFertig = wuensche.map((w, i) => { const r = res?.[i] || res?.[String(i)] || {};
+        return {...w, title: String(r.title || "").trim().slice(0, 200) || w.title, author: w.author || String(r.author || "").trim().slice(0, 200), tags: tags(r.tags)}; });
+      status($("#wStatus"), "Fertig. Bitte kurz prüfen.");
+    } catch(e){ status($("#wStatus"), fehlerText(e) + " Die Liste geht trotzdem, nur ohne Ergänzungen.", true); }
+    $("#wLos").disabled = false;
+  } else status($("#wStatus"), `${wFertig.length} ${wFertig.length === 1 ? "Buch" : "Bücher"} für die Wunschliste.`);
+  zeigeWunschErgebnis();
+};
+function zeigeWunschErgebnis(){
+  $("#wErgebnis").innerHTML = `<div class="ergebnis"><div class="liste">${wFertig.map((b, i) => `<label class="buch"><input type="checkbox" data-w="${i}" checked><span><b>${esc(b.title)}</b>${b.author ? " · " + esc(b.author) : ""}
+    <small>Wunschliste</small>${b.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}${b.note ? `<span class="kommentar">${esc(b.note)}</span>` : ""}</span></label>`).join("")}</div>
+    ${ausgabe("w")}</div>`;
+  verbinde("w", () => ({art: "wunsch", buecher: wFertig.filter((_, i) => $(`[data-w="${i}"]`)?.checked).map(b => ({title: b.title, author: b.author, status: "wish", tags: b.tags, ...(b.note ? {note: b.note} : {})}))}));
 }
 
 /* ---------- Genres ergänzen ---------- */
