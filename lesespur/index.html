@@ -277,20 +277,20 @@ textarea.search{font:inherit}
       <div style="overflow-x:auto"><table id="fmtTable"></table></div>
     </div>
     <div class="card">
-      <div class="card-head"><h2>Kosten</h2><button type="button" class="ghost" id="aboAdd"><svg class="sym"><use href="#i-plus"/></svg>Abo</button></div>
+      <div class="card-head"><h2>Kosten</h2><button type="button" class="ghost" id="aboAdd"><svg class="sym"><use href="#i-plus"/></svg>Abo / Gerät</button></div>
       <div class="rows" id="costs"></div>
       <div id="aboForm" class="option" hidden>
         <strong id="aboFormTitle">Abo hinzufügen</strong>
         <div class="grid2">
           <div class="field"><label for="aName">Name</label><input id="aName" placeholder="z. B. Kindle+"></div>
-          <div class="field"><label for="aPrice">Preis pro Monat (€)</label><input id="aPrice" inputmode="decimal" placeholder="11,99"></div>
+          <div class="field"><label for="aPrice" id="aPriceLbl">Preis pro Monat (€)</label><input id="aPrice" inputmode="decimal" placeholder="11,99"></div>
         </div>
         <div class="grid2">
-          <div class="field"><label for="aKind">Gilt für</label><select id="aKind"><option value="ku">Kindle+ (Kindle Unlimited)</option><option value="audio">Hörbücher (z. B. Nextory, Audible)</option><option value="other">Sonstiges</option></select></div>
-          <div class="field"><label for="aFrom">Seit (Monat)</label><input id="aFrom" type="month" placeholder="2026-01"></div>
+          <div class="field"><label for="aKind">Gilt für</label><select id="aKind"><option value="ku">Kindle+ (Kindle Unlimited)</option><option value="audio">Hörbücher (z. B. Nextory, Audible)</option><option value="geraet">Gerät, einmalig (z. B. Kindle)</option><option value="other">Sonstiges</option></select></div>
+          <div class="field"><label for="aFrom" id="aFromLbl">Seit (Monat)</label><input id="aFrom" type="month" placeholder="2026-01"></div>
         </div>
         <div class="grid2">
-          <div class="field"><label for="aTo">Bis (leer = läuft noch)</label><input id="aTo" type="month" placeholder="2026-12"></div>
+          <div class="field" id="aToWrap"><label for="aTo">Bis (leer = läuft noch)</label><input id="aTo" type="month" placeholder="2026-12"></div>
           <div class="field" id="aLimitWrap"><label for="aLimit">Stunden pro Monat (leer = unbegrenzt)</label><input id="aLimit" inputmode="decimal" placeholder="z. B. 20"></div>
         </div>
         <div class="grid2">
@@ -913,6 +913,8 @@ const priceDate = b => b.bought || b.start || b.end || (b.created ? iso(new Date
 const daysInMonth = ym => new Date(Number(ym.slice(0,4)), Number(ym.slice(5,7)), 0).getDate();
 function aboCost(a, from, to){
   const now = today().slice(0,7);
+  // Gerät: einmalig im Kaufmonat (in der Tagesansicht nicht verteilt)
+  if (a.kind === "geraet") return ui.mode !== "day" && a.from && a.from <= now && a.from >= from.slice(0,7) && a.from <= to.slice(0,7) ? a.price : 0;
   let sum = 0, m = from.slice(0,7);
   while (m <= to.slice(0,7)) {
     if (m <= now && (!a.from || m >= a.from) && (!a.to || m <= a.to)) sum += ui.mode === "day" ? a.price / daysInMonth(m) : a.price;
@@ -932,7 +934,7 @@ function renderCosts(from, to, fin){
   const audRead = fin.filter(b => b.format === "audio"), audAbo = aboRows.filter(x => x.a.kind === "audio").reduce((s,x) => s + x.v, 0);
   const row = (t, v, cls = "") => `<div class="row ${cls}"><span class="t">${t}</span><span class="v num">${esc(v)}</span></div>`;
   let h = row(`Gekaufte Bücher <span class="muted">(${bought.length})</span>`, eur(bookSum));
-  aboRows.forEach(x => { h += row(`${esc(x.a.name)} <span class="muted">· Abo</span>`, eur(x.v)); });
+  aboRows.forEach(x => { h += row(`${esc(x.a.name)} <span class="muted">· ${x.a.kind === "geraet" ? "Gerät" : "Abo"}</span>`, eur(x.v)); });
   h += row("Gesamt", eur(total), "total");
   if (fin.length && total) h += row(`Pro beendetem Buch <span class="muted">(${fin.length})</span>`, eur(total / fin.length));
   if (kuAbo) { const list = kuRead.reduce((s,b) => s + (b.price||0), 0);
@@ -941,30 +943,44 @@ function renderCosts(from, to, fin){
   if (audAbo) h += row(`${ic("audio")} Hörbuch-Abo: ${audRead.length} gehört`, audRead.length ? eur(audAbo / audRead.length) + " pro Hörbuch" : "–");
   { const sp = bought.filter(b => gespart(b) > 0), sum = sp.reduce((s, b) => s + gespart(b), 0);
     if (sum) h += row(`Gespart durch günstigeres Format oder Angebot <span class="muted">(${sp.length} ${sp.length === 1 ? "Buch" : "Bücher"})</span>`, eur(sum), "gespart"); }
+  // Kindle-Gerät: hat es sich durch günstigere E-Books schon bezahlt gemacht? (über die ganze Zeit seit dem Kauf)
+  abos.filter(a => a.kind === "geraet" && a.price > 0).forEach(a => {
+    const ab = (a.from || "0000-00") + "-01";
+    const eb = books.filter(b => (b.format === "kindle" || b.format === "ku") && b.status !== "wish" && gespart(b) > 0 && priceDate(b) >= ab);
+    const sum = eb.reduce((s, b) => s + gespart(b), 0), rest = a.price - sum;
+    h += row(`${ic("kindle")} ${esc(a.name)} <span class="muted">· ${esc(eur(a.price))} · ${eb.length} ${eb.length === 1 ? "E-Book" : "E-Books"} günstiger gekauft, zusammen ${esc(eur(sum))} gespart</span>`,
+      rest > 0 ? `noch ${eur(rest)} bis bezahlt` : `bezahlt, ${eur(-rest)} im Plus`, rest > 0 ? "" : "gespart");
+  });
   if (!bookSum && !abos.length) h = `<div class="muted">Trag beim Buch einen Preis ein oder hinterlege dein Abo (z. B. Kindle+), dann siehst du hier, was dich Lesen kostet.</div>`;
   $("#costs").innerHTML = h;
-  $("#abos").innerHTML = abos.length ? `<h2 style="margin-top:6px">Deine Abos</h2>` + abos.map((a, i) => `<div class="row"><span class="t">${a.kind !== "other" ? ic(a.kind) + " " : ""}<strong>${esc(a.name)}</strong> <span class="muted">· ${esc(eur(a.price))}/Monat${a.limit ? ` · ${String(a.limit).replace(".", ",")} h/Monat` : ""} · ${a.from ? "seit " + esc(a.from) : "ohne Start"}${a.to ? " bis " + esc(a.to) : ""}</span></span>
+  $("#abos").innerHTML = abos.length ? `<h2 style="margin-top:6px">Deine Abos und Geräte</h2>` + abos.map((a, i) => `<div class="row"><span class="t">${a.kind !== "other" ? ic(a.kind === "geraet" ? "kindle" : a.kind) + " " : ""}<strong>${esc(a.name)}</strong> <span class="muted">· ${a.kind === "geraet" ? `${esc(eur(a.price))} einmalig · gekauft ${esc(a.from || "?")}</span></span>` : `${esc(eur(a.price))}/Monat${a.limit ? ` · ${String(a.limit).replace(".", ",")} h/Monat` : ""} · ${a.from ? "seit " + esc(a.from) : "ohne Start"}${a.to ? " bis " + esc(a.to) : ""}</span></span>`}
     <span class="quick"><button type="button" class="edit" data-aedit="${i}">Bearbeiten</button><button type="button" class="edit" data-adel="${i}">${aboDelArm === i ? "Wirklich?" : "Löschen"}</button></span></div>`).join("") : "";
 }
 let aboEdit = -1, aboDelArm = -1;
 function openAbo(i){
   aboEdit = i; const a = i >= 0 ? settings.abos[i] : {name: "Kindle+", price: 11.99, kind: "ku", from: today().slice(0,7), to: ""};
   $("#aboFormTitle").textContent = i >= 0 ? "Abo bearbeiten" : "Abo hinzufügen";
-  $("#aName").value = a.name; $("#aPrice").value = String(a.price).replace(".", ","); $("#aKind").value = a.kind; $("#aFrom").value = a.from || ""; $("#aTo").value = a.to || ""; $("#aLimit").value = a.limit ? String(a.limit).replace(".", ",") : ""; $("#aLimitWrap").hidden = a.kind !== "audio";
+  $("#aName").value = a.name; $("#aPrice").value = String(a.price).replace(".", ","); $("#aKind").value = a.kind; $("#aFrom").value = a.from || ""; $("#aTo").value = a.to || ""; $("#aLimit").value = a.limit ? String(a.limit).replace(".", ",") : ""; aboFormArt(a.kind);
   $("#aboForm").hidden = false; $("#aName").focus();
 }
 $("#aboAdd").onclick = () => openAbo(-1);
 $("#aCancel").onclick = () => { $("#aboForm").hidden = true; };
-$("#aKind").onchange = () => { $("#aLimitWrap").hidden = $("#aKind").value !== "audio"; const n = $("#aName"); if (!n.value || ["Kindle Unlimited","Kindle+","Audible"].includes(n.value)) n.value = $("#aKind").value === "ku" ? "Kindle Unlimited" : $("#aKind").value === "audio" ? "Audible" : ""; };
+function aboFormArt(k){
+  const g = k === "geraet";
+  $("#aLimitWrap").hidden = k !== "audio"; $("#aToWrap").hidden = g;
+  $("#aPriceLbl").textContent = g ? "Preis (einmalig, €)" : "Preis pro Monat (€)"; $("#aFromLbl").textContent = g ? "Gekauft (Monat)" : "Seit (Monat)";
+}
+$("#aKind").onchange = () => { aboFormArt($("#aKind").value); if ($("#aKind").value === "geraet" && (!$("#aName").value || ["Kindle Unlimited","Kindle+","Audible"].includes($("#aName").value))) { $("#aName").value = "Kindle"; return; } const n = $("#aName"); if (!n.value || ["Kindle Unlimited","Kindle+","Audible"].includes(n.value)) n.value = $("#aKind").value === "ku" ? "Kindle Unlimited" : $("#aKind").value === "audio" ? "Audible" : ""; };
 $("#aSave").onclick = async () => {
   const ym = s => /^\d{4}-\d{2}$/.test(s.trim()) ? s.trim() : "";
-  const a = {name: $("#aName").value.trim() || "Abo", price: parseEur($("#aPrice").value), kind: $("#aKind").value, from: ym($("#aFrom").value), to: ym($("#aTo").value)};
+  const a = {name: $("#aName").value.trim() || "Abo", price: parseEur($("#aPrice").value), kind: $("#aKind").value, from: ym($("#aFrom").value), to: $("#aKind").value === "geraet" ? "" : ym($("#aTo").value)};
   { const l = parseFloat($("#aLimit").value.replace(",", ".")); if (a.kind === "audio" && l > 0) a.limit = Math.round(l * 10) / 10; }
-  if (!a.price) { toast("Bitte einen Monatspreis eingeben."); return; }
+  if (!a.price) { toast(a.kind === "geraet" ? "Bitte den Preis eingeben." : "Bitte einen Monatspreis eingeben."); return; }
+  if (a.kind === "geraet" && !a.from) { toast("Bitte den Kaufmonat eingeben."); return; }
   const s = clone(settings); s.abos = Array.isArray(s.abos) ? s.abos : [];
   if (aboEdit >= 0) s.abos[aboEdit] = a; else s.abos.push(a);
   $("#aboForm").hidden = true;
-  try { await store.saveSettings(s); toast("Abo gespeichert"); } catch(e){ toast("Speichern fehlgeschlagen."); }
+  try { await store.saveSettings(s); toast(a.kind === "geraet" ? "Gerät gespeichert" : "Abo gespeichert"); } catch(e){ toast("Speichern fehlgeschlagen."); }
 };
 document.addEventListener("click", async ev => {
   const el = ev.target.closest("[data-aedit],[data-adel]"); if (!el) return;
@@ -1505,6 +1521,7 @@ function makeBook(p, fallbackFmt){
   if (p.note) b.note = p.note;
   if (p.release) b.release = p.release;
   if (alt) b.alt = alt;
+  if (p.preise) b.preise = {...p.preise};
   if (b.status === "done") { b.pos = total; if (total && b.end) b.log = spreadLog(b.start, b.end, total); }
   return b;
 }
@@ -1530,6 +1547,7 @@ function mergeBook(old, p, fallbackFmt){
   if (p.note && !(b.note || "").includes(p.note)) b.note = ((b.note ? b.note + "\n" : "") + p.note).slice(0, 1000);
   if (p.price > 0 && !(b.price > 0)) { b.price = p.price; if (b.status !== "wish") b.bought = p.bought || b.bought || b.start || b.end || ""; }
   if (!okCover(b.cover) && okCover(p.cover)) b.cover = p.cover;
+  if (p.preise) b.preise = {...(b.preise || {}), ...p.preise};
   if (p.release && p.release !== b.release) b.release = p.release; // neuer Termin (z. B. verschoben) gilt
   if (hasReading(old)) { if (!b.total && fresh.total && fresh.format === b.format) b.total = fresh.total;
     if (!b.alt && FORMATS[fresh.format].unit === FORMATS[b.format].unit && fresh.alt) b.alt = fresh.alt; return b; }
@@ -1575,7 +1593,8 @@ $("#impGo").onclick = async () => {
   for (const p of pick) {
     $("#impGo").textContent = `Speichere ${++n}/${pick.length} …`;
     const old = findExisting(p);
-    if (old && p.nurGenres) { const b = clone(old); b.tags = cleanTags([...(b.tags||[]), ...(p.tags||[])]); histSrc = "Genres"; await safeSave(b); updated++; }
+    if (old && p.nurPreise) { const b = clone(old); if (p.preise) b.preise = {...(b.preise || {}), ...p.preise}; histSrc = "Preise"; await safeSave(b); updated++; }
+    else if (old && p.nurGenres) { const b = clone(old); b.tags = cleanTags([...(b.tags||[]), ...(p.tags||[])]); histSrc = "Genres"; await safeSave(b); updated++; }
     else if (old) { histSrc = "Import"; await safeSave(mergeBook(old, p, fb)); updated++; } else { await safeSave(makeBook(p, fb)); added++; }
   }
   $("#impGo").disabled = false; $("#imp").close();
@@ -1834,7 +1853,8 @@ function exportCsv(){
 function helferListe(d){
   const ok = v => typeof v === "string" ? v.trim().slice(0, 200) : "";
   return (Array.isArray(d.buecher) ? d.buecher : []).filter(x => x && ok(x.title)).map(x => ({
-    id: ok(x.id) || undefined, nurGenres: !!x.nurGenres, title: ok(x.title), author: ok(x.author),
+    id: ok(x.id) || undefined, nurGenres: !!x.nurGenres, nurPreise: !!x.nurPreise,
+    preise: (pr => { const o = {}; if (pr && typeof pr === "object") ["print","kindle","audio"].forEach(k => { const v = Number(pr[k]); if (v > 0 && v < 1000) o[k] = Math.round(v * 100) / 100; }); return Object.keys(o).length ? o : undefined; })(x.preise), title: ok(x.title), author: ok(x.author),
     format: FORMATS[x.format] ? x.format : null, status: STATUS[x.status] ? x.status : "want",
     start: /^\d{4}-\d{2}-\d{2}$/.test(x.start) ? x.start : "", end: /^\d{4}-\d{2}-\d{2}$/.test(x.end) ? x.end : "",
     pages: Number(x.pages) > 0 ? Math.round(x.pages) : 0, minutes: Number(x.minutes) > 0 ? Math.round(x.minutes) : 0,
@@ -1845,7 +1865,7 @@ function helferListe(d){
 function zeigeHelfer(d){
   pending = helferListe(d); kindleUI(); $("#imp").showModal();
   if (!pending.length) { impError(null, "In der Datei vom Lesespur-Helfer stehen keine Bücher."); return; }
-  showPending(d.art === "wunsch" ? "Wunschliste vom Lesespur-Helfer – bitte prüfen" : d.art === "genres" ? "Genres vom Lesespur-Helfer – nur Genres werden ergänzt" : "vom Lesespur-Helfer erkannt – bitte prüfen");
+  showPending(d.art === "wunsch" ? "Wunschliste vom Lesespur-Helfer – bitte prüfen" : d.art === "genres" ? "Genres vom Lesespur-Helfer – nur Genres werden ergänzt" : d.art === "preise" ? "Aktuelle Preise – nur die Vergleichspreise werden aktualisiert, sonst bleibt alles" : "vom Lesespur-Helfer erkannt – bitte prüfen");
 }
 function importData(d){
   if (!d || typeof d !== "object") throw new Error("Keine gültigen Daten");
