@@ -332,7 +332,7 @@ textarea.search{font:inherit}
 </div>
 
 <dialog id="sheet">
-  <form class="sheet" id="form">
+  <form class="sheet" id="form" novalidate><!-- novalidate: halb ausgefüllte Datumsfelder (Safari) dürfen das Speichern nicht blockieren; Pflicht ist nur der Titel, geprüft im Submit -->
     <h3 id="formTitle" style="font-size:22px">Buch hinzufügen</h3>
     <div class="field"><label for="fTitle">Titel</label><input id="fTitle" required autocomplete="off"></div>
     <div class="field"><label for="fAuthor">Autor:in</label><input id="fAuthor" autocomplete="off"></div>
@@ -1176,7 +1176,7 @@ function openForm(b){
 $("#fStatus").addEventListener("change", () => { syncPosVisibility(); if ($("#fStatus").value === "done" && !$("#fEnd").value) $("#fEnd").value = today(); });
 $("#form").addEventListener("submit", async ev => {
   ev.preventDefault();
-  const title = $("#fTitle").value.trim(); if (!title) return;
+  const title = $("#fTitle").value.trim(); if (!title) { toast("Bitte einen Titel eingeben."); $("#fTitle").focus(); return; }
   const old = editing ? byId(editing) : null;
   const b = old ? clone(old) : {id:uid(), created:Date.now(), log:[], pos:0};
   const prevStatus = old?.status;
