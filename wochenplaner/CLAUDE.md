@@ -12,6 +12,7 @@ Zusammengeführt aus drei Claude-Artefakten: „Wochentisch“ (Essensplan), „
 - `js/haushalt.js` – Modul `HH` (Aktionen über `data-act`)
 - `js/sport.js` – Modul `SP` (Aktionen über `data-sp`), dazu global `sportNameOn(datum)`
 - `js/app.js` – Reiter, Heute, Woche, Einstellungen, Import/Export, Start (Aktionen über `data-app`)
+- `js/abgleich.js` – Modul `AB`: Abgleich zwischen Geräten über eine Datei (Senden/Holen, Zusammenführen)
 
 ## Daten (localStorage „wochenplaner-daten“)
 `{format:"wochenplaner", version:1, essen, haushalt, sport, einstellungen}`
@@ -31,9 +32,16 @@ Der Import erkennt das eigene Format und diese Exporte:
 ## Bewusst weggelassen (ging nur mit Claude)
 - Fotos von Kassenbons und Rezepten lesen
 - Rezeptbilder hochladen
-- Synchronisierung zwischen Geräten
+- Automatische Synchronisierung zwischen Geräten (stattdessen Abgleich per Datei, siehe unten)
 
 Kassenbon- und Rezepttext lassen sich weiter einfügen. Rezeptbilder sind gezeichnete Illustrationen.
 
 ## Design-Ausnahme
 Das Kopfband im Sport-Bereich ist bewusst ein dezentes Koralle (#ffb199) wie im alten „Urlaubs-Training“ – ausdrücklicher Wunsch, gilt trotz Pastell-Regel. Sonst kein Rosa/Pink verwenden; Akzente aus `_vorlage/`.
+
+## Abgleich zwischen Geräten (`js/abgleich.js`)
+- Kein Server: `save()` ruft `AB.track()`. Das speichert pro Eintrag Prüfsumme und Änderungszeit (localStorage „wochenplaner-abgleich“: `{dev, h, t, del, change, send, get}`), Löschungen als Grabstein (120 Tage).
+- Eintrag = Element einer Liste mit `id` (Rezepte, Vorräte, Aufgaben, Routine), Schlüssel eines Objekts (z. B. `sport.log`), Stelle einer Werteliste (`sport.plan`), sonst das Feld als Ganzes.
+- Essens-Wochenfelder (`plan`, `cooked`, `leftover`, `away`, `dismissed`, `checked`, `weeks`) laufen als `essen.~w` mit Schlüssel `Wochenstart|Feld|Schlüssel` – Blättern zwischen Wochen ist so keine Änderung. Leere Einträge zählen nicht.
+- Datei `{format:"wochenplaner-abgleich", dev, geraet, daten, t, del}`. Beim Holen gewinnt pro Eintrag der neuere Zeitstempel; anderer `sport.start` → Sport als Ganzes vom neueren Stand. Eigene Datei (gleiche `dev`) wird erkannt.
+- Neue Felder in den Daten brauchen nichts Extra, solange sie in diese Arten passen. Beim Ändern des Datenformats an den Abgleich denken.

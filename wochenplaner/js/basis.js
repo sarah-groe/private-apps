@@ -26,7 +26,8 @@ function loadAll() {
 }
 function save() {
   try { localStorage.setItem(SPEICHER, JSON.stringify({ format: "wochenplaner", version: 1, essen: state, haushalt: hh, sport: sp, einstellungen: cfg })); }
-  catch (e) { toast("Speichern fehlgeschlagen. Bitte Daten exportieren."); }
+  catch (e) { toast("Speichern fehlgeschlagen. Bitte Daten exportieren."); return; }
+  if (typeof AB !== "undefined") AB.track();
 }
 function commit() { save(); render(); }
 

@@ -79,6 +79,7 @@ function vHeute() {
   if (bereichAn("sport")) cards.push(`<section class="panel stack" style="gap:8px"><h3>${ic("flame")}Sport heute</h3>${SP.heuteTeil()}</section>`);
   if (bereichAn("haushalt")) cards.push(`<section class="panel">${`<h3 style="display:flex;gap:6px;align-items:center">${HH.hic("house")}Haushalt heute</h3>`}${HH.heuteTeil()}</section>`);
   return `<div class="stack"><div class="spread"><div><div class="eyebrow">${ic("sun")}${TAG[d.getDay()]}, ${d.getDate()}. ${MON[d.getMonth()]}</div><h2>Heute</h2></div>${bereichChips()}</div>
+    ${typeof AB !== "undefined" ? AB.hinweis() : ""}
     ${morgenText()}
     ${cards.length ? `<div class="heute-grid">${cards.join("")}</div>` : `<div class="panel muted">Alle Bereiche sind ausgeblendet. Tippe oben auf einen Bereich, um ihn wieder einzublenden.</div>`}</div>`;
 }
@@ -110,7 +111,7 @@ function vEinstellungen() {
    <section class="panel stack"><h3>Bereiche ein- und ausblenden</h3><span class="small muted">Ausgeblendete Bereiche verschwinden aus Heute, Woche und den Reitern. Ihre Daten bleiben erhalten.</span>
     ${BEREICHE.map(([k, l, i, d]) => `<label class="opt"><input type="checkbox" data-app="bereichcb" data-k="${k}" ${bereichAn(k) ? "checked" : ""}><span><b>${icon(i)} ${l}</b><small>${d}</small></span></label>`).join("")}</section>
    <div class="cols"><div class="stack">${personenHtml()}</div>
-   <aside class="stack"><section class="panel stack"><h3>${ic("save")}Daten sichern</h3>
+   <aside class="stack">${typeof AB !== "undefined" ? AB.panel() : ""}<section class="panel stack"><h3>${ic("save")}Daten sichern</h3>
     <span class="small muted">Alle Daten liegen nur in diesem Browser auf diesem Gerät. Exportiere sie regelmäßig als Datei, z. B. vor einem Handywechsel.</span>
     <div class="row"><button class="btn primary" data-app="export">${ic("download")}Export (JSON)</button><label class="btn">${ic("upload")}Import<input type="file" accept=".json,application/json" multiple data-app="importfile" id="f-import" hidden></label></div>
     <b class="small">Für Excel (CSV)</b>
@@ -142,6 +143,7 @@ function importData(d, quelle) {
   const snap = JSON.stringify({ state, hh, sp, cfg }), done = [];
   const undo = () => { const s = JSON.parse(snap); state = s.state; hh = s.hh; sp = s.sp; cfg = s.cfg; commit(); };
   if (!d || typeof d !== "object") throw new Error("Keine gültigen Daten");
+  if (typeof AB !== "undefined" && AB.isFile(d)) { AB.holen(d, quelle); return; }
   if (d.format === "wochenplaner") {
     if (d.essen) { state = normalize(d.essen); done.push("Essen"); }
     if (d.haushalt) { hh = { tasks: [], routines: [], ...d.haushalt, meta: { review: "", note: "", who: "all", ...(d.haushalt.meta || {}) } }; done.push("Haushalt"); }

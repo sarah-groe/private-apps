@@ -14,6 +14,16 @@ Essen, Haushalt und Sport in einer App. Die Startseite **Heute** zeigt auf einen
   - Ein fester Termin (Tanzen oder Sportkurs, z. B. montags) lässt sich einstellen.
   - Nach dem Urlaubsplan geht es automatisch in 4-Wochen-Blöcken weiter (Einstieg, Aufbau, Steigerung, Entlastung), und jeder Block wird etwas anspruchsvoller.
 
+## Handy und Mac abgleichen
+Ohne Cloud-Dienst, über eine Datei (am besten in iCloud Drive):
+1. Am Gerät, an dem du zuletzt etwas eingetragen hast: **Einstellungen → Handy & Mac abgleichen → Stand senden**.
+2. Am anderen Gerät: **Stand holen** und die neueste Datei `wochenplaner-abgleich-…` wählen.
+
+Beim ersten Mal auf einem neuen Gerät reicht „Stand holen“: Es übernimmt den kompletten Stand des anderen Geräts.
+
+Beide Stände werden zusammengeführt: Pro Eintrag gilt die neuere Änderung, nichts wird einfach überschrieben. Hast du seit dem letzten Senden etwas geändert, erinnert die Heute-Seite daran.
+Tipp Mac: Safari → Einstellungen → Allgemein → „Ort für geladene Dateien“ auf iCloud Drive › Downloads stellen.
+
 ## Aufs Handy
 1. Den Ordner auf GitHub Pages (privat) hochladen. Nicht auf den Vereins-Webspace.
 2. Die Seite im Handy-Browser öffnen.
