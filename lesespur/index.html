@@ -418,8 +418,47 @@ const parseEur = s => { const v = parseFloat(String(s||"").replace(/[^\d,.-]/g, 
 try { const s = JSON.parse(localStorage.getItem("lesespur-ui")||"{}"); if (["books","stats","data"].includes(s.tab)) ui.tab = s.tab; if (s.mode) ui.mode = s.mode; } catch(e){}
 const saveUi = () => { try { localStorage.setItem("lesespur-ui", JSON.stringify({tab:ui.tab, mode:ui.mode})); } catch(e){} };
 
-/* ---------- Speicher: nur in diesem Browser (localStorage „lesespur-daten“) ---------- */
-const SPEICHER = "lesespur-daten";
+/* ---------- Speicher: nur auf diesem Gerät ----------
+   Hauptspeicher ist IndexedDB (Datenbank „lesespur“, Schlüssel „daten“): Platz für viele Cover.
+   localStorage hat nur rund 5 MB für alle Apps unter derselben Adresse, das reichte nicht.
+   Fällt IndexedDB aus, wird wie früher in localStorage „lesespur-daten“ gespeichert.
+   Dazu automatische Sicherungskopien: eine pro Tag (Schlüssel „sicherung-JJJJ-MM-TT“), die letzten 7 Tage,
+   Liste mit Datum und Anzahl in „sicherungen“. */
+const SPEICHER = "lesespur-daten", SICH_TAGE = 7;
+const DB = (() => {
+  let p = null;
+  const open = () => p || (p = new Promise((res, rej) => {
+    if (!window.indexedDB) { rej(new Error("kein IndexedDB")); return; }
+    const r = indexedDB.open("lesespur", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("kv");
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error("blockiert"));
+  }));
+  const tx = (mode, fn) => open().then(db => new Promise((res, rej) => {
+    const t = db.transaction("kv", mode), req = fn(t.objectStore("kv"));
+    t.oncomplete = () => res(req ? req.result : undefined); t.onerror = t.onabort = () => rej(t.error || new Error("abgebrochen"));
+  }));
+  return { get: k => tx("readonly", st => st.get(k)), set: (k, v) => tx("readwrite", st => st.put(v, k)), del: k => tx("readwrite", st => st.delete(k)) };
+})();
+let nurLocal = false, geladen = false, offenText = null, schreibtGerade = false, schreibFehler = false;
+const datenText = () => JSON.stringify({format: "lesespur", version: 1, books, settings});
+async function sicherung(text, n){
+  if (!n) return; // eine leere Bibliothek überschreibt keine Sicherung
+  const tag = today();
+  await DB.set("sicherung-" + tag, text);
+  let liste = []; try { liste = JSON.parse(await DB.get("sicherungen") || "[]"); } catch(e){ liste = []; }
+  liste = [{tag, at: Date.now(), n}, ...liste.filter(x => x && x.tag !== tag)].sort((a, b) => b.tag.localeCompare(a.tag));
+  for (const alt of liste.slice(SICH_TAGE)) await DB.del("sicherung-" + alt.tag);
+  await DB.set("sicherungen", JSON.stringify(liste.slice(0, SICH_TAGE)));
+}
+async function schreibLauf(){
+  schreibtGerade = true;
+  while (offenText !== null) {
+    const {text, n} = offenText; offenText = null;
+    try { await DB.set("daten", text); await sicherung(text, n); if (schreibFehler) toast("Wieder gespeichert"); schreibFehler = false; }
+    catch(e){ if (!schreibFehler) toast("Speichern fehlgeschlagen. Bitte unter „Daten“ exportieren, damit nichts verloren geht."); schreibFehler = true; }
+  }
+  schreibtGerade = false;
+}
 const store = {
   kind: "local",
   async save(b){
@@ -430,23 +469,60 @@ const store = {
   async remove(id){ books = books.filter(b => b.id !== id); this.persistLocal(); render(); },
   async saveSettings(s){ settings = s; this.persistLocal(); render(); },
   persistLocal(){
-    try { localStorage.setItem(SPEICHER, JSON.stringify({format: "lesespur", version: 1, books, settings})); }
-    catch(e){ toast("Speichern fehlgeschlagen – Speicher voll? Bitte unter „Daten“ exportieren und Cover verkleinern."); return; }
+    if (!geladen) return; // nie den Stand überschreiben, bevor er geladen ist
+    const text = datenText();
+    if (nurLocal) {
+      try { localStorage.setItem(SPEICHER, text); }
+      catch(e){ toast("Speichern fehlgeschlagen – Speicher voll. Bitte unter „Daten“ exportieren."); return; }
+    } else { offenText = {text, n: books.length}; if (!schreibtGerade) schreibLauf(); }
     if (window.AB) window.AB.track();
   },
-  loadLocal(){
-    let d = null;
-    try { d = JSON.parse(localStorage.getItem(SPEICHER)); } catch(e){}
-    if (d && Array.isArray(d.books)) { books = d.books; settings = d.settings || {}; }
-    else { // ältere Speicherform
-      try { books = JSON.parse(localStorage.getItem("lesespur-books") || "[]"); } catch(e){ books = []; }
-      try { settings = JSON.parse(localStorage.getItem("lesespur-settings") || "{}"); } catch(e){ settings = {}; }
+  async loadLocal(){
+    let d = null, text = null;
+    try { text = await DB.get("daten"); } catch(e){ nurLocal = true; }
+    try { d = text ? JSON.parse(text) : null; } catch(e){ d = null; }
+    let ausAltem = false;
+    if (!(d && Array.isArray(d.books))) { // noch in localStorage (frühere Version)
+      try { d = JSON.parse(localStorage.getItem(SPEICHER)); } catch(e){ d = null; }
+      if (!(d && Array.isArray(d.books))) {
+        let b = [], st = {};
+        try { b = JSON.parse(localStorage.getItem("lesespur-books") || "[]"); } catch(e){ b = []; }
+        try { st = JSON.parse(localStorage.getItem("lesespur-settings") || "{}"); } catch(e){ st = {}; }
+        d = {books: Array.isArray(b) ? b : [], settings: st};
+      }
+      ausAltem = !nurLocal && d.books.length > 0;
     }
+    books = d.books; settings = d.settings || {};
+    geladen = true;
+    if (ausAltem) { // einmalig nach IndexedDB umziehen, erst danach localStorage frei machen
+      try { await DB.set("daten", datenText()); await sicherung(datenText(), books.length);
+        ["lesespur-daten", "lesespur-books", "lesespur-settings"].forEach(k => localStorage.removeItem(k)); }
+      catch(e){ nurLocal = true; }
+    }
+    try { navigator.storage?.persist?.(); } catch(e){}
     $("#storeNote").textContent = "Alle Daten bleiben nur auf diesem Gerät. Sichern und abgleichen unter „Daten“.";
-    render();
   }
 };
-async function initStore(){ store.loadLocal(); }
+async function initStore(){
+  await store.loadLocal();
+  if (window.AB) window.AB.start();
+  render();
+}
+async function sicherungsListe(){ if (nurLocal) return []; try { return JSON.parse(await DB.get("sicherungen") || "[]"); } catch(e){ return []; } }
+async function zeigeSicherungen(){
+  const el = $("#dSich"); if (!el) return;
+  const liste = await sicherungsListe();
+  el.innerHTML = nurLocal ? `<span class="muted">In diesem Browser gehen keine automatischen Sicherungen. Bitte regelmäßig exportieren.</span>`
+    : !liste.length ? `<span class="muted">Noch keine Sicherung. Sie entsteht bei der nächsten Änderung.</span>`
+    : `<div class="rows">${liste.map(x => `<div class="row"><span class="t"><strong>${esc(new Date(x.tag + "T12:00").toLocaleDateString("de-DE", {weekday:"short", day:"numeric", month:"short"}))}</strong> · ${nf(x.n)} ${x.n === 1 ? "Buch" : "Bücher"}<br><span class="muted" style="font-size:12px">Stand ${esc(new Date(x.at).toLocaleTimeString("de-DE", {hour:"2-digit", minute:"2-digit"}))} Uhr</span></span><button type="button" class="ghost" data-sich="${esc(x.tag)}">Wiederherstellen</button></div>`).join("")}</div>`;
+}
+async function sicherungLaden(tag){
+  let d = null; try { d = JSON.parse(await DB.get("sicherung-" + tag)); } catch(e){ d = null; }
+  if (!(d && Array.isArray(d.books))) { toast("Diese Sicherung ließ sich nicht lesen."); return; }
+  const snap = JSON.stringify({books, settings});
+  books = d.books; settings = d.settings || {}; store.persistLocal(); render();
+  toastUndo(`Sicherung vom ${new Date(tag + "T12:00").toLocaleDateString("de-DE")} geladen (${books.length} Bücher)`, () => { const s0 = JSON.parse(snap); books = s0.books; settings = s0.settings; store.persistLocal(); render(); });
+}
 
 /* ---------- history: every change to an existing book keeps the previous values, so it can be undone ---------- */
 const HIST_FIELDS = {title:"Titel", author:"Autor", format:"Format", status:"Status", start:"Begonnen", end:"Beendet", pos:"Position", total:"Länge", rating:"Bewertung", series:"Reihe", seriesNo:"Band", tags:"Genres", note:"Notiz", price:"Preis", bought:"Gekauft am", log:"Lese-Einträge", pausedAt:"Pausiert am", quitAt:"Abgebrochen am"};
@@ -1570,15 +1646,20 @@ function renderData(){
       <button type="button" class="ghost" id="dCsv"><svg class="sym"><use href="#i-table"/></svg>Excel / CSV</button></div>
     <span class="muted">Import erkennt: Lesespur-Sicherungen, den Export „Alle Daten exportieren“ aus der alten Claude-Lesespur und Abgleich-Dateien.</span>
   </div>
+  <div class="card"><h2>Automatische Sicherung</h2>
+    <span class="muted">Bei jeder Änderung legt die Lesespur eine Sicherungskopie auf diesem Gerät an, eine pro Tag für die letzten 7 Tage. Sie hilft nach einem fehlerhaften Import oder versehentlichem Löschen. Löscht der Browser alle Websitedaten, ist auch sie weg. Dafür weiterhin ab und zu exportieren.</span>
+    <div id="dSich"><span class="muted">Wird geladen …</span></div>
+  </div>
   <div class="card"><h2>Daten einfügen</h2>
     <span class="muted">Klappt der Datei-Import nicht, füge hier den Text einer Export-Datei ein.</span>
     <textarea id="dPaste" rows="4" class="search" placeholder='{"format": "lesespur-daten", …}' aria-label="Exportierte Daten einfügen"></textarea>
     <div class="quick"><button type="button" class="ghost" id="dPasteGo">Übernehmen</button></div>
   </div>
   <div class="card"><h2>Alles löschen</h2>
-    <span class="muted">Löscht alle Bücher, Abos und Einstellungen auf diesem Gerät.</span>
+    <span class="muted">Löscht alle Bücher, Abos und Einstellungen auf diesem Gerät. Die automatischen Sicherungen bleiben, damit du sie wiederherstellen kannst.</span>
     <div class="quick"><button type="button" class="ghost danger" id="dWipe"><svg class="sym"><use href="#i-trash"/></svg>Alle Daten löschen</button></div>
   </div>`;
+  zeigeSicherungen();
 }
 function exportJson(){
   herunterladen(JSON.stringify({format: "lesespur", version: 1, exportiert: today(), books, settings}), "lesespur-" + today() + ".json", "application/json");
@@ -1633,7 +1714,9 @@ document.addEventListener("click", ev => {
   else if (id === "dPasteGo") { const t = $("#dPaste").value.trim(); if (!t) { toast("Erst Text einfügen"); return; }
     try { importData(JSON.parse(t)); } catch(e){ toast(e instanceof SyntaxError ? "Das ist kein gültiger Export-Text" : e.message); } }
   else if (id === "dWipe") { if (!wipeArm) { wipeArm = true; ev.target.closest("button").lastChild.textContent = "Wirklich alles löschen? Nochmal tippen."; setTimeout(() => { wipeArm = false; }, 4000); return; }
-    localStorage.removeItem(SPEICHER); localStorage.removeItem("lesespur-books"); localStorage.removeItem("lesespur-settings"); location.reload(); }
+    localStorage.removeItem(SPEICHER); localStorage.removeItem("lesespur-books"); localStorage.removeItem("lesespur-settings");
+    offenText = null; DB.del("daten").catch(() => {}).finally(() => location.reload()); }
+  else if (ev.target.closest("[data-sich]")) sicherungLaden(ev.target.closest("[data-sich]").dataset.sich);
 });
 document.addEventListener("change", async ev => {
   if (ev.target.id !== "dImp" || !ev.target.files[0]) return;

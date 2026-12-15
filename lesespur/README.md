@@ -16,6 +16,7 @@ Bücher, E-Books (Kindle, Kindle Unlimited) und Hörbücher an einem Ort: was du
 
 ## Sichern, Umziehen, Abgleichen
 - Alle Daten liegen nur in diesem Browser auf diesem Gerät.
+- Die Lesespur legt bei jeder Änderung automatisch eine Sicherungskopie auf dem Gerät an (eine pro Tag, die letzten 7 Tage). Wiederherstellen unter **Daten → Automatische Sicherung**. Löscht der Browser alle Websitedaten, ist auch sie weg, darum trotzdem ab und zu exportieren.
 - **Daten → Export (JSON)** sichert alles (mit Covern), **Import (JSON)** spielt es wieder ein. **Excel / CSV** für Tabellen.
 - **Umzug aus der alten Claude-Lesespur:** dort oben rechts „Alle Daten exportieren“, die Datei hier unter **Daten → Import (JSON)** einlesen (oder den Text unter „Daten einfügen“).
 - **iPhone & Mac abgleichen:** unter **Daten** am einen Gerät „Stand senden“, am anderen „Stand holen“. Pro Buch gilt die neuere Änderung.

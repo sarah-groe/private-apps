@@ -103,6 +103,7 @@ window.AB = (() => {
     return d.toDateString() === new Date().toDateString() ? "heute " + hm : d.getDate() + "." + (d.getMonth() + 1) + ". " + hm; };
   const offen = () => m && m.used && m.change > Math.max(m.send || 0, m.get || 0);
   function panel() {
+    if (!m) return "";
     return `<div class="card" id="abgleich"><h2><svg class="sym"><use href="#i-refresh"/></svg> iPhone &amp; Mac abgleichen</h2>
       <span class="muted">Ohne Cloud-Dienst: Der Stand wandert als Datei von Gerät zu Gerät, am besten über iCloud Drive. Beim Holen werden beide Stände zusammengeführt. Pro Buch gilt die neuere Änderung.</span>
       <ol class="muted"><li>Am Gerät, an dem du zuletzt etwas eingetragen hast: <b>Stand senden</b>.</li><li>Am anderen Gerät: <b>Stand holen</b> und die neueste Datei <i>lesespur-abgleich-…</i> wählen.</li></ol>
@@ -117,13 +118,13 @@ window.AB = (() => {
     f.text().then(s => { try { holen(JSON.parse(s)); } catch (err) { L.toast(err instanceof SyntaxError ? "Datei nicht lesbar" : err.message); } });
   });
 
-  load();
+  /* load() erst, wenn die Bücher geladen sind: index.html ruft AB.start() auf */
   /* Hinweis unter der Kopfzeile, wenn seit dem letzten Senden geändert */
   const hinweis = () => { const el = document.getElementById("abHinweis"); if (el) el.hidden = !offen(); };
   const sub = document.getElementById("sub");
   if (sub) { const p = document.createElement("p"); p.id = "abHinweis"; p.hidden = true; p.style.cssText = "margin:6px 0 0;font-size:13px";
     p.innerHTML = 'Seit dem letzten Abgleich geändert. <button type="button" class="ghost" data-ab="send" style="padding:3px 10px;font-size:13px">Stand senden</button>'; sub.after(p); }
   const t0 = track; const trackAndHint = () => { t0(); hinweis(); };
-  setTimeout(hinweis, 0);
-  return { track: trackAndHint, merge, holen, panel, isFile: d => d && d.format === FORMAT, _m: () => m };
+  function start() { if (!m) load(); hinweis(); }
+  return { start, track: trackAndHint, merge, holen, panel, isFile: d => d && d.format === FORMAT, _m: () => m };
 })();

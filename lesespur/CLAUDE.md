@@ -7,7 +7,11 @@
 - `claude-helfer/index.html` – Quelle des Claude-Artefakts „Lesespur-Helfer“ (https://claude.ai/artifact/8m34SNqD6stJ5SnaXxAgxy, slug 3ed5f72f-82a9-47ac-9a34-88e0d5d4f382, Fähigkeiten `sample` mit Bildern und `downloads`). Läuft nur in Claude. Nach Änderungen dort neu veröffentlichen.
 - `js/abgleich.js` – Modul `AB`: Abgleich zwischen Geräten per Datei (gleiches Prinzip wie im Wochenplaner). Greift über `window.LS` auf die Daten zu.
 
-## Daten (localStorage „lesespur-daten“)
+## Daten (IndexedDB „lesespur“, Schlüssel „daten“)
+- Ausnahme von der Regel „localStorage“: Mit Covern sind die Daten mehrere MB groß. localStorage hat (vor allem in Safari) nur rund 5 MB für alle Apps unter derselben Adresse. Dann scheiterte das Speichern, und nach dem Neuladen waren die Bücher weg. Die Daten bleiben trotzdem nur auf dem Gerät.
+- Beim ersten Start wird ein alter Stand aus localStorage („lesespur-daten“, „lesespur-books“/„lesespur-settings“) nach IndexedDB übernommen und erst danach in localStorage gelöscht. Ohne IndexedDB wird wie früher in localStorage gespeichert.
+- Automatische Sicherung: eine Kopie pro Tag („sicherung-JJJJ-MM-TT“, die letzten 7 Tage, Liste in „sicherungen“). Eine leere Bibliothek überschreibt keine Sicherung. Wiederherstellen unter Daten → Automatische Sicherung. „Alle Daten löschen“ lässt die Sicherungen stehen.
+- Gespeichert wird erst, wenn der Stand geladen ist (`geladen`). Der Abgleich startet erst danach (`AB.start()`).
 `{format:"lesespur", version:1, books:[…], settings:{abos:[…]}}`
 - Buch: `{id, title, author, format: print|kindle|ku|audio, status: reading|want|wish|done|paused|abandoned, total, pos, start, end, rating, log:[{d,a,t}], tags, note, series, seriesNo, price, bought, cover (data-URL), history, timer}`. `log` = gelesene Seiten/Minuten pro Tag.
 - Import erkennt `lesespur`, `lesespur-daten` (Export der alten Claude-Lesespur), `lesespur-abgleich` und `lesespur-helfer`.
