@@ -296,7 +296,7 @@ textarea.search{font:inherit}
     </div>
     <div class="card rechner">
       <div class="card-head"><h2>Kaufen oder Abo?</h2></div>
-      <p class="muted" style="margin:0">Für ein Abo mit Hörbüchern und E-Books wie Nextory. Felder mit „aus deinen Daten“ sind aus deiner Lesespur vorausgefüllt, du kannst sie überschreiben. Leeres Feld = wieder automatisch. Was du nicht nutzt, lässt du auf 0.</p>
+      <p class="muted" style="margin:0">Für ein Hörbuch-Abo wie Nextory. Gelesene Bücher (Kindle oder Papier) zählen immer mit ihrem Kaufpreis. Felder mit „aus deinen Daten“ sind aus deiner Lesespur vorausgefüllt, du kannst sie überschreiben. Leeres Feld = wieder automatisch.</p>
       <div class="grid2">
         <div class="field"><label for="kPreis">Abo pro Monat (€)</label><input id="kPreis" inputmode="decimal" placeholder="z. B. 14,99"><span class="muted" id="kPreisH"></span></div>
         <div class="field"><label for="kLimit">Stunden im Abo pro Monat</label><input id="kLimit" inputmode="decimal" placeholder="leer = unbegrenzt"><span class="muted" id="kLimitH"></span></div>
@@ -309,15 +309,6 @@ textarea.search{font:inherit}
       <div class="grid2">
         <div class="field"><label for="kHKauf">Hörbuch kaufen (Ø €)</label><input id="kHKauf" inputmode="decimal" placeholder="z. B. 9,95"><span class="muted" id="kHKaufH"></span></div>
         <div></div>
-      </div>
-      <h3 class="tag" style="color:var(--kindle-ink);margin:4px 0 0"><span data-fic="kindle"></span>E-Books</h3>
-      <div class="grid2">
-        <div class="field"><label for="kESeiten">Seiten pro Monat</label><input id="kESeiten" inputmode="numeric" placeholder="z. B. 1200"><span class="muted" id="kESeitenH"></span></div>
-        <div class="field"><label for="kEBuch">Seiten eines Buchs (Ø)</label><input id="kEBuch" inputmode="numeric" placeholder="z. B. 350"><span class="muted" id="kEBuchH"></span></div>
-      </div>
-      <div class="grid2">
-        <div class="field"><label for="kEKauf">E-Book kaufen (Ø €)</label><input id="kEKauf" inputmode="decimal" placeholder="z. B. 5,99"><span class="muted" id="kEKaufH"></span></div>
-        <div class="field"><label for="kETempo">Lesetempo (Seiten pro h)</label><input id="kETempo" inputmode="numeric" placeholder="z. B. 40"><span class="muted" id="kETempoH"></span></div>
       </div>
       <div id="kOut"></div>
     </div>
@@ -985,8 +976,8 @@ document.addEventListener("click", async ev => {
   try { await store.saveSettings(s); toast("Abo gelöscht"); } catch(e){ toast("Löschen fehlgeschlagen."); }
 });
 
-/* ---------- Rechner: kaufen oder Abo (z. B. Nextory, Hörbücher und E-Books) ---------- */
-const RFELD = {preis:"kPreis", limit:"kLimit", hZeit:"kHZeit", hLaenge:"kHLaenge", hKauf:"kHKauf", eSeiten:"kESeiten", eBuch:"kEBuch", eKauf:"kEKauf", eTempo:"kETempo"};
+/* ---------- Rechner: Hörbuch kaufen oder Abo (z. B. Nextory); gelesene Bücher zählen immer mit Kaufpreis ---------- */
+const RFELD = {preis:"kPreis", limit:"kLimit", hZeit:"kHZeit", hLaenge:"kHLaenge", hKauf:"kHKauf"};
 // Zahl aus „12,5“ oder Stunden aus „12:30“
 const parseZahl = s => { s = String(s ?? "").trim(); if (!s) return null;
   const m = s.match(/^(\d+):(\d{1,2})$/); if (m) return Number(m[1]) + Number(m[2]) / 60;
@@ -994,24 +985,15 @@ const parseZahl = s => { s = String(s ?? "").trim(); if (!s) return null;
 const zahlTxt = v => v == null ? "" : String(Math.round(v * 100) / 100).replace(".", ",");
 function rechnerAuto(){
   const avg = (arr, f) => arr.reduce((s, b) => s + f(b), 0) / arr.length;
-  const aud = books.filter(b => b.format === "audio"), seit = b => FORMATS[b.format].unit === "pages";
+  const aud = books.filter(b => b.format === "audio");
   const abo = (Array.isArray(settings.abos) ? settings.abos : []).find(a => a.kind === "audio" && !a.to);
   const hPreis = aud.filter(b => b.price > 0), hLang = aud.filter(b => b.total > 0);
-  const ePreis = books.filter(b => (b.format === "kindle" || b.format === "print") && b.price > 0), eLang = books.filter(b => seit(b) && b.total > 0);
-  const bis = today(), ent = entries(addDays(bis, -182), bis);
-  const min6 = ent.filter(e => e.b.format === "audio").reduce((s, e) => s + e.a, 0);
-  const pEnt = ent.filter(e => seit(e.b)), s6 = pEnt.reduce((s, e) => s + e.a, 0);
-  const gest = books.flatMap(b => seit(b) ? (b.log || []).filter(l => l.t > 0 && l.a > 0) : []);
-  const tSeiten = gest.reduce((s, l) => s + l.a, 0), tMin = gest.reduce((s, l) => s + l.t, 0);
+  const bis = today(), min6 = entries(addDays(bis, -182), bis).filter(e => e.b.format === "audio").reduce((s, e) => s + e.a, 0);
   return {
     preis: abo ? {v: abo.price, h: `aus deinem Abo „${abo.name}“`} : null,
     hZeit: min6 ? {v: min6 / 6 / 60, h: "aus deinen Daten (Ø der letzten 6 Monate)"} : null,
     hLaenge: hLang.length ? {v: avg(hLang, b => b.total) / 60, h: `aus deinen Daten (${hLang.length} Hörbücher)`} : null,
     hKauf: hPreis.length ? {v: avg(hPreis, b => b.price), h: `aus deinen Daten (${hPreis.length} Hörbücher mit Preis)`} : null,
-    eSeiten: s6 ? {v: Math.round(s6 / 6), h: "aus deinen Daten (alle Bücher, Ø der letzten 6 Monate)"} : null,
-    eBuch: eLang.length ? {v: Math.round(avg(eLang, b => b.total)), h: `aus deinen Daten (${eLang.length} Bücher)`} : null,
-    eKauf: ePreis.length ? {v: avg(ePreis, b => b.price), h: `aus deinen Daten (${ePreis.length} gekaufte Bücher)`} : null,
-    eTempo: tMin >= 60 ? {v: Math.round(tSeiten / tMin * 60), h: "aus deinen Daten (Lese-Timer)"} : null,
   };
 }
 function rechnerWerte(){
@@ -1029,37 +1011,23 @@ function renderRechner(){
   rechne();
 }
 function rechne(){
-  const w = rechnerWerte(), A = w.preis, lim = w.limit, out = $("#kOut");
-  const H = w.hZeit || 0, S = w.eSeiten || 0;
-  const hFehlt = H > 0 && !(w.hLaenge > 0 && w.hKauf > 0), eFehlt = S > 0 && !(w.eBuch > 0 && w.eKauf > 0);
-  if (!(A > 0) || (!H && !S) || hFehlt || eFehlt) {
-    out.innerHTML = `<div class="muted">Trag den Abo-Preis und deine Hörzeit und/oder Seiten pro Monat ein, jeweils mit Länge und Kaufpreis. Dann siehst du hier, was sich mehr lohnt.</div>`; return; }
-  const tempo = w.eTempo > 0 ? w.eTempo : 0;
-  if (lim > 0 && S > 0 && !tempo) { out.innerHTML = `<div class="muted">Für das Stundenlimit brauche ich dein Lesetempo (Seiten pro Stunde), damit ich die Seiten in Lesezeit umrechnen kann.</div>`; return; }
-  const nH = H ? H / w.hLaenge : 0, nE = S ? S / w.eBuch : 0;
-  const kH = nH * (w.hKauf || 0), kE = nE * (w.eKauf || 0), kauf = kH + kE;
-  const stunden = H + (tempo ? S / tempo : 0);
-  // über dem Limit: der Anteil, der nicht ins Abo passt, wird als gekauft gerechnet
-  const rest = lim > 0 ? Math.max(0, stunden - lim) : 0, abo = A + (stunden ? rest / stunden * kauf : 0);
-  const diff = kauf - abo;
+  const w = rechnerWerte(), A = w.preis, lim = w.limit, H = w.hZeit || 0, L = w.hLaenge, P = w.hKauf, out = $("#kOut");
+  if (!(A > 0) || !H || !(L > 0) || !(P > 0)) { out.innerHTML = `<div class="muted">Trag Abo-Preis, deine Hörzeit pro Monat, die Länge eines Hörbuchs und den Kaufpreis ein. Dann siehst du hier, was sich mehr lohnt.</div>`; return; }
+  const n = H / L, kauf = n * P;
+  // über dem Limit: was nicht mehr ins Abo passt, wird als gekauft gerechnet
+  const rest = lim > 0 ? Math.max(0, H - lim) : 0, abo = A + rest / L * P, diff = kauf - abo;
   const hTxt = h => (Math.round(h * 10) / 10).toLocaleString("de-DE") + " h";
   const bTxt = x => (Math.round(x * 10) / 10).toLocaleString("de-DE");
   const row = (t, v) => `<div class="row"><span class="t">${t}</span><span class="v num">${esc(v)}</span></div>`;
-  let h = `<div class="rows">`;
-  if (H) h += row(`Hörbücher kaufen <span class="muted">· ca. ${bTxt(nH)} × ${esc(eur(w.hKauf))}</span>`, eur(kH) + " / Monat");
-  if (S) h += row(`E-Books kaufen <span class="muted">· ca. ${bTxt(nE)} × ${esc(eur(w.eKauf))}</span>`, eur(kE) + " / Monat");
-  if (H && S) h += row("Kaufen gesamt", eur(kauf) + " / Monat");
-  h += row(`Abo${rest > 0 ? ` <span class="muted">· + ${esc(hTxt(rest))} über dem Limit gekauft</span>` : ""}`, eur(abo) + " / Monat") + `</div>`;
-  let urteil;
-  if (Math.abs(diff) < 0.5) urteil = `<strong>Ungefähr gleich teuer</strong>`;
-  else if (diff > 0) urteil = `<strong>Das Abo lohnt sich: ca. ${esc(eur(diff))} weniger im Monat</strong><span>Das sind ca. ${esc(eur(diff * 12))} im Jahr.</span>`;
-  else urteil = `<strong>Kaufen ist günstiger: ca. ${esc(eur(-diff))} weniger im Monat</strong><span>Das sind ca. ${esc(eur(-diff * 12))} im Jahr.</span>`;
-  const ab = [];
-  if (w.hKauf > 0 && w.hLaenge > 0) ab.push(`${bTxt(A / w.hKauf)} Hörbüchern (${esc(hTxt(A / w.hKauf * w.hLaenge))})`);
-  if (w.eKauf > 0 && w.eBuch > 0) ab.push(`${bTxt(A / w.eKauf)} E-Books (${nf(A / w.eKauf * w.eBuch)} Seiten)`);
-  let schwelle = `Das Abo lohnt sich, sobald das Gekaufte mehr als ${esc(eur(A))} im Monat kosten würde${ab.length ? `, also z. B. ab ca. ${ab.join(" oder ")} im Monat` : ""}.`;
-  if (lim > 0 && stunden && lim / stunden * kauf < A && lim < stunden) schwelle += ` Mit dem Limit von ${esc(hTxt(lim))} bekommst du aber nur Bücher für ca. ${esc(eur(lim / stunden * kauf))} über das Abo.`;
-  const warn = rest > 0 ? `<span>Du brauchst ca. ${esc(hTxt(stunden))} im Monat${S && tempo ? ` (Seiten in Lesezeit umgerechnet)` : ""}, das Abo deckt ${esc(hTxt(lim))}. Den Rest habe ich als gekauft gerechnet. Ein größerer Tarif kann günstiger sein.</span>` : "";
+  const h = `<div class="rows">` + row(`Hörbücher kaufen <span class="muted">· ca. ${bTxt(n)} × ${esc(eur(P))}</span>`, eur(kauf) + " / Monat")
+    + row(`Abo${rest > 0 ? ` <span class="muted">· + ${esc(hTxt(rest))} über dem Limit gekauft</span>` : ""}`, eur(abo) + " / Monat") + `</div>`;
+  const urteil = Math.abs(diff) < 0.5 ? `<strong>Ungefähr gleich teuer</strong>`
+    : diff > 0 ? `<strong>Das Abo lohnt sich: ca. ${esc(eur(diff))} weniger im Monat</strong><span>Das sind ca. ${esc(eur(diff * 12))} im Jahr.</span>`
+    : `<strong>Kaufen ist günstiger: ca. ${esc(eur(-diff))} weniger im Monat</strong><span>Das sind ca. ${esc(eur(-diff * 12))} im Jahr.</span>`;
+  const schwelle = lim > 0 && lim / L * P <= A
+    ? `Mit ${esc(hTxt(lim))} im Monat lohnt sich das Abo nie: so viel Hörzeit kostet gekauft nur ca. ${esc(eur(lim / L * P))}.`
+    : `Das Abo lohnt sich ab ca. ${bTxt(A / P)} Hörbüchern bzw. ${esc(hTxt(A / P * L))} Hörzeit im Monat.`;
+  const warn = rest > 0 ? `<span>Du hörst ca. ${esc(hTxt(H))} im Monat, das Abo deckt ${esc(hTxt(lim))}. Den Rest habe ich als gekauft gerechnet. Ein größerer Tarif kann günstiger sein.</span>` : "";
   out.innerHTML = h + `<div class="ergebnis" style="margin-top:10px">${urteil}<span>${schwelle}</span>${warn}</div>`;
 }
 // Rechner pro Buch: was kostet dieses Buch anteilig im Abo, verglichen mit dem Kaufpreis
@@ -1078,7 +1046,7 @@ function buchRechner(){
   const hinweis = t => { el.innerHTML = `<div class="muted">${t}</div>`; };
   if (!(A > 0)) return hinweis("Trag unter Auswertung → „Kaufen oder Abo?“ deinen Abo-Preis ein, dann siehst du hier, ob sich dieses Hörbuch im Abo lohnt.");
   const std = dauer / 60;
-  const monat = (w.hZeit || 0) + (w.eSeiten > 0 && w.eTempo > 0 ? w.eSeiten / w.eTempo : 0);
+  const monat = w.hZeit || 0;
   const basis = w.limit > 0 ? w.limit : monat;
   if (!basis) return hinweis("Trag unter Auswertung → „Kaufen oder Abo?“ deine Hörzeit pro Monat oder das Stundenlimit ein.");
   const anteil = A * std / basis;
