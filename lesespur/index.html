@@ -364,12 +364,17 @@ textarea.search{font:inherit}
           <option value="paused">Pausiert</option>
           <option value="abandoned">Abgebrochen</option>
         </select></div>
-      <div class="field"><label for="fTotal" id="fTotalLbl">Seiten gesamt</label><input id="fTotal" inputmode="numeric" placeholder="z. B. 320"></div>
+      <div></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label for="fSeiten" id="fSeitenLbl">Seiten gesamt</label><input id="fSeiten" inputmode="numeric" placeholder="z. B. 320"></div>
+      <div class="field"><label for="fDauer" id="fDauerLbl">Dauer (h:mm)</label><input id="fDauer" inputmode="decimal" placeholder="z. B. 9:45"></div>
     </div>
     <div class="grid2">
       <div class="field"><label for="fPrice" id="fPriceLbl">Preis (€)</label><input id="fPrice" inputmode="decimal" placeholder="z. B. 12,99 – bei KU leer"></div>
       <div class="field" id="fBoughtWrap"><label for="fBought">Gekauft am</label><input id="fBought" type="date"></div>
     </div>
+    <div class="field rechner" id="fAboWrap"><span class="flabel">Kaufen oder Abo?</span><div id="fAbo"></div></div>
     <div class="grid2" id="fDatesWrap">
       <div class="field"><label for="fStart">Begonnen</label><input id="fStart" type="date"></div>
       <div class="field"><label for="fEnd">Beendet</label><input id="fEnd" type="date"></div>
@@ -664,6 +669,15 @@ const parseTotal = (fmt, s) => {
   }
   return Math.round(parseFloat(s)) || 0;
 };
+// Format wechseln: wechselt die Einheit (Seiten <-> Minuten), tauschen total und alt die Rollen
+function wechsleFormat(b, f){
+  if (!FORMATS[f] || f === b.format) return;
+  if (FORMATS[b.format].unit !== FORMATS[f].unit) {
+    if (b.pos && b.total && b.alt) b.pos = Math.round(b.pos / b.total * b.alt);
+    const t = b.total || 0; b.total = b.alt || 0; if (t) b.alt = t; else delete b.alt;
+  }
+  b.format = f;
+}
 const lastActivity = b => (b.log||[]).reduce((m,e) => e.d > m ? e.d : m, b.start || "");
 function streak(){
   const days = new Set(); books.forEach(b => (b.log||[]).forEach(e => days.add(e.d)));
@@ -714,7 +728,7 @@ function bookHTML(b){
   }
   return `<article class="book" data-open="${esc(b.id)}" tabindex="0" aria-label="${esc(titleOnly(b))} – öffnen zum Bearbeiten">${coverHTML(b)}<div class="book-main">
     <div class="book-head">${ui.bulk ? `<input type="checkbox" class="sel" data-sel="${esc(b.id)}" ${selected.has(b.id) ? "checked" : ""} aria-label="${esc(b.title)} auswählen">` : ""}<div style="min-width:0;flex:1"><div class="book-title">${esc(titleOnly(b))}</div>
-      <div class="book-meta">${b.author ? `<span>${esc(b.author)}</span>` : ""}<span class="tag" style="color:${f.ink}">${ic(b.format)}${f.label}</span>${b.total ? `<span class="num">${f.unit === "min" ? esc(fmtHM(b.total)) + " h" : nf(b.total) + " S."}</span>` : ""}${b.release && b.release > today() ? `<span class="rel"><svg class="sym"><use href="#i-calendar"/></svg>erscheint am ${esc(fmtDate(b.release))}</span>` : ""}${b.sample ? `<span class="muted">Beispiel</span>` : ""}${ui.series ? `<span class="muted">· ${esc(STATUS[b.status] || "")}</span>` : ""}</div>${seriesPill(b)}${(b.tags||[]).length ? `<div class="tags">${b.tags.map(t => `<span class="gtag">${esc(t)}</span>`).join("")}</div>` : ""}${b.note ? `<p class="note-b">${esc(b.note)}</p>` : ""}</div>
+      <div class="book-meta">${b.author ? `<span>${esc(b.author)}</span>` : ""}<span class="tag" style="color:${f.ink}">${ic(b.format)}${f.label}</span>${b.total ? `<span class="num">${f.unit === "min" ? esc(fmtHM(b.total)) + " h" : nf(b.total) + " S."}</span>` : ""}${b.alt ? `<span class="num muted">${f.unit === "min" ? nf(b.alt) + " S." : esc(fmtHM(b.alt)) + " h"}</span>` : ""}${b.release && b.release > today() ? `<span class="rel"><svg class="sym"><use href="#i-calendar"/></svg>erscheint am ${esc(fmtDate(b.release))}</span>` : ""}${b.sample ? `<span class="muted">Beispiel</span>` : ""}${ui.series ? `<span class="muted">· ${esc(STATUS[b.status] || "")}</span>` : ""}</div>${seriesPill(b)}${(b.tags||[]).length ? `<div class="tags">${b.tags.map(t => `<span class="gtag">${esc(t)}</span>`).join("")}</div>` : ""}${b.note ? `<p class="note-b">${esc(b.note)}</p>` : ""}</div>
       <button class="edit" type="button" data-edit="${esc(b.id)}">Bearbeiten</button></div>
     ${detail}</div></article>`;
 }
@@ -1048,6 +1062,43 @@ function rechne(){
   const warn = rest > 0 ? `<span>Du brauchst ca. ${esc(hTxt(stunden))} im Monat${S && tempo ? ` (Seiten in Lesezeit umgerechnet)` : ""}, das Abo deckt ${esc(hTxt(lim))}. Den Rest habe ich als gekauft gerechnet. Ein größerer Tarif kann günstiger sein.</span>` : "";
   out.innerHTML = h + `<div class="ergebnis" style="margin-top:10px">${urteil}<span>${schwelle}</span>${warn}</div>`;
 }
+// Rechner pro Buch: was kostet dieses Buch anteilig im Abo, verglichen mit dem Kaufpreis
+function rechnerBasis(){
+  const auto = rechnerAuto(), r = settings.rechner || {}, w = {};
+  for (const k in RFELD) w[k] = r[k] ?? auto[k]?.v ?? null;
+  return w;
+}
+function buchRechner(){
+  const el = $("#fAbo"); if (!el) return;
+  const w = rechnerBasis(), A = w.preis;
+  const seiten = parseTotal("print", $("#fSeiten").value), dauer = parseTotal("audio", $("#fDauer").value), P = parseEur($("#fPrice").value);
+  const hinweis = t => { el.innerHTML = `<div class="muted">${t}</div>`; };
+  if (!(A > 0)) return hinweis("Trag unter Auswertung → „Kaufen oder Abo?“ deinen Abo-Preis ein, dann siehst du hier, ob sich dieses Buch im Abo lohnt.");
+  // unabhängig vom Format: mit Dauer als Hörbuch, mit Seiten als E-Book (über das Lesetempo) – sind beide da, zeigt er beide Wege
+  const wege = [];
+  if (dauer) wege.push({name: "als Hörbuch", std: dauer / 60});
+  if (seiten && w.eTempo > 0) wege.push({name: "als E-Book", std: seiten / w.eTempo, lese: true});
+  if (!wege.length) return hinweis(!seiten ? "Trag die Dauer oder die Seiten ein, dann rechne ich den Abo-Anteil aus." : "Trag die Dauer ein oder unter Auswertung → „Kaufen oder Abo?“ dein Lesetempo, dann rechne ich den Abo-Anteil aus.");
+  const monat = (w.hZeit || 0) + (w.eSeiten > 0 && w.eTempo > 0 ? w.eSeiten / w.eTempo : 0);
+  const basis = w.limit > 0 ? w.limit : monat;
+  if (!basis) return hinweis("Trag unter Auswertung → „Kaufen oder Abo?“ deine Hörzeit bzw. Seiten pro Monat ein.");
+  wege.forEach(x => x.eur = A * x.std / basis);
+  const hTxt = h => (Math.round(h * 10) / 10).toLocaleString("de-DE") + " h";
+  const row = (t, v) => `<div class="row"><span class="t">${t}</span><span class="v num">${esc(v)}</span></div>`;
+  const von = w.limit > 0 ? `${esc(hTxt(w.limit))} Limit` : `deinen ${esc(hTxt(monat))}`;
+  let h = `<div class="rows">` + wege.map(x => row(`Im Abo ${x.name} <span class="muted">· ${esc(hTxt(x.std))}${x.lese ? " Lesezeit" : ""} von ${von} im Monat</span>`, "ca. " + eur(x.eur))).join("")
+    + row("Kaufen", P > 0 ? eur(P) : "Preis oben eintragen") + `</div>`;
+  const best = wege.reduce((m, x) => x.eur < m.eur ? x : m);
+  let urteil = "";
+  if (P > 0) {
+    const d = P - best.eur, wie = wege.length > 1 ? ` ${best.name}` : "";
+    urteil = Math.abs(d) < 0.5 ? `<strong>Ungefähr gleich teuer</strong>`
+      : d > 0 ? `<strong>Im Abo${wie} ca. ${esc(eur(d))} günstiger</strong>` : `<strong>Kaufen ca. ${esc(eur(-d))} günstiger</strong>`;
+  } else if (wege.length > 1) urteil = `<span>Im Abo ist es ${best.name} günstiger.</span>`;
+  const warn = w.limit > 0 && best.std > w.limit ? `<span>Das Buch ist länger als dein Monatslimit und braucht mehr als einen Monat im Abo.</span>` : "";
+  el.innerHTML = h + (urteil || warn ? `<div class="ergebnis" style="margin-top:8px">${urteil}${warn}</div>` : "");
+}
+["#fSeiten", "#fDauer", "#fPrice"].forEach(s => $(s).addEventListener("input", buchRechner));
 document.querySelectorAll("[data-fic]").forEach(el => { el.outerHTML = ic(el.dataset.fic); });
 Object.values(RFELD).forEach(id => {
   $("#" + id).addEventListener("input", rechne);
@@ -1086,7 +1137,7 @@ $("#bulkApply").onclick = async () => {
   for (const id of ids) {
     const cur = byId(id); if (!cur) continue;
     const b = clone(cur);
-    if (f) b.format = f;
+    if (f) wechsleFormat(b, f);
     if (st && st !== b.status) {
       if (st === "done") { b.end = b.end || today(); if (b.total) { const rest = b.total - (b.pos||0); if (rest > 0) addLog(b, b.end, rest); b.pos = b.total; } }
       if (st === "reading") b.start = b.start || today();
@@ -1134,10 +1185,12 @@ function setFormFormat(k){
   fFormat = k;
   $("#fFormat").innerHTML = FKEYS.map(x => `<button type="button" data-ff="${x}" aria-pressed="${x===k}">${ic(x)}${FORMATS[x].label}</button>`).join("");
   const a = FORMATS[k].unit === "min";
-  $("#fTotalLbl").textContent = a ? "Dauer (h:mm)" : "Seiten gesamt";
-  $("#fTotal").placeholder = a ? "z. B. 9:45" : "z. B. 320";
+  // beide Angaben sind möglich; die zum Format passende trägt den Lesefortschritt, die andere ist Zusatzinfo
+  $("#fSeitenLbl").textContent = a ? "Seiten (Buchausgabe, optional)" : "Seiten gesamt";
+  $("#fDauerLbl").textContent = a ? "Dauer (h:mm)" : "Hörbuch-Dauer (h:mm, optional)";
   $("#fPosLbl").textContent = a ? "Gehört bis (h:mm)" : "Aktuell bei Seite";
   $("#fPos").placeholder = a ? "0:00" : "0";
+  buchRechner();
 }
 function setRating(n){ fRating = n; $("#fRate").innerHTML = [1,2,3,4,5].map(i => `<button type="button" data-rate="${i}" class="${i<=n?"on":""}" aria-label="${i} Sterne"><svg class="star"><use href="#i-star"/></svg></button>`).join(""); }
 function syncPosVisibility(){
@@ -1146,6 +1199,8 @@ function syncPosVisibility(){
   // Wunschliste: noch nicht gekauft, nicht begonnen – Kaufdatum, Lesedaten und Bewertung ausblenden
   $("#fBoughtWrap").hidden = wish; $("#fDatesWrap").hidden = wish || st === "want"; $("#fRateWrap").hidden = wish || st === "want";
   $("#fPriceLbl").textContent = wish ? "Preis (€, noch nicht gekauft)" : "Preis (€)";
+  $("#fAboWrap").hidden = st === "done" || st === "abandoned";
+  buchRechner();
 }
 function openForm(b){
   editing = b ? b.id : null; delArmed = false;
@@ -1161,7 +1216,8 @@ function openForm(b){
   setFormFormat(b?.format || "print");
   $("#fStatus").value = b?.status || "reading";
   const a = FORMATS[b?.format || "print"].unit === "min";
-  $("#fTotal").value = b?.total ? (a ? fmtHM(b.total) : b.total) : "";
+  const seiten = a ? b?.alt : b?.total, dauer = a ? b?.total : b?.alt;
+  $("#fSeiten").value = seiten || ""; $("#fDauer").value = dauer ? fmtHM(dauer) : "";
   $("#fPos").value = b?.pos ? (a ? fmtHM(b.pos) : b.pos) : "";
   $("#fStart").value = b?.start || (b ? "" : today()); $("#fEnd").value = b?.end || "";
   $("#fPrice").value = b?.price ? String(b.price).replace(".", ",") : ""; $("#fBought").value = b?.bought || "";
@@ -1187,7 +1243,10 @@ $("#form").addEventListener("submit", async ev => {
   { const sn = $("#fSeries").value.trim(), sno = parseFloat($("#fSeriesNo").value.replace(",", ".")) || 0, pm = title.match(SERIES_RE);
     const fromTitle = pm && pm[1].trim() === sn && parseFloat(pm[2].replace(",", ".")) === sno;
     if (sn && !fromTitle) { b.series = sn; if (sno > 0) b.seriesNo = sno; else delete b.seriesNo; } else { delete b.series; delete b.seriesNo; } }
-  b.total = parseTotal(fFormat, $("#fTotal").value);
+  { const seiten = parseTotal("print", $("#fSeiten").value), dauer = parseTotal("audio", $("#fDauer").value), isA = FORMATS[fFormat].unit === "min";
+    // Format von Seiten auf Hörzeit (oder umgekehrt) gewechselt: Position anteilig umrechnen
+    if (old && FORMATS[old.format].unit !== FORMATS[fFormat].unit && old.pos && old.total && old.alt) b.pos = Math.round(old.pos / old.total * old.alt);
+    b.total = isA ? dauer : seiten; b.alt = isA ? seiten : dauer; if (!b.alt) delete b.alt; }
   b.start = $("#fStart").value || ""; b.end = $("#fEnd").value || ""; b.rating = fRating || 0;
   b.price = parseEur($("#fPrice").value); b.bought = $("#fBought").value || (b.price && !old?.price ? today() : (old?.bought || ""));
   if (!b.price) { delete b.price; if (!$("#fBought").value) delete b.bought; }
@@ -1497,8 +1556,9 @@ function fromCSV(text){
   return rows.slice(1).map(r => {
     const end = normDate(v(r, c.end)), fmtRaw = v(r, c.format);
     const durRaw = v(r, c.dur), durMin = parseDuration(durRaw);
-    // a book with an audiobook duration is an audiobook, whatever the format column says
-    let format = durMin > 0 ? "audio" : normFormat(fmtRaw);
+    // a book with an audiobook duration is an audiobook – unless the format column names a paper/e-book that also has pages (then the duration is extra info)
+    const fmt0 = normFormat(fmtRaw), hatSeiten = (parseInt(v(r, c.pages)) || 0) > 0;
+    let format = durMin > 0 && !(fmt0 && fmt0 !== "audio" && hatSeiten) ? "audio" : fmt0;
     if (format !== "audio" && ((kuCol >= 0 && yes(v(r, kuCol))) || kuAnywhere(r))) format = "ku";
     const dur = v(r, c.dur);
     return { title: v(r, c.title), author: v(r, c.author), format, status: normStatus(v(r, c.status), end, normDate(v(r, c.start))), end, start: normDate(v(r, c.start)),
@@ -1534,7 +1594,7 @@ function fromLines(text){
 }
 function makeBook(p, fallbackFmt){
   const format = p.format || fallbackFmt;
-  const total = FORMATS[format].unit === "min" ? (p.minutes || 0) : (p.pages || 0);
+  const isA = FORMATS[format].unit === "min", total = isA ? (p.minutes || 0) : (p.pages || 0), alt = isA ? (p.pages || 0) : (p.minutes || 0);
   const b = {id: uid(), created: Date.now(), title: p.title, author: p.author || "", format, total, status: p.status || "want",
     start: p.start || "", end: p.status === "done" ? (p.end || "") : "", rating: p.rating || 0, log: [], pos: 0};
   if (okCover(p.cover)) b.cover = p.cover;
@@ -1542,6 +1602,7 @@ function makeBook(p, fallbackFmt){
   if (p.tags && p.tags.length) b.tags = p.tags;
   if (p.note) b.note = p.note;
   if (p.release) b.release = p.release;
+  if (alt) b.alt = alt;
   if (b.status === "done") { b.pos = total; if (total && b.end) b.log = spreadLog(b.start, b.end, total); }
   return b;
 }
@@ -1568,8 +1629,10 @@ function mergeBook(old, p, fallbackFmt){
   if (p.price > 0 && !(b.price > 0)) { b.price = p.price; if (b.status !== "wish") b.bought = p.bought || b.bought || b.start || b.end || ""; }
   if (!okCover(b.cover) && okCover(p.cover)) b.cover = p.cover;
   if (p.release && p.release !== b.release) b.release = p.release; // neuer Termin (z. B. verschoben) gilt
-  if (hasReading(old)) { if (!b.total && fresh.total && fresh.format === b.format) b.total = fresh.total; return b; }
-  b.format = fresh.format;
+  if (hasReading(old)) { if (!b.total && fresh.total && fresh.format === b.format) b.total = fresh.total;
+    if (!b.alt && FORMATS[fresh.format].unit === FORMATS[b.format].unit && fresh.alt) b.alt = fresh.alt; return b; }
+  wechsleFormat(b, fresh.format);
+  if (fresh.alt && !b.alt) b.alt = fresh.alt;
   if (fresh.total) b.total = fresh.total;
   if (p.status && p.status !== old.status && !(p.status === "wish" && old.status !== "wish")) {
     b.status = p.status;
@@ -1860,9 +1923,9 @@ function exportJson(){
   toast("Export gespeichert");
 }
 function exportCsv(){
-  const H = ["Titel","Autor","Format","Status","Seiten bzw. Minuten","Position","Begonnen","Beendet","Bewertung","Reihe","Band","Genres","Preis","Gekauft am","Notiz","Erscheinungsdatum"];
+  const H = ["Titel","Autor","Format","Status","Seiten bzw. Minuten","Position","Begonnen","Beendet","Bewertung","Reihe","Band","Genres","Preis","Gekauft am","Notiz","Erscheinungsdatum","Seiten","Dauer (h:mm)"];
   const rows = books.map(b => { const sr = seriesOf(b);
-    return [titleOnly(b), b.author||"", FORMATS[b.format]?.label||b.format, STATUS[b.status]||b.status, b.total||"", b.pos||"", b.start||"", b.end||"", b.rating||"", sr?.name||"", sr?.no||"", (b.tags||[]).join(", "), b.price ? String(b.price).replace(".", ",") : "", b.bought||"", b.note||"", b.release||""]; });
+    return [titleOnly(b), b.author||"", FORMATS[b.format]?.label||b.format, STATUS[b.status]||b.status, b.total||"", b.pos||"", b.start||"", b.end||"", b.rating||"", sr?.name||"", sr?.no||"", (b.tags||[]).join(", "), b.price ? String(b.price).replace(".", ",") : "", b.bought||"", b.note||"", b.release||"", (FORMATS[b.format]?.unit === "min" ? b.alt : b.total)||"", (d => d ? fmtHM(d) : "")(FORMATS[b.format]?.unit === "min" ? b.total : b.alt)]; });
   const csv = "\ufeff" + [H, ...rows].map(r => r.map(w => '"' + String(w ?? "").replace(/"/g, '""') + '"').join(";")).join("\n");
   herunterladen(csv, "lesespur-" + today() + ".csv", "text/csv");
 }
