@@ -92,11 +92,12 @@ label.dateiwahl input{position:absolute;inset:0;opacity:0;cursor:pointer}
     <span class="muted">Bücher sammeln, die du lesen möchtest. Der Kommentar ist freiwillig: warum, worum es geht oder wer es empfohlen hat.</span>
     <label class="feld">Titel<input type="text" id="wTitel" autocomplete="off" placeholder="z. B. Der Gesang der Flusskrebse"></label>
     <label class="feld">Autor:in (optional)<input type="text" id="wAutor" autocomplete="off"></label>
+    <label class="feld">Erscheinungsdatum (optional)<input type="date" id="wRelease"></label>
     <label class="feld">Kommentar (optional)<textarea id="wKommentar" maxlength="1000" style="min-height:70px" placeholder="z. B. Empfehlung von Anna, spielt in den Sümpfen von North Carolina"></textarea></label>
     <div class="row"><button type="button" id="wDazu"><svg class="sym"><use href="#i-plus"/></svg>Zur Liste</button></div>
     <div id="wListe" class="wliste"></div>
     <div id="wFertigZeile" hidden>
-      <label class="row muted" style="gap:6px;margin-bottom:8px"><input type="checkbox" id="wClaude" checked style="width:20px;height:20px"> Autor:in, Reihe und Genres von Claude ergänzen</label>
+      <label class="row muted" style="gap:6px;margin-bottom:8px"><input type="checkbox" id="wClaude" checked style="width:20px;height:20px"> Autor:in, Reihe, Genres und Erscheinungsdatum von Claude ergänzen</label>
       <div class="row"><button type="button" class="haupt" id="wLos"><svg class="sym"><use href="#i-spark"/></svg>Wunschliste fertig</button></div>
     </div>
     <div id="wStatus" class="status" hidden></div>
@@ -176,7 +177,7 @@ $("#eDatei").onchange = e => { eDatei = e.target.files[0] || null; $("#eDateiNam
 let erkannt = [], ctl = null;
 function prompt(text, fmt){
   return `Unten steht Text (oder ein Bild), aus dem eine Person Bücher in ihren Bücher-Tracker übernehmen will. Finde alle Bücher, die genannt werden.
-Antworte nur mit einem JSON-Array. Jedes Element: {"title": string, "author": string, "format": "print"|"kindle"|"ku"|"audio"|null, "status": "done"|"reading"|"paused"|"abandoned"|"want"|"wish"|null, "pages": number|null, "minutes": number|null, "end": "YYYY-MM-DD"|null, "start": "YYYY-MM-DD"|null, "rating": 1-5|null, "price": number|null, "tags": string[]}.
+Antworte nur mit einem JSON-Array. Jedes Element: {"title": string, "author": string, "format": "print"|"kindle"|"ku"|"audio"|null, "status": "done"|"reading"|"paused"|"abandoned"|"want"|"wish"|null, "pages": number|null, "minutes": number|null, "end": "YYYY-MM-DD"|null, "start": "YYYY-MM-DD"|null, "rating": 1-5|null, "price": number|null, "release": "YYYY-MM-DD"|null, "tags": string[]}. "release" ist das Erscheinungsdatum, nur wenn es im Text steht.
 "tags" sind 1–3 kurze deutsche Genre-Tags (z. B. Romance, Thriller, Krimi, Fantasy, Sachbuch, Jugendbuch, Klassiker), abgeleitet aus Titel und Autor, wenn du das Buch kennst, sonst [].
 "ku" = Kindle+ (früher Kindle Unlimited) oder Prime Reading, "audio" = Hörbuch (Audible), "want" = besessen aber ungelesen (auch "Regal", "TBR"), "wish" = Wunschliste. Begonnen aber nicht beendet = "reading". Lesefortschritt 100 % oder "gelesen" = "done".
 Gehört ein Buch zu einer Reihe, hänge sie an den Titel an, z. B. "Burn (The Pretenders #3)". Nur Angaben übernehmen, die im Text stehen; nichts erfinden, Unbekanntes ist null. Kein Buch gefunden: [].
@@ -212,7 +213,7 @@ $("#eLos").onclick = async () => {
       format: FORMATE[x.format] ? x.format : (fmt || null), status: STATUS[x.status] ? x.status : (datum(x.end) ? "done" : datum(x.start) ? "reading" : "want"),
       pages: Number(x.pages) > 0 ? Math.round(x.pages) : 0, minutes: Number(x.minutes) > 0 ? Math.round(x.minutes) : 0,
       start: datum(x.start), end: datum(x.end), rating: Math.max(0, Math.min(5, Math.round(Number(x.rating) || 0))),
-      price: Number(x.price) > 0 ? Math.round(x.price * 100) / 100 : 0, tags: tags(x.tags) }));
+      price: Number(x.price) > 0 ? Math.round(x.price * 100) / 100 : 0, release: datum(x.release), tags: tags(x.tags) }));
     status($("#eStatus"), erkannt.length ? `${erkannt.length} ${erkannt.length === 1 ? "Buch" : "Bücher"} erkannt. Bitte prüfen.` : "Kein Buch gefunden.", !erkannt.length);
     zeigeErkannt();
   } catch(e){ status($("#eStatus"), fehlerText(e), true); }
@@ -222,7 +223,7 @@ $("#eStop").onclick = () => ctl?.abort();
 function zeigeErkannt(){
   if (!erkannt.length) { $("#eErgebnis").innerHTML = ""; return; }
   $("#eErgebnis").innerHTML = `<div class="ergebnis"><div class="liste">${erkannt.map((b, i) => `<label class="buch"><input type="checkbox" data-e="${i}" checked><span><b>${esc(b.title)}</b>${b.author ? " · " + esc(b.author) : ""}
-    <small>${esc(FORMATE[b.format] || "Format offen")} · ${esc(STATUS[b.status])}${b.end ? " · beendet " + esc(b.end) : ""}${b.rating ? " · " + b.rating + " von 5" : ""}</small>
+    <small>${esc(FORMATE[b.format] || "Format offen")} · ${esc(STATUS[b.status])}${b.end ? " · beendet " + esc(b.end) : ""}${b.release ? " · erscheint " + esc(b.release) : ""}${b.rating ? " · " + b.rating + " von 5" : ""}</small>
     ${b.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}</span></label>`).join("")}</div>
     ${ausgabe("e")}</div>`;
   verbinde("e", () => ({art: "buecher", buecher: erkannt.filter((_, i) => $(`[data-e="${i}"]`)?.checked)}));
@@ -231,7 +232,7 @@ function zeigeErkannt(){
 /* ---------- Wunschliste ---------- */
 let wuensche = [], wFertig = [];
 function zeigeWuensche(){
-  $("#wListe").innerHTML = wuensche.map((w, i) => `<div class="wzeile"><span><b>${esc(w.title)}</b>${w.author ? " · " + esc(w.author) : ""}${w.note ? `<small>${esc(w.note)}</small>` : ""}</span>
+  $("#wListe").innerHTML = wuensche.map((w, i) => `<div class="wzeile"><span><b>${esc(w.title)}</b>${w.author ? " · " + esc(w.author) : ""}${w.release ? `<small>erscheint ${esc(w.release)}</small>` : ""}${w.note ? `<small>${esc(w.note)}</small>` : ""}</span>
     <button type="button" class="klein" data-wx="${i}" aria-label="${esc(w.title)} entfernen"><svg class="sym"><use href="#i-x"/></svg></button></div>`).join("");
   $("#wFertigZeile").hidden = !wuensche.length;
   $("#wListe").querySelectorAll("[data-wx]").forEach(b => b.onclick = () => { wuensche.splice(Number(b.dataset.wx), 1); zeigeWuensche(); });
@@ -239,8 +240,8 @@ function zeigeWuensche(){
 function wunschDazu(){
   const title = $("#wTitel").value.trim().slice(0, 200);
   if (!title) { status($("#wStatus"), "Bitte zuerst einen Titel eingeben.", true); $("#wTitel").focus(); return; }
-  wuensche.push({title, author: $("#wAutor").value.trim().slice(0, 200), note: $("#wKommentar").value.trim().slice(0, 1000)});
-  $("#wTitel").value = ""; $("#wAutor").value = ""; $("#wKommentar").value = "";
+  wuensche.push({title, author: $("#wAutor").value.trim().slice(0, 200), release: datum($("#wRelease").value), note: $("#wKommentar").value.trim().slice(0, 1000)});
+  $("#wTitel").value = ""; $("#wAutor").value = ""; $("#wRelease").value = ""; $("#wKommentar").value = "";
   status($("#wStatus"), ""); zeigeWuensche(); $("#wTitel").focus();
 }
 $("#wDazu").onclick = wunschDazu;
@@ -251,14 +252,14 @@ $("#wLos").onclick = async () => {
   wFertig = wuensche.map(w => ({...w, tags: []}));
   if ($("#wClaude").checked && sample) {
     $("#wLos").disabled = true; status($("#wStatus"), "Claude ergänzt Autor:in und Genres …");
-    const p = `Eine Person will diese Bücher auf ihre Wunschliste setzen. Ergänze für jedes Buch den vollständigen Titel, Autor:in und 1–3 kurze deutsche Genre-Tags (z. B. Romance, New Adult, Thriller, Krimi, Fantasy, Romantasy, Sachbuch, Jugendbuch, Klassiker).
+    const p = `Eine Person will diese Bücher auf ihre Wunschliste setzen. Ergänze für jedes Buch den vollständigen Titel, Autor:in, das Erscheinungsdatum ("release", YYYY-MM-DD, nur wenn du es sicher kennst, sonst null) und 1–3 kurze deutsche Genre-Tags (z. B. Romance, New Adult, Thriller, Krimi, Fantasy, Romantasy, Sachbuch, Jugendbuch, Klassiker).
 Gehört ein Buch zu einer Reihe, hänge sie an den Titel an, z. B. "Burn (The Pretenders #3)". Wenn du ein Buch nicht sicher kennst, lass Titel und Autor:in wie angegeben und setze nur vorsichtige Tags. Nichts erfinden.
-Antworte nur mit einem JSON-Objekt {"<nr>": {"title": string, "author": string, "tags": string[]}}.
+Antworte nur mit einem JSON-Objekt {"<nr>": {"title": string, "author": string, "release": "YYYY-MM-DD"|null, "tags": string[]}}.
 ${wuensche.map((w, i) => `${i} | ${w.title} | ${w.author}`).join("\n")}`;
     try {
       const res = await sample.json(p, {modelTier: "quick"});
       wFertig = wuensche.map((w, i) => { const r = res?.[i] || res?.[String(i)] || {};
-        return {...w, title: String(r.title || "").trim().slice(0, 200) || w.title, author: w.author || String(r.author || "").trim().slice(0, 200), tags: tags(r.tags)}; });
+        return {...w, title: String(r.title || "").trim().slice(0, 200) || w.title, author: w.author || String(r.author || "").trim().slice(0, 200), release: w.release || datum(r.release), tags: tags(r.tags)}; });
       status($("#wStatus"), "Fertig. Bitte kurz prüfen.");
     } catch(e){ status($("#wStatus"), fehlerText(e) + " Die Liste geht trotzdem, nur ohne Ergänzungen.", true); }
     $("#wLos").disabled = false;
@@ -267,9 +268,9 @@ ${wuensche.map((w, i) => `${i} | ${w.title} | ${w.author}`).join("\n")}`;
 };
 function zeigeWunschErgebnis(){
   $("#wErgebnis").innerHTML = `<div class="ergebnis"><div class="liste">${wFertig.map((b, i) => `<label class="buch"><input type="checkbox" data-w="${i}" checked><span><b>${esc(b.title)}</b>${b.author ? " · " + esc(b.author) : ""}
-    <small>Wunschliste</small>${b.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}${b.note ? `<span class="kommentar">${esc(b.note)}</span>` : ""}</span></label>`).join("")}</div>
+    <small>Wunschliste${b.release ? " · erscheint " + esc(b.release) : ""}</small>${b.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}${b.note ? `<span class="kommentar">${esc(b.note)}</span>` : ""}</span></label>`).join("")}</div>
     ${ausgabe("w")}</div>`;
-  verbinde("w", () => ({art: "wunsch", buecher: wFertig.filter((_, i) => $(`[data-w="${i}"]`)?.checked).map(b => ({title: b.title, author: b.author, status: "wish", tags: b.tags, ...(b.note ? {note: b.note} : {})}))}));
+  verbinde("w", () => ({art: "wunsch", buecher: wFertig.filter((_, i) => $(`[data-w="${i}"]`)?.checked).map(b => ({title: b.title, author: b.author, status: "wish", tags: b.tags, ...(b.release ? {release: b.release} : {}), ...(b.note ? {note: b.note} : {})}))}));
 }
 
 /* ---------- Genres ergänzen ---------- */

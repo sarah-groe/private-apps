@@ -115,6 +115,10 @@ form.sheet{padding:18px;display:flex;flex-direction:column;gap:14px}
 .field{display:flex;flex-direction:column;gap:5px;min-width:0}
 .field label,.flabel{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:500}
 .field textarea{border:1px solid var(--line);background:var(--eingabe);border-radius:8px;padding:9px 10px;width:100%;min-width:0;font:inherit;resize:vertical}
+.rel{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;background:var(--accent);color:var(--kindle-ink);border-radius:999px;padding:2px 9px}
+.rel .sym{width:14px;height:14px}
+.rechner .ergebnis{background:var(--ergebnis);border:1px solid #b9dfc0;border-radius:var(--r);padding:12px;display:flex;flex-direction:column;gap:6px}
+.rechner .ergebnis strong{font-size:18px}
 .note-b{font-size:13px;color:var(--muted);margin:4px 0 0;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .field input,.field select{border:1px solid var(--line);background:var(--eingabe);border-radius:8px;padding:9px 10px;width:100%;min-width:0}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -204,6 +208,7 @@ textarea.search{font:inherit}
   <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 15h18M9.5 4v16"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11A8 8 0 0 0 5.6 6.4M4 3v4.5h4.5"/><path d="M4 13a8 8 0 0 0 14.4 4.6M20 21v-4.5h-4.5"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/></symbol>
 </svg>
 
@@ -289,6 +294,33 @@ textarea.search{font:inherit}
       </div>
       <div class="rows" id="abos"></div>
     </div>
+    <div class="card rechner">
+      <div class="card-head"><h2>Kaufen oder Abo?</h2></div>
+      <p class="muted" style="margin:0">Für ein Abo mit Hörbüchern und E-Books wie Nextory. Felder mit „aus deinen Daten“ sind aus deiner Lesespur vorausgefüllt, du kannst sie überschreiben. Leeres Feld = wieder automatisch. Was du nicht nutzt, lässt du auf 0.</p>
+      <div class="grid2">
+        <div class="field"><label for="kPreis">Abo pro Monat (€)</label><input id="kPreis" inputmode="decimal" placeholder="z. B. 14,99"><span class="muted" id="kPreisH"></span></div>
+        <div class="field"><label for="kLimit">Stunden im Abo pro Monat</label><input id="kLimit" inputmode="decimal" placeholder="leer = unbegrenzt"><span class="muted" id="kLimitH"></span></div>
+      </div>
+      <h3 class="tag" style="color:var(--audio-ink);margin:4px 0 0"><span data-fic="audio"></span>Hörbücher</h3>
+      <div class="grid2">
+        <div class="field"><label for="kHZeit">Hörzeit pro Monat (h)</label><input id="kHZeit" inputmode="decimal" placeholder="z. B. 20"><span class="muted" id="kHZeitH"></span></div>
+        <div class="field"><label for="kHLaenge">Länge eines Hörbuchs (Ø h)</label><input id="kHLaenge" inputmode="decimal" placeholder="z. B. 10"><span class="muted" id="kHLaengeH"></span></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label for="kHKauf">Hörbuch kaufen (Ø €)</label><input id="kHKauf" inputmode="decimal" placeholder="z. B. 9,95"><span class="muted" id="kHKaufH"></span></div>
+        <div></div>
+      </div>
+      <h3 class="tag" style="color:var(--kindle-ink);margin:4px 0 0"><span data-fic="kindle"></span>E-Books</h3>
+      <div class="grid2">
+        <div class="field"><label for="kESeiten">Seiten pro Monat</label><input id="kESeiten" inputmode="numeric" placeholder="z. B. 1200"><span class="muted" id="kESeitenH"></span></div>
+        <div class="field"><label for="kEBuch">Seiten eines Buchs (Ø)</label><input id="kEBuch" inputmode="numeric" placeholder="z. B. 350"><span class="muted" id="kEBuchH"></span></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label for="kEKauf">E-Book kaufen (Ø €)</label><input id="kEKauf" inputmode="decimal" placeholder="z. B. 5,99"><span class="muted" id="kEKaufH"></span></div>
+        <div class="field"><label for="kETempo">Lesetempo (Seiten pro h)</label><input id="kETempo" inputmode="numeric" placeholder="z. B. 40"><span class="muted" id="kETempoH"></span></div>
+      </div>
+      <div id="kOut"></div>
+    </div>
     <div class="card">
       <h2 id="listTitle">Beendet</h2>
       <div class="rows" id="periodList"></div>
@@ -307,6 +339,7 @@ textarea.search{font:inherit}
     <div class="field"><label for="fTags">Genre / Tags</label><input id="fTags" list="tagList" autocomplete="off" placeholder="z. B. Romance, New Adult, Thriller"><datalist id="tagList"></datalist></div>
     <div class="field"><label for="fNote">Notiz</label><textarea id="fNote" rows="2" maxlength="1000" placeholder="z. B. warum du es lesen willst, worum es geht, wer es empfohlen hat"></textarea></div>
     <div class="grid2"><div class="field"><label for="fSeries">Reihe</label><input id="fSeries" list="seriesList" autocomplete="off" placeholder="z. B. The Pretenders"><datalist id="seriesList"></datalist></div><div class="field"><label for="fSeriesNo">Band Nr.</label><input id="fSeriesNo" inputmode="decimal" placeholder="z. B. 2"></div></div>
+    <div class="field"><label for="fRelease">Erscheinungsdatum</label><input id="fRelease" type="date"></div>
     <div class="field"><span class="flabel">Cover</span>
       <div class="coverrow">
         <div class="coverbox" id="coverBox" tabindex="0" role="button" aria-label="Coverbild wählen">Bild hierher ziehen</div>
@@ -681,7 +714,7 @@ function bookHTML(b){
   }
   return `<article class="book" data-open="${esc(b.id)}" tabindex="0" aria-label="${esc(titleOnly(b))} – öffnen zum Bearbeiten">${coverHTML(b)}<div class="book-main">
     <div class="book-head">${ui.bulk ? `<input type="checkbox" class="sel" data-sel="${esc(b.id)}" ${selected.has(b.id) ? "checked" : ""} aria-label="${esc(b.title)} auswählen">` : ""}<div style="min-width:0;flex:1"><div class="book-title">${esc(titleOnly(b))}</div>
-      <div class="book-meta">${b.author ? `<span>${esc(b.author)}</span>` : ""}<span class="tag" style="color:${f.ink}">${ic(b.format)}${f.label}</span>${b.total ? `<span class="num">${f.unit === "min" ? esc(fmtHM(b.total)) + " h" : nf(b.total) + " S."}</span>` : ""}${b.sample ? `<span class="muted">Beispiel</span>` : ""}${ui.series ? `<span class="muted">· ${esc(STATUS[b.status] || "")}</span>` : ""}</div>${seriesPill(b)}${(b.tags||[]).length ? `<div class="tags">${b.tags.map(t => `<span class="gtag">${esc(t)}</span>`).join("")}</div>` : ""}${b.note ? `<p class="note-b">${esc(b.note)}</p>` : ""}</div>
+      <div class="book-meta">${b.author ? `<span>${esc(b.author)}</span>` : ""}<span class="tag" style="color:${f.ink}">${ic(b.format)}${f.label}</span>${b.total ? `<span class="num">${f.unit === "min" ? esc(fmtHM(b.total)) + " h" : nf(b.total) + " S."}</span>` : ""}${b.release && b.release > today() ? `<span class="rel"><svg class="sym"><use href="#i-calendar"/></svg>erscheint am ${esc(fmtDate(b.release))}</span>` : ""}${b.sample ? `<span class="muted">Beispiel</span>` : ""}${ui.series ? `<span class="muted">· ${esc(STATUS[b.status] || "")}</span>` : ""}</div>${seriesPill(b)}${(b.tags||[]).length ? `<div class="tags">${b.tags.map(t => `<span class="gtag">${esc(t)}</span>`).join("")}</div>` : ""}${b.note ? `<p class="note-b">${esc(b.note)}</p>` : ""}</div>
       <button class="edit" type="button" data-edit="${esc(b.id)}">Bearbeiten</button></div>
     ${detail}</div></article>`;
 }
@@ -716,7 +749,8 @@ function renderList(){
   const groups = [
     ["reading","Lese gerade", (a,b) => lastActivity(b).localeCompare(lastActivity(a))],
     ["want","Bücherregal", (a,b) => ((b.format === "ku") - (a.format === "ku")) || (b.created||0)-(a.created||0)], // Kindle+ zuerst: kann auslaufen
-    ["wish","Wunschliste", (a,b) => (b.created||0)-(a.created||0)],
+    ["wish","Wunschliste", (a,b) => { const t = today(), ka = a.release > t ? a.release : "", kb = b.release > t ? b.release : ""; // bald erscheinende zuerst, nächster Termin oben
+      return (!!kb - !!ka) || ka.localeCompare(kb) || (b.created||0)-(a.created||0); }],
     ["done","Gelesen", (a,b) => (b.end||"").localeCompare(a.end||"")],
     ["abandoned","Abgebrochen", (a,b) => (b.quitAt||"").localeCompare(a.quitAt||"")],
   ];
@@ -872,6 +906,7 @@ function renderStats(){
       : `<div class="muted">In diesem Zeitraum noch kein Buch beendet.</div>`;
   }
   renderCosts(from, to, fin);
+  renderRechner();
 }
 
 /* ---------- costs: book prices + subscriptions ---------- */
@@ -934,6 +969,93 @@ document.addEventListener("click", async ev => {
   if (aboDelArm !== i) { aboDelArm = i; renderStats(); return; }
   aboDelArm = -1; const s = clone(settings); s.abos.splice(i, 1);
   try { await store.saveSettings(s); toast("Abo gelöscht"); } catch(e){ toast("Löschen fehlgeschlagen."); }
+});
+
+/* ---------- Rechner: kaufen oder Abo (z. B. Nextory, Hörbücher und E-Books) ---------- */
+const RFELD = {preis:"kPreis", limit:"kLimit", hZeit:"kHZeit", hLaenge:"kHLaenge", hKauf:"kHKauf", eSeiten:"kESeiten", eBuch:"kEBuch", eKauf:"kEKauf", eTempo:"kETempo"};
+// Zahl aus „12,5“ oder Stunden aus „12:30“
+const parseZahl = s => { s = String(s ?? "").trim(); if (!s) return null;
+  const m = s.match(/^(\d+):(\d{1,2})$/); if (m) return Number(m[1]) + Number(m[2]) / 60;
+  const v = parseFloat(s.replace(/[^\d,.]/g, "").replace(",", ".")); return isFinite(v) && v >= 0 ? v : null; };
+const zahlTxt = v => v == null ? "" : String(Math.round(v * 100) / 100).replace(".", ",");
+function rechnerAuto(){
+  const avg = (arr, f) => arr.reduce((s, b) => s + f(b), 0) / arr.length;
+  const aud = books.filter(b => b.format === "audio"), seit = b => FORMATS[b.format].unit === "pages";
+  const abo = (Array.isArray(settings.abos) ? settings.abos : []).find(a => a.kind === "audio" && !a.to);
+  const hPreis = aud.filter(b => b.price > 0), hLang = aud.filter(b => b.total > 0);
+  const ePreis = books.filter(b => (b.format === "kindle" || b.format === "print") && b.price > 0), eLang = books.filter(b => seit(b) && b.total > 0);
+  const bis = today(), ent = entries(addDays(bis, -182), bis);
+  const min6 = ent.filter(e => e.b.format === "audio").reduce((s, e) => s + e.a, 0);
+  const pEnt = ent.filter(e => seit(e.b)), s6 = pEnt.reduce((s, e) => s + e.a, 0);
+  const gest = books.flatMap(b => seit(b) ? (b.log || []).filter(l => l.t > 0 && l.a > 0) : []);
+  const tSeiten = gest.reduce((s, l) => s + l.a, 0), tMin = gest.reduce((s, l) => s + l.t, 0);
+  return {
+    preis: abo ? {v: abo.price, h: `aus deinem Abo „${abo.name}“`} : null,
+    hZeit: min6 ? {v: min6 / 6 / 60, h: "aus deinen Daten (Ø der letzten 6 Monate)"} : null,
+    hLaenge: hLang.length ? {v: avg(hLang, b => b.total) / 60, h: `aus deinen Daten (${hLang.length} Hörbücher)`} : null,
+    hKauf: hPreis.length ? {v: avg(hPreis, b => b.price), h: `aus deinen Daten (${hPreis.length} Hörbücher mit Preis)`} : null,
+    eSeiten: s6 ? {v: Math.round(s6 / 6), h: "aus deinen Daten (alle Bücher, Ø der letzten 6 Monate)"} : null,
+    eBuch: eLang.length ? {v: Math.round(avg(eLang, b => b.total)), h: `aus deinen Daten (${eLang.length} Bücher)`} : null,
+    eKauf: ePreis.length ? {v: avg(ePreis, b => b.price), h: `aus deinen Daten (${ePreis.length} gekaufte Bücher)`} : null,
+    eTempo: tMin >= 60 ? {v: Math.round(tSeiten / tMin * 60), h: "aus deinen Daten (Lese-Timer)"} : null,
+  };
+}
+function rechnerWerte(){
+  const auto = rechnerAuto(), w = {};
+  for (const k in RFELD) { const v = parseZahl($("#" + RFELD[k]).value); w[k] = v ?? auto[k]?.v ?? null; }
+  return w;
+}
+function renderRechner(){
+  const auto = rechnerAuto(), r = settings.rechner || {};
+  for (const k in RFELD) {
+    const el = $("#" + RFELD[k]), eigen = r[k] != null;
+    if (document.activeElement !== el) el.value = zahlTxt(eigen ? r[k] : auto[k]?.v ?? null);
+    $("#" + RFELD[k] + "H").textContent = !eigen && auto[k] ? auto[k].h : "";
+  }
+  rechne();
+}
+function rechne(){
+  const w = rechnerWerte(), A = w.preis, lim = w.limit, out = $("#kOut");
+  const H = w.hZeit || 0, S = w.eSeiten || 0;
+  const hFehlt = H > 0 && !(w.hLaenge > 0 && w.hKauf > 0), eFehlt = S > 0 && !(w.eBuch > 0 && w.eKauf > 0);
+  if (!(A > 0) || (!H && !S) || hFehlt || eFehlt) {
+    out.innerHTML = `<div class="muted">Trag den Abo-Preis und deine Hörzeit und/oder Seiten pro Monat ein, jeweils mit Länge und Kaufpreis. Dann siehst du hier, was sich mehr lohnt.</div>`; return; }
+  const tempo = w.eTempo > 0 ? w.eTempo : 0;
+  if (lim > 0 && S > 0 && !tempo) { out.innerHTML = `<div class="muted">Für das Stundenlimit brauche ich dein Lesetempo (Seiten pro Stunde), damit ich die Seiten in Lesezeit umrechnen kann.</div>`; return; }
+  const nH = H ? H / w.hLaenge : 0, nE = S ? S / w.eBuch : 0;
+  const kH = nH * (w.hKauf || 0), kE = nE * (w.eKauf || 0), kauf = kH + kE;
+  const stunden = H + (tempo ? S / tempo : 0);
+  // über dem Limit: der Anteil, der nicht ins Abo passt, wird als gekauft gerechnet
+  const rest = lim > 0 ? Math.max(0, stunden - lim) : 0, abo = A + (stunden ? rest / stunden * kauf : 0);
+  const diff = kauf - abo;
+  const hTxt = h => (Math.round(h * 10) / 10).toLocaleString("de-DE") + " h";
+  const bTxt = x => (Math.round(x * 10) / 10).toLocaleString("de-DE");
+  const row = (t, v) => `<div class="row"><span class="t">${t}</span><span class="v num">${esc(v)}</span></div>`;
+  let h = `<div class="rows">`;
+  if (H) h += row(`Hörbücher kaufen <span class="muted">· ca. ${bTxt(nH)} × ${esc(eur(w.hKauf))}</span>`, eur(kH) + " / Monat");
+  if (S) h += row(`E-Books kaufen <span class="muted">· ca. ${bTxt(nE)} × ${esc(eur(w.eKauf))}</span>`, eur(kE) + " / Monat");
+  if (H && S) h += row("Kaufen gesamt", eur(kauf) + " / Monat");
+  h += row(`Abo${rest > 0 ? ` <span class="muted">· + ${esc(hTxt(rest))} über dem Limit gekauft</span>` : ""}`, eur(abo) + " / Monat") + `</div>`;
+  let urteil;
+  if (Math.abs(diff) < 0.5) urteil = `<strong>Ungefähr gleich teuer</strong>`;
+  else if (diff > 0) urteil = `<strong>Das Abo lohnt sich: ca. ${esc(eur(diff))} weniger im Monat</strong><span>Das sind ca. ${esc(eur(diff * 12))} im Jahr.</span>`;
+  else urteil = `<strong>Kaufen ist günstiger: ca. ${esc(eur(-diff))} weniger im Monat</strong><span>Das sind ca. ${esc(eur(-diff * 12))} im Jahr.</span>`;
+  const ab = [];
+  if (w.hKauf > 0 && w.hLaenge > 0) ab.push(`${bTxt(A / w.hKauf)} Hörbüchern (${esc(hTxt(A / w.hKauf * w.hLaenge))})`);
+  if (w.eKauf > 0 && w.eBuch > 0) ab.push(`${bTxt(A / w.eKauf)} E-Books (${nf(A / w.eKauf * w.eBuch)} Seiten)`);
+  let schwelle = `Das Abo lohnt sich, sobald das Gekaufte mehr als ${esc(eur(A))} im Monat kosten würde${ab.length ? `, also z. B. ab ca. ${ab.join(" oder ")} im Monat` : ""}.`;
+  if (lim > 0 && stunden && lim / stunden * kauf < A && lim < stunden) schwelle += ` Mit dem Limit von ${esc(hTxt(lim))} bekommst du aber nur Bücher für ca. ${esc(eur(lim / stunden * kauf))} über das Abo.`;
+  const warn = rest > 0 ? `<span>Du brauchst ca. ${esc(hTxt(stunden))} im Monat${S && tempo ? ` (Seiten in Lesezeit umgerechnet)` : ""}, das Abo deckt ${esc(hTxt(lim))}. Den Rest habe ich als gekauft gerechnet. Ein größerer Tarif kann günstiger sein.</span>` : "";
+  out.innerHTML = h + `<div class="ergebnis" style="margin-top:10px">${urteil}<span>${schwelle}</span>${warn}</div>`;
+}
+document.querySelectorAll("[data-fic]").forEach(el => { el.outerHTML = ic(el.dataset.fic); });
+Object.values(RFELD).forEach(id => {
+  $("#" + id).addEventListener("input", rechne);
+  $("#" + id).addEventListener("change", async () => {
+    const s = clone(settings); s.rechner = {...(s.rechner || {})};
+    for (const k in RFELD) if (RFELD[k] === id) { const v = parseZahl($("#" + id).value); if (v == null) delete s.rechner[k]; else s.rechner[k] = v; }
+    try { await store.saveSettings(s); } catch(e){ toast("Speichern fehlgeschlagen."); }
+  });
 });
 
 /* ---------- bulk edit ---------- */
@@ -1031,6 +1153,7 @@ function openForm(b){
   $("#fTitle").value = b?.title || ""; $("#fAuthor").value = b?.author || "";
   $("#fTags").value = (b?.tags || []).join(", ");
   $("#fNote").value = b?.note || "";
+  $("#fRelease").value = b?.release || "";
   const bs = b ? seriesOf(b) : null;
   $("#fSeries").value = bs?.name || ""; $("#fSeriesNo").value = bs?.no ? String(bs.no).replace(".", ",") : "";
   $("#seriesList").innerHTML = allSeries().map(s => `<option value="${esc(s.name)}">`).join("");
@@ -1060,6 +1183,7 @@ $("#form").addEventListener("submit", async ev => {
   b.title = title; b.author = $("#fAuthor").value.trim(); b.format = fFormat;
   b.tags = cleanTags($("#fTags").value.split(/[,;]/)); if (!b.tags.length) delete b.tags;
   b.note = $("#fNote").value.trim().slice(0, 1000); if (!b.note) delete b.note;
+  b.release = $("#fRelease").value || ""; if (!b.release) delete b.release;
   { const sn = $("#fSeries").value.trim(), sno = parseFloat($("#fSeriesNo").value.replace(",", ".")) || 0, pm = title.match(SERIES_RE);
     const fromTitle = pm && pm[1].trim() === sn && parseFloat(pm[2].replace(",", ".")) === sno;
     if (sn && !fromTitle) { b.series = sn; if (sno > 0) b.seriesNo = sno; else delete b.seriesNo; } else { delete b.series; delete b.seriesNo; } }
@@ -1311,6 +1435,8 @@ function parseDuration(s){
   if (!isFinite(n) || n <= 0) return 0;
   return n <= 48 ? Math.round(n*60) : Math.round(n); // small number = hours, large = minutes
 }
+// Erscheinungsdatum: nur ein ganzes Datum, ein reines Jahr wäre sonst der 31.12.
+const relDate = s => /^\d{4}-\d{2}-\d{2}$/.test(normDate(s)) && !/^\s*\d{4}\s*$/.test(String(s||"")) ? normDate(s) : "";
 function normDate(s){
   s = String(s||"").trim(); if (!s) return "";
   let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/); if (m) return `${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`;
@@ -1352,6 +1478,7 @@ function fromCSV(text){
     genre: col("genre","genres","kategorie","category","categories","subjects","themen"),
     price: col("purchase price","kaufpreis","preis","price","betrag","kosten"), bought: col("gekauft am","kaufdatum","gekauft","purchase date","order date","bestelldatum"),
     status: col("exclusive shelf","read status","lesestatus","status","bookshelf","bücherregal","regal","shelf","liste","list","kategorie","sammlung","collection"), end: col("date read","date finished","finished","beendet","gelesen am","ende","end date","completed","abgeschlossen"),
+    release: col("erscheinungsdatum","erscheint am","erscheint","release date","releasedatum","release","publication date","date published","veröffentlicht"),
     start: col("date started","started","begonnen","angefangen","start date","start"), rating: col("my rating","rating","bewertung","sterne"),
     dur: head.findIndex(h => /duration|dauer|laufzeit|hörzeit|spielzeit|listening length|^länge$|^length$/.test(h)),
   };
@@ -1376,7 +1503,7 @@ function fromCSV(text){
     const dur = v(r, c.dur);
     return { title: v(r, c.title), author: v(r, c.author), format, status: normStatus(v(r, c.status), end, normDate(v(r, c.start))), end, start: normDate(v(r, c.start)),
       pages: parseInt(v(r, c.pages)) || 0, minutes: durMin, rating: Math.max(0, Math.min(5, parseInt(v(r, c.rating)) || 0)),
-      price: parseEur(v(r, c.price)), bought: normDate(v(r, c.bought)),
+      price: parseEur(v(r, c.price)), bought: normDate(v(r, c.bought)), release: relDate(v(r, c.release)),
       tags: cleanTags([...v(r, c.genre).split(/[,;|\/]/), ...tagCols.filter(i => i !== c.genre).flatMap(i => String(r[i] ?? "").split(/[,;|]/))]) };
   }).filter(p => p.title);
 }
@@ -1384,7 +1511,7 @@ async function askClaude(text){
   if (!sampleFn) return null;
   impCtl = new AbortController();
   const prompt = `Unten steht Text aus einer Datei, die eine Person in ihren Bücher-Tracker importieren will. Finde alle Bücher, die im Text genannt werden, und gib sie zurück.
-Antworte nur mit einem JSON-Array. Jedes Element: {"title": string, "author": string, "format": "print"|"kindle"|"ku"|"audio"|null, "status": "done"|"reading"|"paused"|"abandoned"|"want"|"wish"|null, "pages": number|null, "durationMinutes": number|null, "finished": "YYYY-MM-DD"|null, "started": "YYYY-MM-DD"|null, "rating": 1-5|null, "price": number|null, "genres": string[]}. "genres" sind 1–3 kurze deutsche Genre-Begriffe, nur wenn im Text genannt. "price" ist der Kaufpreis in Euro, falls angegeben.
+Antworte nur mit einem JSON-Array. Jedes Element: {"title": string, "author": string, "format": "print"|"kindle"|"ku"|"audio"|null, "status": "done"|"reading"|"paused"|"abandoned"|"want"|"wish"|null, "pages": number|null, "durationMinutes": number|null, "finished": "YYYY-MM-DD"|null, "started": "YYYY-MM-DD"|null, "rating": 1-5|null, "price": number|null, "release": "YYYY-MM-DD"|null, "genres": string[]}. "release" ist das Erscheinungsdatum, nur wenn es im Text steht. "genres" sind 1–3 kurze deutsche Genre-Begriffe, nur wenn im Text genannt. "price" ist der Kaufpreis in Euro, falls angegeben.
 "ku" = Kindle Unlimited, "audio" = Hörbuch, "want" = besessen aber ungelesen (auch "Bookshelf", "Regal", "TBR"), "wish" = Wunschliste (auch "Wishlist"). Begonnen aber nicht beendet = "reading". Gehört ein Buch zu einer Reihe, hänge sie an den Titel an, z. B. "Burn (The Pretenders #3)". Nur Angaben übernehmen, die im Text stehen; nichts erfinden, Unbekanntes ist null. Kein Buch gefunden: [].
 Beispiel: [{"title":"Momo","author":"Michael Ende","format":"print","status":"done","pages":304,"durationMinutes":null,"finished":"2025-03-02","started":null,"rating":5}]
 
@@ -1397,7 +1524,7 @@ ${text.slice(0, 90000)}`;
     return { title: x.title.trim().slice(0, 200), author: String(x.author || "").trim().slice(0, 200), format: FORMATS[x.format] ? x.format : null,
       status: STATUS[x.status] ? x.status : (end ? "done" : normDate(x.started) ? "reading" : "want"), end, start: normDate(x.started),
       pages: Number(x.pages) > 0 ? Math.round(x.pages) : 0, minutes: Number(x.durationMinutes) > 0 ? Math.round(x.durationMinutes) : 0,
-      rating: Math.max(0, Math.min(5, Math.round(Number(x.rating) || 0))), price: Number(x.price) > 0 ? Math.round(x.price*100)/100 : 0, bought: "", tags: cleanTags(Array.isArray(x.genres) ? x.genres : []) };
+      rating: Math.max(0, Math.min(5, Math.round(Number(x.rating) || 0))), price: Number(x.price) > 0 ? Math.round(x.price*100)/100 : 0, bought: "", release: relDate(x.release), tags: cleanTags(Array.isArray(x.genres) ? x.genres : []) };
   });
 }
 function fromLines(text){
@@ -1414,6 +1541,7 @@ function makeBook(p, fallbackFmt){
   if (p.price > 0) { b.price = p.price; if (b.status !== "wish") b.bought = p.bought || b.start || b.end || ""; }
   if (p.tags && p.tags.length) b.tags = p.tags;
   if (p.note) b.note = p.note;
+  if (p.release) b.release = p.release;
   if (b.status === "done") { b.pos = total; if (total && b.end) b.log = spreadLog(b.start, b.end, total); }
   return b;
 }
@@ -1439,6 +1567,7 @@ function mergeBook(old, p, fallbackFmt){
   if (p.note && !(b.note || "").includes(p.note)) b.note = ((b.note ? b.note + "\n" : "") + p.note).slice(0, 1000);
   if (p.price > 0 && !(b.price > 0)) { b.price = p.price; if (b.status !== "wish") b.bought = p.bought || b.bought || b.start || b.end || ""; }
   if (!okCover(b.cover) && okCover(p.cover)) b.cover = p.cover;
+  if (p.release && p.release !== b.release) b.release = p.release; // neuer Termin (z. B. verschoben) gilt
   if (hasReading(old)) { if (!b.total && fresh.total && fresh.format === b.format) b.total = fresh.total; return b; }
   b.format = fresh.format;
   if (fresh.total) b.total = fresh.total;
@@ -1731,9 +1860,9 @@ function exportJson(){
   toast("Export gespeichert");
 }
 function exportCsv(){
-  const H = ["Titel","Autor","Format","Status","Seiten bzw. Minuten","Position","Begonnen","Beendet","Bewertung","Reihe","Band","Genres","Preis","Gekauft am","Notiz"];
+  const H = ["Titel","Autor","Format","Status","Seiten bzw. Minuten","Position","Begonnen","Beendet","Bewertung","Reihe","Band","Genres","Preis","Gekauft am","Notiz","Erscheinungsdatum"];
   const rows = books.map(b => { const sr = seriesOf(b);
-    return [titleOnly(b), b.author||"", FORMATS[b.format]?.label||b.format, STATUS[b.status]||b.status, b.total||"", b.pos||"", b.start||"", b.end||"", b.rating||"", sr?.name||"", sr?.no||"", (b.tags||[]).join(", "), b.price ? String(b.price).replace(".", ",") : "", b.bought||"", b.note||""]; });
+    return [titleOnly(b), b.author||"", FORMATS[b.format]?.label||b.format, STATUS[b.status]||b.status, b.total||"", b.pos||"", b.start||"", b.end||"", b.rating||"", sr?.name||"", sr?.no||"", (b.tags||[]).join(", "), b.price ? String(b.price).replace(".", ",") : "", b.bought||"", b.note||"", b.release||""]; });
   const csv = "\ufeff" + [H, ...rows].map(r => r.map(w => '"' + String(w ?? "").replace(/"/g, '""') + '"').join(";")).join("\n");
   herunterladen(csv, "lesespur-" + today() + ".csv", "text/csv");
 }
@@ -1744,7 +1873,7 @@ function helferListe(d){
     format: FORMATS[x.format] ? x.format : null, status: STATUS[x.status] ? x.status : "want",
     start: /^\d{4}-\d{2}-\d{2}$/.test(x.start) ? x.start : "", end: /^\d{4}-\d{2}-\d{2}$/.test(x.end) ? x.end : "",
     pages: Number(x.pages) > 0 ? Math.round(x.pages) : 0, minutes: Number(x.minutes) > 0 ? Math.round(x.minutes) : 0,
-    rating: Math.max(0, Math.min(5, Math.round(Number(x.rating) || 0))), price: Number(x.price) > 0 ? Math.round(x.price * 100) / 100 : 0, bought: "",
+    rating: Math.max(0, Math.min(5, Math.round(Number(x.rating) || 0))), price: Number(x.price) > 0 ? Math.round(x.price * 100) / 100 : 0, bought: "", release: relDate(x.release),
     tags: cleanTags(Array.isArray(x.tags) ? x.tags.map(String) : []),
     note: typeof x.note === "string" ? x.note.trim().slice(0, 1000) : "" }));
 }
