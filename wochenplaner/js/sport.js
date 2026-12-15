@@ -393,14 +393,17 @@ function buildSteps(i){
 function startPlayer(i){
   R={i,steps:buildSteps(i),idx:0,left:0,act:0,run:true,total:0,done:new Set(),f:null,cnt:0};
   pl.hidden=false;document.body.style.overflow='hidden';enter(0);
-  clearInterval(iv);iv=setInterval(tick,250);beep(880,.25);
+  clearInterval(iv);R.last=performance.now();iv=setInterval(tick,250);beep(880,.25);
   try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(x=>{wl=x}).catch(()=>{})}catch(_){}
 }
 function enter(x){if(x>=R.steps.length){finish();return}R.idx=x;const s=R.steps[x];R.left=s.ty==='rest'||s.timed?s.sec:0;R.act=0;R.cnt=0;playerT=0;R.run=true;renderP(true)}
+/* Zeit nach der echten Uhr, nicht nach Takten: Browser drosseln Timer im Hintergrund
+   (z. B. Safari-Web-App im Dock), dann würde der Countdown stehen bleiben. */
 function tick(){
-  if(!R||!R.run||R.fin)return;const s=R.steps[R.idx];if(!s)return;
-  R.total+=.25;R.act+=.25;playerT=R.act;
-  if(s.ty==='rest'||s.timed){const b=Math.ceil(R.left);R.left-=.25;const a=Math.ceil(R.left);if(a!==b&&a<=3&&a>0)beep(660,.08);if(R.left<=0){beep(s.ty==='rest'?880:440,.3);next();return}}
+  const now=performance.now(),dt=R&&R.last?Math.min((now-R.last)/1000,600):0;if(R)R.last=now;
+  if(!R||!R.run||R.fin||dt<=0)return;const s=R.steps[R.idx];if(!s)return;
+  R.total+=dt;R.act+=dt;playerT=R.act;
+  if(s.ty==='rest'||s.timed){const b=Math.ceil(R.left);R.left-=dt;const a=Math.ceil(R.left);if(a!==b&&a<=3&&a>0)beep(660,.08);if(R.left<=0){beep(s.ty==='rest'?880:440,.3);next();return}}
   else{const c=Math.min(s.reps,Math.floor(R.act/(M[s.e[5]]||M.walk).t));if(c!==R.cnt){R.cnt=c;beep(c>=s.reps?990:520,c>=s.reps?.3:.05)}}
   updP();
 }
@@ -446,6 +449,7 @@ function askClose(){if(!R)return;if(R.fin){saveRun();return}R.run=false;updP();$
 $('spClose').addEventListener('click',askClose);
 $('spcNo').addEventListener('click',()=>{$('spConf').hidden=true;R.run=true;updP()});
 $('spcYes').addEventListener('click',()=>{if(R.done.size)saveRun();else closeP()});
+for(const ev of['visibilitychange','focus','pageshow'])(ev==='visibilitychange'?document:window).addEventListener(ev,()=>{if(R&&!document.hidden)tick()});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!ov.hidden)closeDlg();else if(!pl.hidden)askClose()});
 
 /* ---------- Ereignisse ---------- */
