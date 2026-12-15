@@ -1070,32 +1070,27 @@ function rechnerBasis(){
 }
 function buchRechner(){
   const el = $("#fAbo"); if (!el) return;
-  const w = rechnerBasis(), A = w.preis;
-  const seiten = parseTotal("print", $("#fSeiten").value), dauer = parseTotal("audio", $("#fDauer").value), P = parseEur($("#fPrice").value);
+  const w = rechnerBasis(), A = w.preis, st = $("#fStatus").value;
+  const dauer = parseTotal("audio", $("#fDauer").value), P = parseEur($("#fPrice").value);
+  // nur mit Hörbuch-Dauer rechnen, sonst ausblenden
+  $("#fAboWrap").hidden = !dauer || st === "done" || st === "abandoned";
+  if (!dauer) { el.innerHTML = ""; return; }
   const hinweis = t => { el.innerHTML = `<div class="muted">${t}</div>`; };
-  if (!(A > 0)) return hinweis("Trag unter Auswertung → „Kaufen oder Abo?“ deinen Abo-Preis ein, dann siehst du hier, ob sich dieses Buch im Abo lohnt.");
-  // unabhängig vom Format: mit Dauer als Hörbuch, mit Seiten als E-Book (über das Lesetempo) – sind beide da, zeigt er beide Wege
-  const wege = [];
-  if (dauer) wege.push({name: "als Hörbuch", std: dauer / 60});
-  if (seiten && w.eTempo > 0) wege.push({name: "als E-Book", std: seiten / w.eTempo, lese: true});
-  if (!wege.length) return hinweis(!seiten ? "Trag die Dauer oder die Seiten ein, dann rechne ich den Abo-Anteil aus." : "Trag die Dauer ein oder unter Auswertung → „Kaufen oder Abo?“ dein Lesetempo, dann rechne ich den Abo-Anteil aus.");
+  if (!(A > 0)) return hinweis("Trag unter Auswertung → „Kaufen oder Abo?“ deinen Abo-Preis ein, dann siehst du hier, ob sich dieses Hörbuch im Abo lohnt.");
+  const std = dauer / 60;
   const monat = (w.hZeit || 0) + (w.eSeiten > 0 && w.eTempo > 0 ? w.eSeiten / w.eTempo : 0);
   const basis = w.limit > 0 ? w.limit : monat;
-  if (!basis) return hinweis("Trag unter Auswertung → „Kaufen oder Abo?“ deine Hörzeit bzw. Seiten pro Monat ein.");
-  wege.forEach(x => x.eur = A * x.std / basis);
+  if (!basis) return hinweis("Trag unter Auswertung → „Kaufen oder Abo?“ deine Hörzeit pro Monat oder das Stundenlimit ein.");
+  const anteil = A * std / basis;
   const hTxt = h => (Math.round(h * 10) / 10).toLocaleString("de-DE") + " h";
   const row = (t, v) => `<div class="row"><span class="t">${t}</span><span class="v num">${esc(v)}</span></div>`;
   const von = w.limit > 0 ? `${esc(hTxt(w.limit))} Limit` : `deinen ${esc(hTxt(monat))}`;
-  let h = `<div class="rows">` + wege.map(x => row(`Im Abo ${x.name} <span class="muted">· ${esc(hTxt(x.std))}${x.lese ? " Lesezeit" : ""} von ${von} im Monat</span>`, "ca. " + eur(x.eur))).join("")
+  let h = `<div class="rows">` + row(`Im Abo <span class="muted">· ${esc(hTxt(std))} von ${von} im Monat</span>`, "ca. " + eur(anteil))
     + row("Kaufen", P > 0 ? eur(P) : "Preis oben eintragen") + `</div>`;
-  const best = wege.reduce((m, x) => x.eur < m.eur ? x : m);
   let urteil = "";
-  if (P > 0) {
-    const d = P - best.eur, wie = wege.length > 1 ? ` ${best.name}` : "";
-    urteil = Math.abs(d) < 0.5 ? `<strong>Ungefähr gleich teuer</strong>`
-      : d > 0 ? `<strong>Im Abo${wie} ca. ${esc(eur(d))} günstiger</strong>` : `<strong>Kaufen ca. ${esc(eur(-d))} günstiger</strong>`;
-  } else if (wege.length > 1) urteil = `<span>Im Abo ist es ${best.name} günstiger.</span>`;
-  const warn = w.limit > 0 && best.std > w.limit ? `<span>Das Buch ist länger als dein Monatslimit und braucht mehr als einen Monat im Abo.</span>` : "";
+  if (P > 0) { const d = P - anteil;
+    urteil = Math.abs(d) < 0.5 ? `<strong>Ungefähr gleich teuer</strong>` : d > 0 ? `<strong>Im Abo ca. ${esc(eur(d))} günstiger</strong>` : `<strong>Kaufen ca. ${esc(eur(-d))} günstiger</strong>`; }
+  const warn = w.limit > 0 && std > w.limit ? `<span>Das Hörbuch ist länger als dein Monatslimit und braucht mehr als einen Monat im Abo.</span>` : "";
   el.innerHTML = h + (urteil || warn ? `<div class="ergebnis" style="margin-top:8px">${urteil}${warn}</div>` : "");
 }
 ["#fSeiten", "#fDauer", "#fPrice"].forEach(s => $(s).addEventListener("input", buchRechner));
@@ -1199,7 +1194,6 @@ function syncPosVisibility(){
   // Wunschliste: noch nicht gekauft, nicht begonnen – Kaufdatum, Lesedaten und Bewertung ausblenden
   $("#fBoughtWrap").hidden = wish; $("#fDatesWrap").hidden = wish || st === "want"; $("#fRateWrap").hidden = wish || st === "want";
   $("#fPriceLbl").textContent = wish ? "Preis (€, noch nicht gekauft)" : "Preis (€)";
-  $("#fAboWrap").hidden = st === "done" || st === "abandoned";
   buchRechner();
 }
 function openForm(b){
