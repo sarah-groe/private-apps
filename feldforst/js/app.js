@@ -1,0 +1,376 @@
+// Feld & Forst – Oberfläche, gemeinsames Datenformat, Speichern (IndexedDB), Export/Import.
+(function () {
+  const $ = id => document.getElementById(id);
+  const FORMAT = 'feldforst';
+  const FARBEN = ['#2f6b3a', '#b5651d', '#3f6fa0', '#8a6d1d', '#6b4a8a', '#1f7a72', '#9a3b2e', '#4f5d2f'];
+  const GEMEINSAM = ['name', 'art', 'flaeche_ha', 'wert', 'einheit', 'groesse', 'kultur', 'datum', 'quelle'];
+  const ARTEN = {
+    schlag: ['Schlag', 'i-feld', 0], bestand: ['Waldbestand', 'i-baum', 3], teilflaeche: ['Teilfläche (Applikation)', 'i-tropfen', 2],
+    flaeche: ['Fläche', 'i-feld', 0], messpunkt: ['Messpunkt', 'i-punkte', 1], stamm: ['Stamm', 'i-baum', 5], polter: ['Polter', 'i-polter', 5],
+    punkt: ['Punkt', 'i-pin', 4], rueckegasse: ['Rückegasse', 'i-route', 5], fahrgasse: ['Fahrgasse', 'i-route', 4], weg: ['Weg', 'i-route', 1],
+    spurlinie: ['Spurlinie', 'i-route', 4], linie: ['Linie', 'i-route', 4], hindernis: ['Hindernis', 'i-info', 1], vorgewende: ['Vorgewende', 'i-feld', 2],
+  };
+  const artInfo = a => ARTEN[a] || [a ? a[0].toUpperCase() + a.slice(1) : 'Objekt', 'i-info', 1];
+  const ZIELE_KBS = {
+    geojson: [4326, 25832, 25833], antrag: [25832, 25833], shape: [25832, 25833, 4326, 31467, 31468, 4647], isoxml: [4326], csv: [4326, 25832, 25833, 31467, 31468],
+  };
+  const KBS_EIN = ['auto', 4326, 25832, 25833, 4647, 5650, 31466, 31467, 31468, 31469, 3857];
+
+  let daten = { format: FORMAT, version: 1, ebenen: [] };
+  let geladen = false, offen = null;
+
+  // ---------- Speichern (IndexedDB, sonst localStorage) ----------
+  const DB = {
+    db: null,
+    async oeffnen() {
+      if (!window.indexedDB) return null;
+      return this.db || (this.db = await new Promise((ok, nein) => {
+        const r = indexedDB.open('feldforst', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('kv');
+        r.onsuccess = () => ok(r.result); r.onerror = () => nein(r.error);
+      }));
+    },
+    async holen(k) { const db = await this.oeffnen(); if (!db) return JSON.parse(localStorage.getItem('feldforst-' + k) || 'null'); return new Promise((ok, nein) => { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => nein(r.error); }); },
+    async setzen(k, v) { const db = await this.oeffnen(); if (!db) { localStorage.setItem('feldforst-' + k, JSON.stringify(v)); return; } return new Promise((ok, nein) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = ok; t.onerror = () => nein(t.error); }); },
+  };
+  let speicherTimer;
+  function speichern() {
+    if (!geladen) return;
+    clearTimeout(speicherTimer);
+    speicherTimer = setTimeout(async () => {
+      try { await DB.setzen('daten', { format: FORMAT, version: 1, ebenen: daten.ebenen.map(sauber) }); }
+      catch (e) { toast('Speichern fehlgeschlagen: ' + e.message); }
+    }, 400);
+  }
+  const sauber = e => ({ id: e.id, name: e.name, quelle: e.quelle, format: e.format, art: e.art, farbe: e.farbe, sichtbar: e.sichtbar, ausgewaehlt: e.ausgewaehlt, farbeNach: e.farbeNach || '', features: e.features });
+
+  // ---------- Hilfen ----------
+  const zahlFormat = (z, nk = 2) => Number(z).toLocaleString('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: nk });
+  const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let toastTimer;
+  function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('zeigen'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('zeigen'), 3500); }
+  function herunterladen(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  const ic = (id, kl) => '<svg class="ic' + (kl ? ' ' + kl : '') + '" aria-hidden="true"><use href="#' + id + '"/></svg>';
+  const neueId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+  // ---------- Gemeinsames Datenformat ----------
+  const KANDIDATEN = {
+    name: /^(name|bezeichnung|bez|schlagname|schlag|feldname|field_?name|designation|titel|title|label|abteilung|bestand)$/i,
+    wert: /^(wert|menge|sollmenge|rate|rx|target|target_?rate|value|amount|dosis|applikation|ertrag|yield|tgt_?rate)$/i,
+    einheit: /^(einheit|unit|units|einh)$/i,
+    kultur: /^(kultur|crop|frucht|fruchtart|nutzung|nutzungsart|baumart|species|hauptbaumart|sorte|variety)$/i,
+    datum: /^(datum|date|time|zeit|zeitpunkt|timestamp|erstellt)$/i,
+  };
+  function flaecheHa(g) {
+    if (!g || !/Polygon/.test(g.type)) return null;
+    const polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
+    let s = 0;
+    for (const p of polys) p.forEach((r, i) => { if (r.length > 2) { const a = Math.abs(KBS.ringFlaeche(r, r[0][0])); s += i ? -a : a; } });
+    return Math.round(s / 100) / 100; // ha mit 4 Stellen
+  }
+  function normalisieren(e, quelleName) {
+    const schl = new Set();
+    for (const f of e.features) for (const k of Object.keys(f.properties || {})) schl.add(k);
+    const passend = {};
+    for (const [z, re] of Object.entries(KANDIDATEN)) {
+      if (schl.has(z)) continue;
+      const k = [...schl].find(s => re.test(s));
+      if (k) passend[z] = k;
+    }
+    for (const f of e.features) {
+      const p = f.properties || {};
+      const n = {};
+      for (const z of ['name', 'wert', 'einheit', 'kultur', 'datum']) {
+        const v = p[z] !== undefined ? p[z] : passend[z] ? p[passend[z]] : undefined;
+        if (v !== undefined && v !== null && v !== '') n[z] = z === 'wert' && typeof v === 'string' && !isNaN(LESEN.zahl(v)) ? LESEN.zahl(v) : v;
+      }
+      const g = f.geometry ? f.geometry.type : '';
+      n.art = p.art || (/Polygon/.test(g) ? 'flaeche' : /Line/.test(g) ? 'linie' : 'punkt');
+      const fl = flaecheHa(f.geometry);
+      if (fl !== null) n.flaeche_ha = fl;
+      if (p.groesse) n.groesse = p.groesse;
+      n.quelle = p.quelle || quelleName || e.quelle || '';
+      const rest = {};
+      for (const [k, v] of Object.entries(p)) if (!(k in n) && !GEMEINSAM.includes(k)) rest[k] = v;
+      const sortiert = {};
+      for (const k of GEMEINSAM) if (n[k] !== undefined) sortiert[k] = n[k];
+      f.properties = Object.assign(sortiert, rest);
+    }
+    e.art = haeufigsteArt(e);
+    if (!e.farbeNach && e.features.some(f => typeof f.properties.wert === 'number') && ['teilflaeche', 'messpunkt', 'stamm'].includes(e.art)) e.farbeNach = 'wert';
+    return e;
+  }
+  function haeufigsteArt(e) {
+    const z = {};
+    for (const f of e.features) z[f.properties.art] = (z[f.properties.art] || 0) + 1;
+    return Object.entries(z).sort((a, b) => b[1] - a[1])[0]?.[0] || 'flaeche';
+  }
+  function statistik(features) {
+    let fl = 0, flN = 0, li = 0, pu = 0, ha = 0;
+    for (const f of features) {
+      const t = f.geometry ? f.geometry.type : '';
+      if (/Polygon/.test(t)) { flN++; ha += f.properties.flaeche_ha || 0; } else if (/Line/.test(t)) li++; else pu++;
+    }
+    const teile = [];
+    if (flN) teile.push(zahlFormat(flN, 0) + (flN === 1 ? ' Fläche' : ' Flächen'));
+    if (li) teile.push(zahlFormat(li, 0) + (li === 1 ? ' Linie' : ' Linien'));
+    if (pu) teile.push(zahlFormat(pu, 0) + (pu === 1 ? ' Punkt' : ' Punkte'));
+    return { text: teile.join(' · ') || 'leer', ha, flN };
+  }
+
+  // ---------- Karte ----------
+  const karte = KARTE.erstellen($('kartenbox'), { onTipp: zeigeInfo });
+  function zeigeInfo(a) {
+    const box = $('info');
+    if (!a) { box.style.display = 'none'; return; }
+    const p = a.feature.properties || {};
+    box.innerHTML = '<div style="display:flex;align-items:center;gap:10px;margin-bottom:4px"><span class="kachel klein f-' + artInfo(p.art)[2] + '">' + ic(artInfo(p.art)[1]) + '</span><b style="flex:1">' + esc(p.name || artInfo(p.art)[0]) + '</b><button class="nur-ic" id="infoZu" aria-label="Schließen">' + ic('i-x') + '</button></div>' +
+      '<div class="klein-text" style="margin-bottom:6px">Ebene: ' + esc(a.ebene.name) + '</div>' +
+      (p.flaeche_ha !== undefined ? '<div class="ergebnis" style="margin:6px 0">' + zahlFormat(p.flaeche_ha, 4) + ' ha' + (p.wert !== undefined ? ' · ' + zahlFormat(p.wert, 3) + ' ' + esc(p.einheit || '') : '') + '</div>' : p.wert !== undefined ? '<div class="ergebnis" style="margin:6px 0">' + zahlFormat(p.wert, 3) + ' ' + esc(p.einheit || '') + '</div>' : '') +
+      '<table>' + Object.entries(p).map(([k, v]) => '<tr><th>' + esc(k) + '</th><td>' + esc(typeof v === 'number' ? zahlFormat(v, 6) : v) + '</td></tr>').join('') + '</table>';
+    box.style.display = 'block';
+    $('infoZu').onclick = () => { box.style.display = 'none'; karte.auswaehlen(null); };
+  }
+  function legende() {
+    const e = [...daten.ebenen].reverse().find(x => x.sichtbar && x.farbeNach && x._bereich);
+    const box = $('legende');
+    if (!e) { box.style.display = 'none'; return; }
+    const st = [0, .25, .5, .75, 1].map(t => KARTE.rampe(t)).join(',');
+    box.innerHTML = '<b>' + esc(e.name) + '</b>: ' + esc(e.farbeNach) + '<div class="verlauf" style="background:linear-gradient(90deg,' + st + ')"></div><div class="enden"><span>' + zahlFormat(e._bereich[0], 2) + '</span><span>' + zahlFormat(e._bereich[1], 2) + '</span></div>';
+    box.style.display = 'block';
+  }
+
+  // ---------- Ebenen-Liste ----------
+  function anzeigen() {
+    const ul = $('ebenen');
+    ul.innerHTML = '';
+    if (!daten.ebenen.length) ul.innerHTML = '<li class="leer">Noch keine Dateien eingelesen.</li>';
+    daten.ebenen.forEach(e => {
+      const li = document.createElement('li');
+      const st = statistik(e.features);
+      const [artName, artIc, artF] = artInfo(e.art);
+      li.innerHTML = '<div class="ebene-kopf">' +
+        '<input type="checkbox" aria-label="Für Ausgabe auswählen" ' + (e.ausgewaehlt ? 'checked' : '') + '>' +
+        '<span class="kachel klein f-' + artF + '">' + ic(artIc) + '</span>' +
+        '<div class="text"><b>' + esc(e.name) + '</b><span><span class="farbpunkt" style="background:' + e.farbe + '"></span>' + esc(e.format) + ' · ' + st.text + (st.flN ? ' · ' + zahlFormat(st.ha, 2) + ' ha' : '') + '</span></div>' +
+        '<button class="nur-ic" data-a="sicht" aria-label="Ein-/ausblenden">' + ic(e.sichtbar ? 'i-auge' : 'i-auge-zu') + '</button>' +
+        '<button class="nur-ic" data-a="bearb" aria-label="Bearbeiten">' + ic('i-edit') + '</button></div>';
+      li.querySelector('input').onchange = ev => { e.ausgewaehlt = ev.target.checked; speichern(); auswahlAnzeigen(); };
+      li.querySelector('[data-a=sicht]').onclick = () => { e.sichtbar = !e.sichtbar; aktualisieren(); };
+      li.querySelector('[data-a=bearb]').onclick = () => { offen = offen === e.id ? null : e.id; anzeigen(); };
+      li.querySelector('.text').onclick = () => { offen = offen === e.id ? null : e.id; anzeigen(); };
+      if (offen === e.id) li.append(details(e));
+      ul.append(li);
+    });
+    const alle = daten.ebenen.reduce((s, e) => { const x = statistik(e.features); return { n: s.n + e.features.length, ha: s.ha + x.ha }; }, { n: 0, ha: 0 });
+    $('summe').hidden = !daten.ebenen.length;
+    $('summe').textContent = daten.ebenen.length + (daten.ebenen.length === 1 ? ' Ebene' : ' Ebenen') + ' · ' + zahlFormat(alle.n, 0) + ' Objekte · ' + zahlFormat(alle.ha, 2) + ' ha Fläche';
+    $('alleWaehlen').textContent = daten.ebenen.length && daten.ebenen.every(e => e.ausgewaehlt) ? 'Keine auswählen' : 'Alle auswählen';
+    auswahlAnzeigen();
+  }
+  function felder(e) {
+    const s = new Set();
+    for (const f of e.features.slice(0, 2000)) for (const k of Object.keys(f.properties || {})) s.add(k);
+    return [...s];
+  }
+  const option = (v, t, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(t) + '</option>';
+  function details(e) {
+    const d = document.createElement('div');
+    d.className = 'details';
+    const fs = felder(e);
+    const zahlFelder = fs.filter(k => e.features.some(f => typeof (f.properties || {})[k] === 'number'));
+    const einheit = (e.features.find(f => f.properties.einheit) || { properties: {} }).properties.einheit || '';
+    d.innerHTML =
+      '<label>Name der Ebene</label><input data-f="name" value="' + esc(e.name) + '">' +
+      '<div class="zwei">' +
+      '<div><label>Art der Objekte</label><select data-f="art">' + Object.entries(ARTEN).map(([k, v]) => option(k, v[0], k === e.art)).join('') + (ARTEN[e.art] ? '' : option(e.art, artInfo(e.art)[0], true)) + '</select></div>' +
+      '<div><label>Färben nach</label><select data-f="farbeNach">' + option('', 'Ebenenfarbe', !e.farbeNach) + zahlFelder.map(k => option(k, k, k === e.farbeNach)).join('') + '</select></div>' +
+      '<div><label>Name aus Feld</label><select data-f="nameFeld">' + option('', '– so lassen –') + fs.filter(k => k !== 'name').map(k => option(k, k)).join('') + '</select></div>' +
+      '<div><label>Kultur / Baumart aus Feld</label><select data-f="kulturFeld">' + option('', '– so lassen –') + fs.filter(k => k !== 'kultur').map(k => option(k, k)).join('') + '</select></div>' +
+      '<div><label>Menge aus Feld</label><select data-f="wertFeld">' + option('', '– so lassen –') + zahlFelder.filter(k => k !== 'wert').map(k => option(k, k)).join('') + '</select></div>' +
+      '<div><label>Einheit der Menge</label><input data-f="einheit" list="einheiten" value="' + esc(einheit) + '" placeholder="z. B. kg/ha"></div>' +
+      '</div><datalist id="einheiten"><option>kg/ha</option><option>t/ha</option><option>l/ha</option><option>Körner/m²</option><option>Fm</option><option>Rm</option></datalist>' +
+      '<div class="zeile"><button class="klein" data-a="zeigen">' + ic('i-fokus') + 'Auf Karte</button><button class="klein" data-a="tabelle">' + ic('i-table') + 'Tabelle</button><button class="klein" data-a="loeschen">' + ic('i-trash') + 'Löschen</button></div>' +
+      '<div data-f="tab"></div>';
+    const q = s => d.querySelector(s);
+    q('[data-f=name]').onchange = ev => { e.name = ev.target.value.trim() || e.name; aktualisieren(); };
+    q('[data-f=art]').onchange = ev => { e.art = ev.target.value; e.features.forEach(f => f.properties.art = e.art); aktualisieren(); toast('Art für alle Objekte gesetzt'); };
+    q('[data-f=farbeNach]').onchange = ev => { e.farbeNach = ev.target.value; aktualisieren(); };
+    const uebernehmen = (ziel, quelle) => { e.features.forEach(f => { const v = f.properties[quelle]; if (v !== undefined && v !== null && v !== '') f.properties[ziel] = v; }); normalisieren(e); aktualisieren(); toast('„' + quelle + '“ als ' + ziel + ' übernommen'); };
+    q('[data-f=nameFeld]').onchange = ev => ev.target.value && uebernehmen('name', ev.target.value);
+    q('[data-f=kulturFeld]').onchange = ev => ev.target.value && uebernehmen('kultur', ev.target.value);
+    q('[data-f=wertFeld]').onchange = ev => { if (!ev.target.value) return; if (!e.farbeNach) e.farbeNach = 'wert'; uebernehmen('wert', ev.target.value); };
+    q('[data-f=einheit]').onchange = ev => { const v = ev.target.value.trim(); e.features.forEach(f => { if (f.properties.wert !== undefined) { if (v) f.properties.einheit = v; else delete f.properties.einheit; } }); normalisieren(e); aktualisieren(); toast('Einheit gesetzt'); };
+    q('[data-a=zeigen]').onclick = () => { e.sichtbar = true; aktualisieren(); karte.zeigeAlles(e); $('kartenbox').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+    q('[data-a=loeschen]').onclick = () => { if (!confirm('Ebene „' + e.name + '“ löschen?')) return; daten.ebenen = daten.ebenen.filter(x => x !== e); offen = null; aktualisieren(); };
+    q('[data-a=tabelle]').onclick = () => {
+      const t = q('[data-f=tab]');
+      if (t.innerHTML) { t.innerHTML = ''; return; }
+      const sp = felder(e), zeilen = e.features.slice(0, 200);
+      t.innerHTML = '<div class="tabellenbox"><table><tr>' + sp.map(k => '<th>' + esc(k) + '</th>').join('') + '</tr>' +
+        zeilen.map(f => '<tr>' + sp.map(k => { const v = f.properties[k]; return '<td>' + esc(typeof v === 'number' ? zahlFormat(v, 6) : v) + '</td>'; }).join('') + '</tr>').join('') + '</table></div>' +
+        (e.features.length > 200 ? '<div class="klein-text">Die ersten 200 von ' + zahlFormat(e.features.length, 0) + ' Objekten.</div>' : '');
+    };
+    return d;
+  }
+  function aktualisieren() {
+    karte.setzeEbenen(daten.ebenen);
+    legende();
+    anzeigen();
+    speichern();
+  }
+
+  // ---------- Einlesen ----------
+  function meldungen(liste) {
+    $('meldungen').innerHTML = liste.map(m => '<li class="' + (m.fehler ? 'fehler' : '') + '">' + esc(m.text) + '</li>').join('');
+  }
+  async function einlesen(dateien) {
+    if (!dateien || !dateien.length) return;
+    $('laden').classList.add('an');
+    await new Promise(r => setTimeout(r, 30));
+    try {
+      const { ebenen, fehler } = await LESEN.lesen([...dateien], { kbs: $('kbsEin').value });
+      const m = fehler.map(t => ({ text: t, fehler: true }));
+      let neu = 0;
+      for (const e of ebenen) {
+        e.hinweise.forEach(h => m.push({ text: e.name + ': ' + h }));
+        if (!e.features.length) continue;
+        Object.assign(e, { id: neueId(), farbe: FARBEN[daten.ebenen.length % FARBEN.length], sichtbar: true, ausgewaehlt: true });
+        normalisieren(e, e.quelle);
+        delete e.hinweise;
+        daten.ebenen.push(e);
+        neu++;
+      }
+      if (neu) m.unshift({ text: neu + (neu === 1 ? ' Ebene' : ' Ebenen') + ' eingelesen.' });
+      meldungen(m);
+      aktualisieren();
+      if (neu) karte.zeigeAlles();
+    } catch (err) {
+      meldungen([{ text: err.message, fehler: true }]);
+    }
+    $('laden').classList.remove('an');
+  }
+  $('dateiKnopf').onclick = () => $('dateiWahl').click();
+  $('ordnerKnopf').onclick = () => $('ordnerWahl').click();
+  $('dateiWahl').onchange = ev => { einlesen(ev.target.files).then(() => ev.target.value = ''); };
+  $('ordnerWahl').onchange = ev => { einlesen(ev.target.files).then(() => ev.target.value = ''); };
+  const ab = $('ablage');
+  ab.addEventListener('dragover', ev => { ev.preventDefault(); ab.classList.add('aktiv'); });
+  ab.addEventListener('dragleave', () => ab.classList.remove('aktiv'));
+  ab.addEventListener('drop', ev => { ev.preventDefault(); ab.classList.remove('aktiv'); einlesen(ev.dataTransfer.files); });
+  document.addEventListener('dragover', ev => ev.preventDefault());
+  document.addEventListener('drop', ev => { if (!ab.contains(ev.target)) { ev.preventDefault(); einlesen(ev.dataTransfer.files); } });
+
+  // ---------- Auswahl und Ausgabe ----------
+  const ausgewaehlt = () => daten.ebenen.filter(e => e.ausgewaehlt);
+  function auswahlAnzeigen() {
+    const sel = ausgewaehlt();
+    const fs = sel.flatMap(e => e.features);
+    const st = statistik(fs);
+    $('auswahlSumme').textContent = sel.length ? sel.length + (sel.length === 1 ? ' Ebene' : ' Ebenen') + ' ausgewählt: ' + st.text + (st.flN ? ' · ' + zahlFormat(st.ha, 2) + ' ha' : '') : 'Noch keine Ebene ausgewählt.';
+    $('ausgeben').disabled = !sel.length;
+    if (!$('dateiname').value && sel.length === 1) $('dateiname').placeholder = sel[0].name;
+  }
+  function zielGeaendert() {
+    const z = $('ziel').value, alt = $('kbsAus').value;
+    $('kbsAus').innerHTML = ZIELE_KBS[z].map(k => option(k, KBS.LISTE[k].name + ' (EPSG ' + k + ')')).join('');
+    if (ZIELE_KBS[z].includes(+alt)) $('kbsAus').value = alt;
+    $('kbsAus').disabled = ZIELE_KBS[z].length === 1;
+    $('zielHinweis').textContent = {
+      geojson: 'Offenes Austauschformat. Standard ist WGS84; mit UTM wird das Koordinatensystem in der Datei angegeben.',
+      antrag: 'Nur Flächen, als ZIP mit .shp, .shx, .dbf, .prj und .cpg. Felder: Name, Fläche, Kultur, Art. Die Antragsprogramme der Länder (z. B. DIANAweb, ELAN, Agrarantrag BB) lesen solche Dateien als „eigene Geometrien“ ein. Welches System dein Land erwartet: meist UTM 32N, in Sachsen, Brandenburg, Mecklenburg-Vorpommern und Berlin oft UTM 33N.',
+      shape: 'Pro Geometrieart eine Shape-Datei (Flächen, Linien, Punkte) im ZIP. Feldnamen werden auf 10 Zeichen gekürzt.',
+      isoxml: 'TASKDATA-Ordner als ZIP: Flächen als Schläge, Teilflächen mit Menge (kg/ha, t/ha, l/ha, Körner/m²) als Applikationskarte, Linien und Punkte im Schlag „Linien und Punkte“. Auf einen USB-Stick entpacken.',
+      csv: 'Tabelle für Excel (Semikolon, Dezimalkomma). Geometrie als WKT-Text, bei Punkten zusätzlich als eigene Spalten.',
+    }[z];
+  }
+  $('ziel').onchange = zielGeaendert;
+  $('alleWaehlen').onclick = () => { const an = !daten.ebenen.every(e => e.ausgewaehlt); daten.ebenen.forEach(e => e.ausgewaehlt = an); anzeigen(); speichern(); };
+
+  $('ausgeben').onclick = () => {
+    const sel = ausgewaehlt();
+    if (!sel.length) return;
+    const z = $('ziel').value, kbs = +$('kbsAus').value;
+    const name = ($('dateiname').value.trim() || (sel.length === 1 ? sel[0].name : 'zusammengefuehrt')).replace(/[\\/:*?"<>|]+/g, '_');
+    let features = sel.flatMap(e => e.features.map(f => ({ type: 'Feature', geometry: f.geometry, properties: Object.assign({}, f.properties, sel.length > 1 ? { ebene: e.name } : {}) })));
+    const hinweise = [];
+    try {
+      if (z === 'geojson') herunterladen(SCHREIBEN.geojson(features, { kbs, name }), name + '.geojson');
+      else if (z === 'csv') herunterladen(SCHREIBEN.csv(features, { kbs }), name + '.csv');
+      else if (z === 'shape') herunterladen(SCHREIBEN.shape(features, { kbs, name }), name + '.zip');
+      else if (z === 'antrag') {
+        const p = SCHREIBEN.antragPruefen(features);
+        hinweise.push(...p.hinweise);
+        if (!p.features.length) throw new Error('Keine Flächen zum Ausgeben.');
+        features = p.features;
+        herunterladen(SCHREIBEN.shape(features, { kbs, name, nurGrundfelder: true }), name + '.zip');
+      } else if (z === 'isoxml') {
+        const r = SCHREIBEN.isoxml(features, { name });
+        hinweise.push(...r.hinweise);
+        herunterladen(r.blob, name + '_TASKDATA.zip');
+      }
+      if ($('alsEbene').checked) {
+        const e = normalisieren({ id: neueId(), name, quelle: 'Zusammengeführt', format: 'Zusammengeführt', features: features.map(f => ({ type: 'Feature', geometry: f.geometry, properties: Object.assign({}, f.properties) })), farbe: FARBEN[daten.ebenen.length % FARBEN.length], sichtbar: true, ausgewaehlt: false });
+        daten.ebenen.push(e);
+        aktualisieren();
+      }
+      hinweise.unshift(features.length.toLocaleString('de-DE') + ' Objekte ausgegeben.');
+      $('ausgabeHinweise').innerHTML = hinweise.map((h, i) => '<li>' + esc(h) + '</li>').join('');
+    } catch (err) {
+      $('ausgabeHinweise').innerHTML = '<li class="fehler">' + esc(err.message) + '</li>';
+    }
+  };
+
+  // ---------- Karte-Knöpfe ----------
+  $('zoomRein').onclick = () => karte.zoom(2);
+  $('zoomRaus').onclick = () => karte.zoom(0.5);
+  $('alles').onclick = () => karte.zeigeAlles();
+  $('hintergrund').onchange = ev => { karte.hintergrund(ev.target.value); localStorage.setItem('feldforst-hintergrund', ev.target.value); };
+
+  // ---------- Sichern ----------
+  $('export').onclick = () => herunterladen(new Blob([JSON.stringify({ format: FORMAT, version: 1, exportiert: new Date().toISOString(), ebenen: daten.ebenen.map(sauber) })], { type: 'application/json' }), 'feldforst-' + new Date().toISOString().slice(0, 10) + '.json');
+  $('importKnopf').onclick = () => $('importDatei').click();
+  $('importDatei').onchange = async ev => {
+    const f = ev.target.files[0]; ev.target.value = '';
+    if (!f) return;
+    try {
+      const j = JSON.parse(await f.text());
+      if (j.format !== FORMAT || !Array.isArray(j.ebenen)) {
+        // vielleicht GeoJSON: dann normal einlesen
+        if (j.type === 'FeatureCollection' || j.type === 'Feature') return einlesen([f]);
+        throw new Error();
+      }
+      if (daten.ebenen.length && !confirm('Den aktuellen Arbeitsstand durch die Datei ersetzen? (Abbrechen = Ebenen hinzufügen)')) daten.ebenen.push(...j.ebenen.map(e => Object.assign(e, { id: neueId() })));
+      else daten.ebenen = j.ebenen;
+      aktualisieren(); karte.zeigeAlles();
+      toast('Arbeitsstand importiert');
+    } catch { toast('Import fehlgeschlagen – keine gültige Feld-&-Forst-Datei'); }
+  };
+  $('csvUebersicht').onclick = () => {
+    const z = [['Ebene', 'Quelle', 'Format', 'Art', 'Objekte', 'Fläche (ha)']];
+    for (const e of daten.ebenen) { const st = statistik(e.features); z.push([e.name, e.quelle, e.format, artInfo(e.art)[0], e.features.length, st.ha]); }
+    const csv = z.map(r => r.map(w => typeof w === 'number' ? String(Math.round(w * 10000) / 10000).replace('.', ',') : '"' + String(w || '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
+    herunterladen(new Blob(['﻿' + csv], { type: 'text/csv' }), 'feldforst-uebersicht.csv');
+  };
+  $('allesLoeschen').onclick = () => { if (daten.ebenen.length && confirm('Alle Ebenen löschen? Vorher exportieren, wenn du sie noch brauchst.')) { daten.ebenen = []; offen = null; aktualisieren(); zeigeInfo(null); } };
+
+  // ---------- Start ----------
+  $('kbsEin').innerHTML = KBS_EIN.map(k => k === 'auto' ? option('auto', 'Automatisch erkennen') : option(k, KBS.LISTE[k].name + ' (EPSG ' + k + ')')).join('');
+  zielGeaendert();
+  const hg = localStorage.getItem('feldforst-hintergrund');
+  if (hg) { $('hintergrund').value = hg; karte.hintergrund(hg); }
+  DB.holen('daten').then(d => {
+    if (d && Array.isArray(d.ebenen)) daten = d;
+  }).catch(() => toast('Gespeicherter Stand konnte nicht geladen werden')).finally(() => {
+    geladen = true;
+    karte.setzeEbenen(daten.ebenen); legende(); anzeigen();
+    if (daten.ebenen.length) karte.zeigeAlles();
+  });
+  anzeigen();
+  window.FF = { daten: () => daten, einlesen };
+})();

@@ -1,0 +1,14 @@
+{
+  "name": "Feld & Forst",
+  "short_name": "Feld & Forst",
+  "description": "Agrar- und Forst-Geodaten (ISO-XML, Shape, GeoJSON, KML, GPX, StanForD, ELDAT) umwandeln und zusammenführen",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f3f2ea",
+  "theme_color": "#3f6b45",
+  "lang": "de",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}
