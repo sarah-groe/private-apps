@@ -79,6 +79,12 @@ gruppe("Datum und Reihe (relDate, seriesOf)", t => {
   t.gleich(t.app('seriesOf({title: "Verity"})'), null, "keine Reihe");
 });
 
+gruppe("Reihe: vorhandenes Buch als Band (bandKandidaten)", t => {
+  const r = t.app(`(() => { const vorher = books; books = [{id: "a", title: "Verity"}, {id: "b", title: "Burn (The Pretenders #3)"}, {id: "c", title: "Hot & Cold", series: "Westwell", seriesNo: 2}, {id: "d", title: "Atlas"}];
+    const k = bandKandidaten().map(b => b.id); books = vorher; return k; })()`);
+  t.gleich(r, ["d", "a"], "nur Bücher ohne Reihe, alphabetisch (Reihe im Titel oder im Feld zählt als Reihe)");
+});
+
 gruppe("Ersparnis und Formatwechsel (gespart, wechsleFormat)", t => {
   t.gleich(t.app('gespart({price: 0.99, preise: {audio: 24.95, print: 16}})'), 23.96, "Hörbuch-Angebot gegen teuersten Vergleichspreis", 0.001);
   t.gleich(t.app('gespart({price: 20, preise: {print: 16}})'), 0, "teurer gekauft = 0");

@@ -1731,6 +1731,8 @@ function seriesPill(b){
   const sr = serIdx.get(s.name.toLowerCase()), n = sr ? sr.books.length : 1, read = sr ? sr.books.filter(x => x.status === "done").length : 0;
   return `<div><button class="series" type="button" data-series="${esc(s.name.toLowerCase())}" title="Alle Bände dieser Reihe zeigen"><svg class="sym"><use href="#i-books"/></svg> ${esc(s.name)}${s.no ? " · Band " + s.no.toLocaleString("de-DE") : ""}${n > 1 ? ` · ${read}/${n} gelesen` : ""}</button></div>`;
 }
+// Auswahl „Vorhandenes Buch hinzufügen“: nur Bücher, die noch zu keiner Reihe gehören
+const bandKandidaten = () => books.filter(b => !seriesOf(b)).sort((a, b) => titleOnly(a).localeCompare(titleOnly(b), "de"));
 function seriesView(s, vis){
   const no = b => seriesOf(b)?.no || 0;
   const all = s.books.slice().sort((a, b) => (no(a) || 999) - (no(b) || 999) || titleOnly(a).localeCompare(titleOnly(b), "de"));
@@ -1743,7 +1745,7 @@ function seriesView(s, vis){
     <div class="bar"><span style="width:${pct}%;background:var(--accent)"></span></div>
     <span class="muted">${read} von ${all.length} ${all.length === 1 ? "Band" : "Bänden"} gelesen${next ? ` · als Nächstes: ${no(next) ? "Band " + no(next).toLocaleString("de-DE") + " – " : ""}„${esc(titleOnly(next))}“` : ""}${gaps.length ? ` · fehlt in deiner Liste: Band ${gaps.join(", ")}` : ""}</span>
     <div class="quick"><button class="ghost" type="button" data-seriesadd="${esc(s.key)}"><svg class="sym"><use href="#i-plus"/></svg>Neuen Band anlegen</button>
-      <select class="serlink" data-serieslink="${esc(s.key)}" aria-label="Vorhandenes Buch als Band zu ${esc(s.name)} hinzufügen"><option value="">Vorhandenes Buch hinzufügen …</option>${books.filter(b => seriesKeyOf(b) !== s.key).sort((a, b) => titleOnly(a).localeCompare(titleOnly(b), "de")).map(b => `<option value="${esc(b.id)}">${esc(titleOnly(b).length > 60 ? titleOnly(b).slice(0, 60) + " …" : titleOnly(b))}${b.author ? " · " + esc(b.author) : ""}</option>`).join("")}</select></div></div>` +
+      <select class="serlink" data-serieslink="${esc(s.key)}" aria-label="Vorhandenes Buch als Band zu ${esc(s.name)} hinzufügen"><option value="">Vorhandenes Buch hinzufügen …</option>${bandKandidaten().map(b => `<option value="${esc(b.id)}">${esc(titleOnly(b).length > 60 ? titleOnly(b).slice(0, 60) + " …" : titleOnly(b))}${b.author ? " · " + esc(b.author) : ""}</option>`).join("")}</select></div></div>` +
     (shown.length ? shown.map(bookHTML).join("") : `<div class="empty">Keine Bände für diesen Filter.</div>`);
 }
 // vorhandenes Buch einer Reihe zuordnen: nächste freie Band-Nummer (erste Lücke, sonst höchste + 1), änderbar im Buch
