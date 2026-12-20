@@ -70,6 +70,8 @@ button{cursor:pointer}
 .book-main{min-width:0;display:flex;flex-direction:column;gap:6px}
 .book-head{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
 .book-title{font-weight:600;font-size:16px;line-height:1.25;overflow-wrap:anywhere}
+.serlink{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 12px;max-width:100%;min-width:0;flex:1 1 200px;color:var(--ink)}
+.book-sub{font-size:13px;color:var(--muted);line-height:1.3;margin-top:1px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .book-meta{color:var(--muted);font-size:13px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .tag{font-size:12px;font-weight:600;letter-spacing:.02em;display:inline-flex;align-items:center;gap:5px}
 .edit{border:0;background:transparent;color:var(--muted);padding:2px 6px;border-radius:6px;font-size:13px}
@@ -110,6 +112,29 @@ tr:last-child td{border-bottom:0}
 .muted{color:var(--muted)}
 .note{font-size:12px;color:var(--muted);text-align:center;margin:0}
 dialog{border:0;border-radius:16px;padding:0;background:var(--surface);color:var(--ink);width:min(520px,calc(100vw - 24px));max-height:calc(100vh - 32px)}
+/* iPhone: Dialog nie höher als der sichtbare Bereich (Safari-Leisten, Home-Balken), Hintergrund scrollt nicht mit */
+@supports (height:100dvh){dialog{max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}}
+dialog{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+html:has(dialog[open]){overflow:hidden}
+/* Speichern/Abbrechen bleiben beim Scrollen im Formular unten sichtbar */
+form.sheet>.actions{position:sticky;bottom:0;z-index:2;background:var(--surface);margin:0 -18px -18px;padding:12px 18px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+/* Datumsfelder: iOS macht sie sonst breiter als die Spalte */
+input[type="date"],input[type="month"]{-webkit-appearance:none;appearance:none;min-height:42px;display:block}
+input[type="date"]::-webkit-date-and-time-value,input[type="month"]::-webkit-date-and-time-value{text-align:left}
+/* Touch-Geräte: Felder mindestens 16 px, sonst zoomt Safari beim Antippen hinein und die Seite ist danach verschoben */
+@media (pointer:coarse){
+  input,select,textarea,.search{font-size:16px!important}
+  /* Filter-Chips in einer wischbaren Zeile statt drei Zeilen untereinander */
+  .chips{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;margin-inline:-16px;padding-inline:16px;scroll-padding-inline:16px}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;padding:7px 13px}
+  .edit{padding:6px 8px}
+  form.sheet>.actions{flex-wrap:nowrap}
+  form.sheet>.actions .ghost,form.sheet>.actions .primary{padding:9px 13px}
+  /* sehr lange Titel auf dem Handy auf 3 Zeilen kürzen, ganz zu sehen beim Antippen (Bearbeiten) */
+  .book-title{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+}
+html,body{overflow-x:hidden}
 dialog::backdrop{background:rgba(10,16,22,.45)}
 form.sheet{padding:18px;display:flex;flex-direction:column;gap:14px}
 .field{display:flex;flex-direction:column;gap:5px;min-width:0}
@@ -132,7 +157,7 @@ form.sheet{padding:18px;display:flex;flex-direction:column;gap:14px}
 .rate button.on{color:var(--star)}
 .actions{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .actions div{display:flex;gap:8px}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:999px;font-size:14px;z-index:20}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:999px;font-size:14px;z-index:20;width:max-content;max-width:calc(100vw - 32px);text-align:center}
 @media (prefers-reduced-motion:no-preference){.bar>span{transition:width .4s ease}}
 .ic{width:15px;height:15px;flex:none;display:inline-block;vertical-align:-2px}
 .cover{position:relative;overflow:hidden;align-content:center;gap:3px}
@@ -314,6 +339,7 @@ textarea.search{font:inherit}
   <form class="sheet" id="form" novalidate><!-- novalidate: halb ausgefüllte Datumsfelder (Safari) dürfen das Speichern nicht blockieren; Pflicht ist nur der Titel, geprüft im Submit -->
     <h3 id="formTitle" style="font-size:22px">Buch hinzufügen</h3>
     <div class="field"><label for="fTitle">Titel</label><input id="fTitle" required autocomplete="off"></div>
+    <div class="field"><label for="fSubtitle">Untertitel (optional)</label><input id="fSubtitle" autocomplete="off" placeholder="z. B. Roman, oder der lange Zusatz aus dem Shop"></div>
     <div class="field"><label for="fAuthor">Autor:in</label><input id="fAuthor" autocomplete="off"></div>
     <div class="field"><label for="fTags">Genre / Tags</label><input id="fTags" list="tagList" autocomplete="off" placeholder="z. B. Romance, New Adult, Thriller"><datalist id="tagList"></datalist></div>
     <div class="field"><label for="fNote">Notiz</label><textarea id="fNote" rows="2" maxlength="1000" placeholder="z. B. warum du es lesen willst, worum es geht, wer es empfohlen hat"></textarea></div>
@@ -333,7 +359,7 @@ textarea.search{font:inherit}
       </div>
     </div>
     <div class="field"><span class="flabel">Format</span><div class="fmt" id="fFormat"></div></div>
-    <div class="grid2">
+    <div>
       <div class="field"><label for="fStatus">Status</label>
         <select id="fStatus">
           <option value="reading">Lese gerade</option>
@@ -343,14 +369,13 @@ textarea.search{font:inherit}
           <option value="paused">Pausiert</option>
           <option value="abandoned">Abgebrochen</option>
         </select></div>
-      <div></div>
     </div>
     <div class="grid2">
       <div class="field"><label for="fSeiten" id="fSeitenLbl">Seiten gesamt</label><input id="fSeiten" inputmode="numeric" placeholder="z. B. 320"></div>
-      <div class="field"><label for="fDauer" id="fDauerLbl">Dauer (h:mm)</label><input id="fDauer" inputmode="decimal" placeholder="z. B. 9:45"></div>
+      <div class="field"><label for="fDauer" id="fDauerLbl">Dauer (h:mm)</label><input id="fDauer" inputmode="decimal" placeholder="z. B. 9,45"></div>
     </div>
     <div class="grid2">
-      <div class="field"><label for="fPrice" id="fPriceLbl">Preis (€)</label><input id="fPrice" inputmode="decimal" placeholder="z. B. 12,99 – bei KU leer"></div>
+      <div class="field"><label for="fPrice" id="fPriceLbl">Preis (€)</label><input id="fPrice" inputmode="decimal" placeholder="z. B. 12,99"></div>
       <div class="field" id="fBoughtWrap"><label for="fBought">Gekauft am</label><input id="fBought" type="date"></div>
     </div>
     <div class="field"><span class="flabel">Vergleichspreise (optional, für „gespart“)</span>
@@ -629,16 +654,19 @@ function applyPos(b, newPos, d, t){
   if (!b.start) b.start = d;
   if (b.total && newPos >= b.total) { b.status = "done"; b.end = b.end || d; }
 }
+// Hörzeit "h:mm": Komma oder Punkt zählen wie der Doppelpunkt (die iPhone-Zahlentastatur hat keinen Doppelpunkt), also 2,15 = 2:15 h
+const hmMin = s => { const m = String(s).trim().match(/^(\d+)\s*[:,.]\s*(\d{1,2})$/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 function parseProgress(b, str){
-  str = String(str).trim().replace(",", ".");
+  str = String(str).trim();
+  if (FORMATS[b.format].unit !== "min") str = str.replace(",", ".");
   if (!str) return null;
   const isAudio = FORMATS[b.format].unit === "min";
   let rel = false;
   if (str.startsWith("+")) { rel = true; str = str.slice(1).trim(); }
   let v;
   if (isAudio) {
-    if (str.includes(":")) { const [h,m] = str.split(":").map(Number); v = h*60 + (m||0); }
-    else if (/h$/i.test(str)) v = parseFloat(str)*60;
+    if (hmMin(str) != null) v = hmMin(str);
+    else if (/h$/i.test(str)) v = parseFloat(str.replace(",", "."))*60;
     else v = parseFloat(str);
   } else if (str.endsWith("%")) {
     if (!b.total) return {error:"Für Prozent braucht das Buch eine Seitenzahl."};
@@ -650,8 +678,8 @@ function parseProgress(b, str){
 const parseTotal = (fmt, s) => {
   s = String(s||"").trim(); if (!s) return 0;
   if (FORMATS[fmt].unit === "min") {
-    if (s.includes(":")) { const [h,m] = s.split(":").map(Number); return h*60+(m||0); }
-    return Math.round(parseFloat(s.replace(",", "."))*60) || 0; // plain number = hours
+    if (hmMin(s) != null) return hmMin(s); // 9:45, 9,45 oder 9.45 = 9 h 45 min
+    return Math.round(parseFloat(s)*60) || 0; // ganze Zahl = Stunden
   }
   return Math.round(parseFloat(s)) || 0;
 };
@@ -686,7 +714,7 @@ function bookHTML(b){
   let detail = "";
   if (b.status === "reading") {
     const posTxt = isA ? `${fmtHM(b.pos)} von ${b.total ? fmtHM(b.total) : "?"} h` : `Seite ${nf(b.pos||0)}${b.total ? " von " + nf(b.total) : ""}`;
-    const ph = isA ? "gehört bis h:mm, oder +30" : (b.format === "print" ? "bis Seite, oder +20" : "bis Seite, 45 %, oder +20");
+    const ph = isA ? "gehört bis h:mm (z. B. 2,15), oder +30" : (b.format === "print" ? "bis Seite, oder +20" : "bis Seite, 45 %, oder +20");
     detail = `<div class="book-meta"><span class="num">${esc(posTxt)}</span>${b.total ? `<span class="num">${pct} %</span>` : ""}</div>
       ${b.total ? `<div class="bar"><span style="width:${pct}%;background:${f.color}"></span></div>` : ""}
       ${b.timer ? `<div class="timerrow"><span class="clock num" data-since="${Number(b.timer)}">0:00</span><span class="muted">${isA ? "Hörzeit läuft" : "Lesezeit läuft"}</span><button class="primary" type="button" data-tstop="${esc(b.id)}">Stopp</button><button class="edit" type="button" data-tcancel="${esc(b.id)}">Verwerfen</button></div>`
@@ -713,7 +741,7 @@ function bookHTML(b){
       <div class="quick"><button class="ghost" type="button" data-resume="${esc(b.id)}">Doch weiterlesen</button></div>`;
   }
   return `<article class="book" data-open="${esc(b.id)}" tabindex="0" aria-label="${esc(titleOnly(b))} – öffnen zum Bearbeiten">${coverHTML(b)}<div class="book-main">
-    <div class="book-head">${ui.bulk ? `<input type="checkbox" class="sel" data-sel="${esc(b.id)}" ${selected.has(b.id) ? "checked" : ""} aria-label="${esc(b.title)} auswählen">` : ""}<div style="min-width:0;flex:1"><div class="book-title">${esc(titleOnly(b))}</div>
+    <div class="book-head">${ui.bulk ? `<input type="checkbox" class="sel" data-sel="${esc(b.id)}" ${selected.has(b.id) ? "checked" : ""} aria-label="${esc(b.title)} auswählen">` : ""}<div style="min-width:0;flex:1"><div class="book-title">${esc(titleOnly(b))}</div>${b.subtitle ? `<div class="book-sub">${esc(b.subtitle)}</div>` : ""}
       <div class="book-meta">${b.author ? `<span>${esc(b.author)}</span>` : ""}<span class="tag" style="color:${f.ink}">${ic(b.format)}${f.label}</span>${b.total ? `<span class="num">${f.unit === "min" ? esc(fmtHM(b.total)) + " h" : nf(b.total) + " S."}</span>` : ""}${b.alt ? `<span class="num muted">${f.unit === "min" ? nf(b.alt) + " S." : esc(fmtHM(b.alt)) + " h"}</span>` : ""}${b.release && b.release > today() ? `<span class="rel"><svg class="sym"><use href="#i-calendar"/></svg>erscheint am ${esc(fmtDate(b.release))}</span>` : ""}${b.sample ? `<span class="muted">Beispiel</span>` : ""}${ui.series ? `<span class="muted">· ${esc(STATUS[b.status] || "")}</span>` : ""}</div>${seriesPill(b)}${(b.tags||[]).length ? `<div class="tags">${b.tags.map(t => `<span class="gtag">${esc(t)}</span>`).join("")}</div>` : ""}${b.note ? `<p class="note-b">${esc(b.note)}</p>` : ""}</div>
       <button class="edit" type="button" data-edit="${esc(b.id)}">Bearbeiten</button></div>
     ${detail}</div></article>`;
@@ -744,7 +772,7 @@ function renderList(){
   const q = ui.q.trim().toLowerCase();
   const vis = books.filter(b => (ui.series || ui.status === "all" || b.status === ui.status) && (ui.format === "all" || b.format === ui.format) &&
     (ui.tag === "all" || (b.tags||[]).includes(ui.tag)) && (!ui.series || seriesKeyOf(b) === ui.series) &&
-    (!q || (b.title+" "+(b.author||"")+" "+(b.series||"")+" "+(b.tags||[]).join(" ")+" "+(b.note||"")).toLowerCase().includes(q)));
+    (!q || (b.title+" "+(b.subtitle||"")+" "+(b.author||"")+" "+(b.series||"")+" "+(b.tags||[]).join(" ")+" "+(b.note||"")).toLowerCase().includes(q)));
   if (ui.series && serIdx.has(ui.series)) { $("#list").innerHTML = seriesView(serIdx.get(ui.series), vis); return; }
   const groups = [
     ["reading","Lese gerade", (a,b) => lastActivity(b).localeCompare(lastActivity(a))],
@@ -1103,7 +1131,8 @@ function setFormFormat(k){
   $("#fSeitenLbl").textContent = a ? "Seiten (Buchausgabe, optional)" : "Seiten gesamt";
   $("#fDauerLbl").textContent = a ? "Dauer (h:mm)" : "Hörbuch-Dauer (h:mm, optional)";
   $("#fPosLbl").textContent = a ? "Gehört bis (h:mm)" : "Aktuell bei Seite";
-  $("#fPos").placeholder = a ? "0:00" : "0";
+  $("#fPos").placeholder = a ? "z. B. 2,15 (= 2:15 h)" : "0";
+  $("#fPos").inputMode = a ? "decimal" : "numeric";
   buchRechner();
 }
 function setRating(n){ fRating = n; $("#fRate").innerHTML = [1,2,3,4,5].map(i => `<button type="button" data-rate="${i}" class="${i<=n?"on":""}" aria-label="${i} Sterne"><svg class="star"><use href="#i-star"/></svg></button>`).join(""); }
@@ -1121,6 +1150,7 @@ function openForm(b){
   $("#fTitle").value = b?.title || ""; $("#fAuthor").value = b?.author || "";
   $("#fTags").value = (b?.tags || []).join(", ");
   $("#fNote").value = b?.note || "";
+  $("#fSubtitle").value = b?.subtitle || "";
   $("#fRelease").value = b?.release || "";
   const bs = b ? seriesOf(b) : null;
   $("#fSeries").value = bs?.name || ""; $("#fSeriesNo").value = bs?.no ? String(bs.no).replace(".", ",") : "";
@@ -1154,6 +1184,7 @@ $("#form").addEventListener("submit", async ev => {
   b.title = title; b.author = $("#fAuthor").value.trim(); b.format = fFormat;
   b.tags = cleanTags($("#fTags").value.split(/[,;]/)); if (!b.tags.length) delete b.tags;
   b.note = $("#fNote").value.trim().slice(0, 1000); if (!b.note) delete b.note;
+  b.subtitle = $("#fSubtitle").value.trim().slice(0, 300); if (!b.subtitle) delete b.subtitle;
   b.release = $("#fRelease").value || ""; if (!b.release) delete b.release;
   { const sn = $("#fSeries").value.trim(), sno = parseFloat($("#fSeriesNo").value.replace(",", ".")) || 0, pm = title.match(SERIES_RE);
     const fromTitle = pm && pm[1].trim() === sn && parseFloat(pm[2].replace(",", ".")) === sno;
@@ -1174,7 +1205,7 @@ $("#form").addEventListener("submit", async ev => {
   if (st === "reading") {
     b.status = "reading"; b.end = "";
     const raw = $("#fPos").value.trim();
-    if (raw) { const p = parseTotal(fFormat, isA ? (raw.includes(":") ? raw : "0:"+raw) : raw);
+    if (raw) { const p = parseTotal(fFormat, isA ? (hmMin(raw) != null ? raw : "0:"+raw) : raw);
       if (old) applyPos(b, p, today()); else b.pos = b.total ? Math.min(p, b.total) : p; } // new book: earlier progress isn't counted as today's reading
   } else if (st === "done") {
     const end = b.end || today(); b.end = end;
@@ -1520,6 +1551,7 @@ function makeBook(p, fallbackFmt){
   if (p.tags && p.tags.length) b.tags = p.tags;
   if (p.note) b.note = p.note;
   if (p.release) b.release = p.release;
+  if (p.subtitle) b.subtitle = p.subtitle;
   if (alt) b.alt = alt;
   if (p.preise) b.preise = {...p.preise};
   if (b.status === "done") { b.pos = total; if (total && b.end) b.log = spreadLog(b.start, b.end, total); }
@@ -1542,6 +1574,7 @@ const hasReading = b => !b ? false : (!['want','wish'].includes(b.status) || (b.
 function mergeBook(old, p, fallbackFmt){
   const b = clone(old), fresh = makeBook(p, p.format || old.format || fallbackFmt);
   if (p.author && !b.author) b.author = p.author;
+  if (p.subtitle && !b.subtitle) b.subtitle = p.subtitle;
   if (!seriesOf(b) && SERIES_RE.test(p.title)) b.title = p.title;
   if (p.tags && p.tags.length) b.tags = cleanTags([...(b.tags||[]), ...p.tags]);
   if (p.note && !(b.note || "").includes(p.note)) b.note = ((b.note ? b.note + "\n" : "") + p.note).slice(0, 1000);
@@ -1575,7 +1608,7 @@ function showPending(note){
     </div>
     ${dups ? `<label class="quick" style="font-size:14px"><input type="checkbox" id="impUpd" checked> Vorhandene Bücher ergänzen (Autor, Genres, Notiz, Preis, Cover – dein Lesestatus wird nicht überschrieben)</label>` : ""}
     <div class="imp-list">${pending.map((p, i) => { const d = !!findExisting(p); return `<div class="imp-row${d ? " dup" : ""}"><input type="checkbox" data-pi="${i}" checked aria-label="${esc(p.title)} übernehmen">
-      <span class="t"><strong>${esc(p.title)}</strong>${p.author ? ` <span class="muted">· ${esc(p.author)}</span>` : ""}<br><span class="muted" style="font-size:12px">${d ? (hasReading(findExisting(p)) || (p.status === "wish" && findExisting(p).status !== "wish") ? "vorhanden · bleibt „" + esc(STATUS[findExisting(p).status] || "") + "“" : "vorhanden · " + esc(STATUS[p.status] || "")) : esc(STATUS[p.status] || "")}${p.price ? " · " + esc(eur(p.price)) : ""}${p.note ? "<br>„" + esc(p.note.length > 90 ? p.note.slice(0, 90) + "…" : p.note) + "“" : ""}</span></span>
+      <span class="t"><strong>${esc(p.title)}</strong>${p.nurTitel ? `<br><span class="muted" style="font-size:12px">${p.subtitle ? "Untertitel: " + esc(p.subtitle) : "ohne Untertitel"}${byId(p.id) ? " · bisher: " + esc(byId(p.id).title) : " · nicht auf diesem Gerät"}</span>` : ""}${p.author ? ` <span class="muted">· ${esc(p.author)}</span>` : ""}<br><span class="muted" style="font-size:12px">${d ? (hasReading(findExisting(p)) || (p.status === "wish" && findExisting(p).status !== "wish") ? "vorhanden · bleibt „" + esc(STATUS[findExisting(p).status] || "") + "“" : "vorhanden · " + esc(STATUS[p.status] || "")) : esc(STATUS[p.status] || "")}${p.price ? " · " + esc(eur(p.price)) : ""}${p.note ? "<br>„" + esc(p.note.length > 90 ? p.note.slice(0, 90) + "…" : p.note) + "“" : ""}</span></span>
       <select data-pf="${i}" aria-label="Format für ${esc(p.title)}">${opt(p.format)}</select></div>`; }).join("")}</div>`;
   body.querySelectorAll("[data-pf]").forEach(s => s.onchange = () => { pending[Number(s.dataset.pf)].format = s.value || null; });
   $("#impAllFmt").onchange = e => { const v = e.target.value; if (!v) return;
@@ -1592,8 +1625,10 @@ $("#impGo").onclick = async () => {
   let n = 0, added = 0, updated = 0;
   for (const p of pick) {
     $("#impGo").textContent = `Speichere ${++n}/${pick.length} …`;
-    const old = findExisting(p);
-    if (old && p.nurPreise) { const b = clone(old); if (p.preise) b.preise = {...(b.preise || {}), ...p.preise}; histSrc = "Preise"; await safeSave(b); updated++; }
+    const old = p.nurTitel ? byId(p.id) : findExisting(p);
+    if (p.nurTitel && !old) continue; // Buch gibt es auf diesem Gerät nicht: nichts neu anlegen
+    if (old && p.nurTitel) { const b = clone(old); b.title = p.title; if (p.subtitle) b.subtitle = p.subtitle; else delete b.subtitle; histSrc = "Titel"; await safeSave(b); updated++; }
+    else if (old && p.nurPreise) { const b = clone(old); if (p.preise) b.preise = {...(b.preise || {}), ...p.preise}; histSrc = "Preise"; await safeSave(b); updated++; }
     else if (old && p.nurGenres) { const b = clone(old); b.tags = cleanTags([...(b.tags||[]), ...(p.tags||[])]); histSrc = "Genres"; await safeSave(b); updated++; }
     else if (old) { histSrc = "Import"; await safeSave(mergeBook(old, p, fb)); updated++; } else { await safeSave(makeBook(p, fb)); added++; }
   }
@@ -1687,9 +1722,19 @@ function seriesView(s, vis){
   return `<div class="card"><div class="card-head"><h3 style="font-size:20px"><svg class="sym"><use href="#i-books"/></svg> ${esc(s.name)}</h3><button class="ghost" type="button" data-series="">Alle Bücher</button></div>
     <div class="bar"><span style="width:${pct}%;background:var(--accent)"></span></div>
     <span class="muted">${read} von ${all.length} ${all.length === 1 ? "Band" : "Bänden"} gelesen${next ? ` · als Nächstes: ${no(next) ? "Band " + no(next).toLocaleString("de-DE") + " – " : ""}„${esc(titleOnly(next))}“` : ""}${gaps.length ? ` · fehlt in deiner Liste: Band ${gaps.join(", ")}` : ""}</span>
-    <div class="quick"><button class="ghost" type="button" data-seriesadd="${esc(s.key)}"><svg class="sym"><use href="#i-plus"/></svg>Band hinzufügen</button></div></div>` +
+    <div class="quick"><button class="ghost" type="button" data-seriesadd="${esc(s.key)}"><svg class="sym"><use href="#i-plus"/></svg>Neuen Band anlegen</button>
+      <select class="serlink" data-serieslink="${esc(s.key)}" aria-label="Vorhandenes Buch als Band zu ${esc(s.name)} hinzufügen"><option value="">Vorhandenes Buch hinzufügen …</option>${books.filter(b => seriesKeyOf(b) !== s.key).sort((a, b) => titleOnly(a).localeCompare(titleOnly(b), "de")).map(b => `<option value="${esc(b.id)}">${esc(titleOnly(b).length > 60 ? titleOnly(b).slice(0, 60) + " …" : titleOnly(b))}${b.author ? " · " + esc(b.author) : ""}</option>`).join("")}</select></div></div>` +
     (shown.length ? shown.map(bookHTML).join("") : `<div class="empty">Keine Bände für diesen Filter.</div>`);
 }
+// vorhandenes Buch einer Reihe zuordnen: nächste freie Band-Nummer (erste Lücke, sonst höchste + 1), änderbar im Buch
+document.addEventListener("change", async ev => {
+  const sel = ev.target.closest("[data-serieslink]"); if (!sel || !sel.value) return;
+  const s = serIdx.get(sel.dataset.serieslink), old = byId(sel.value); if (!s || !old) return;
+  const nums = new Set(s.books.map(x => seriesOf(x)?.no).filter(n => n > 0 && Number.isInteger(n)));
+  let no = 1; while (nums.has(no)) no++;
+  const b = clone(old); b.series = s.name; b.seriesNo = no; histSrc = "Reihe";
+  await safeSave(b, `„${titleOnly(b)}“ ist jetzt Band ${no} von ${s.name}`);
+});
 function renderSeriesSel(){
   const ss = allSeries(), sel = $("#seriesSel");
   if (ui.series && !ss.some(s => s.key === ui.series)) ui.series = "";
@@ -1814,6 +1859,15 @@ function herunterladen(inhalt, name, typ){
 }
 window.LS = { get books(){ return books; }, set books(v){ books = v; }, get settings(){ return settings; }, set settings(v){ settings = v; },
   save(){ store.persistLocal(); }, render(){ render(); }, toast, herunterladen, esc };
+// langer Shop-Titel -> Titel + Untertitel: Trenner „ | “ oder „: “ (zuerst), sonst „ – “ / „ - “
+function teileTitel(t){
+  t = String(t || "");
+  const at = re => { const m = re.exec(t); return m ? {i: m.index, len: m[0].length} : null; };
+  const c = [at(/ \| /), at(/: /)].filter(Boolean).sort((a, b) => a.i - b.i)[0] || [at(/ [–—] /), at(/ - /)].filter(Boolean).sort((a, b) => a.i - b.i)[0];
+  if (!c) return null;
+  const head = t.slice(0, c.i).trim(), sub = t.slice(c.i + c.len).trim();
+  return head.length >= 2 && sub.length >= 3 ? {t: head, sub} : null;
+}
 function renderData(){
   $("#view-data").innerHTML = `
   ${window.AB ? AB.panel() : ""}
@@ -1828,6 +1882,9 @@ function renderData(){
     <span class="muted">Bei jeder Änderung legt die Lesespur eine Sicherungskopie auf diesem Gerät an, eine pro Tag für die letzten 7 Tage. Sie hilft nach einem fehlerhaften Import oder versehentlichem Löschen. Löscht der Browser alle Websitedaten, ist auch sie weg. Dafür weiterhin ab und zu exportieren.</span>
     <div id="dSich"><span class="muted">Wird geladen …</span></div>
   </div>
+  ${(n => n ? `<div class="card"><h2>Untertitel abtrennen</h2>
+    <span class="muted">${n} ${n === 1 ? "Buch hat" : "Bücher haben"} einen langen Titel mit Zusatz (nach „:“, „|“ oder „–“). Abtrennen macht die Liste übersichtlicher, z. B. ${(x => `„${esc(x.t)}“ + Untertitel „${esc(x.sub.length > 50 ? x.sub.slice(0, 50) + " …" : x.sub)}“`)(teileTitel(books.find(b => !b.subtitle && teileTitel(b.title)).title))}. Du kannst es danach rückgängig machen oder einzeln im Buch ändern.</span>
+    <div class="quick"><button type="button" class="ghost" id="dSubSplit">Untertitel abtrennen (${n})</button></div></div>` : "")(books.filter(b => !b.subtitle && teileTitel(b.title)).length)}
   <div class="card"><h2>Daten einfügen</h2>
     <span class="muted">Klappt der Datei-Import nicht, füge hier den Text einer Export-Datei ein.</span>
     <textarea id="dPaste" rows="4" class="search" placeholder='{"format": "lesespur-daten", …}' aria-label="Exportierte Daten einfügen"></textarea>
@@ -1844,16 +1901,16 @@ function exportJson(){
   toast("Export gespeichert");
 }
 function exportCsv(){
-  const H = ["Titel","Autor","Format","Status","Seiten bzw. Minuten","Position","Begonnen","Beendet","Bewertung","Reihe","Band","Genres","Preis","Gekauft am","Notiz","Erscheinungsdatum","Seiten","Dauer (h:mm)","Vergleich Buch","Vergleich E-Book","Vergleich Hörbuch"];
+  const H = ["Titel","Autor","Format","Status","Seiten bzw. Minuten","Position","Begonnen","Beendet","Bewertung","Reihe","Band","Genres","Preis","Gekauft am","Notiz","Erscheinungsdatum","Seiten","Dauer (h:mm)","Vergleich Buch","Vergleich E-Book","Vergleich Hörbuch","Untertitel"];
   const rows = books.map(b => { const sr = seriesOf(b);
-    return [titleOnly(b), b.author||"", FORMATS[b.format]?.label||b.format, STATUS[b.status]||b.status, b.total||"", b.pos||"", b.start||"", b.end||"", b.rating||"", sr?.name||"", sr?.no||"", (b.tags||[]).join(", "), b.price ? String(b.price).replace(".", ",") : "", b.bought||"", b.note||"", b.release||"", (FORMATS[b.format]?.unit === "min" ? b.alt : b.total)||"", (d => d ? fmtHM(d) : "")(FORMATS[b.format]?.unit === "min" ? b.total : b.alt), ...["print","kindle","audio"].map(k => b.preise?.[k] ? String(b.preise[k]).replace(".", ",") : "")]; });
+    return [titleOnly(b), b.author||"", FORMATS[b.format]?.label||b.format, STATUS[b.status]||b.status, b.total||"", b.pos||"", b.start||"", b.end||"", b.rating||"", sr?.name||"", sr?.no||"", (b.tags||[]).join(", "), b.price ? String(b.price).replace(".", ",") : "", b.bought||"", b.note||"", b.release||"", (FORMATS[b.format]?.unit === "min" ? b.alt : b.total)||"", (d => d ? fmtHM(d) : "")(FORMATS[b.format]?.unit === "min" ? b.total : b.alt), ...["print","kindle","audio"].map(k => b.preise?.[k] ? String(b.preise[k]).replace(".", ",") : ""), b.subtitle||""]; });
   const csv = "\ufeff" + [H, ...rows].map(r => r.map(w => '"' + String(w ?? "").replace(/"/g, '""') + '"').join(";")).join("\n");
   herunterladen(csv, "lesespur-" + today() + ".csv", "text/csv");
 }
 function helferListe(d){
   const ok = v => typeof v === "string" ? v.trim().slice(0, 200) : "";
   return (Array.isArray(d.buecher) ? d.buecher : []).filter(x => x && ok(x.title)).map(x => ({
-    id: ok(x.id) || undefined, nurGenres: !!x.nurGenres, nurPreise: !!x.nurPreise,
+    id: ok(x.id) || undefined, subtitle: typeof x.subtitle === "string" ? x.subtitle.trim().slice(0, 300) : "", nurGenres: !!x.nurGenres, nurPreise: !!x.nurPreise, nurTitel: !!x.nurTitel && !!ok(x.id),
     preise: (pr => { const o = {}; if (pr && typeof pr === "object") ["print","kindle","audio"].forEach(k => { const v = Number(pr[k]); if (v > 0 && v < 1000) o[k] = Math.round(v * 100) / 100; }); return Object.keys(o).length ? o : undefined; })(x.preise), title: ok(x.title), author: ok(x.author),
     format: FORMATS[x.format] ? x.format : null, status: STATUS[x.status] ? x.status : "want",
     start: /^\d{4}-\d{2}-\d{2}$/.test(x.start) ? x.start : "", end: /^\d{4}-\d{2}-\d{2}$/.test(x.end) ? x.end : "",
@@ -1865,7 +1922,7 @@ function helferListe(d){
 function zeigeHelfer(d){
   pending = helferListe(d); kindleUI(); $("#imp").showModal();
   if (!pending.length) { impError(null, "In der Datei vom Lesespur-Helfer stehen keine Bücher."); return; }
-  showPending(d.art === "wunsch" ? "Wunschliste vom Lesespur-Helfer – bitte prüfen" : d.art === "genres" ? "Genres vom Lesespur-Helfer – nur Genres werden ergänzt" : d.art === "preise" ? "Aktuelle Preise – nur die Vergleichspreise werden aktualisiert, sonst bleibt alles" : "vom Lesespur-Helfer erkannt – bitte prüfen");
+  showPending(d.art === "wunsch" ? "Wunschliste vom Lesespur-Helfer – bitte prüfen" : d.art === "genres" ? "Genres vom Lesespur-Helfer – nur Genres werden ergänzt" : d.art === "preise" ? "Aktuelle Preise – nur die Vergleichspreise werden aktualisiert, sonst bleibt alles" : d.art === "titel" ? "Titel und Untertitel – nur diese werden geändert, sonst bleibt alles" : "vom Lesespur-Helfer erkannt – bitte prüfen");
 }
 function importData(d){
   if (!d || typeof d !== "object") throw new Error("Keine gültigen Daten");
@@ -1885,11 +1942,17 @@ function toastUndo(msg, undo){
   document.body.appendChild(t); setTimeout(() => t.remove(), 7000);
 }
 window.LS.toastUndo = toastUndo;
+async function untertitelAbtrennen(){
+  const alt = books.filter(b => !b.subtitle && teileTitel(b.title)).map(clone);
+  for (const o of alt) { const b = clone(o), x = teileTitel(o.title); b.title = x.t; b.subtitle = x.sub; histSrc = "Untertitel"; await safeSave(b); }
+  toastUndo(`Bei ${alt.length} ${alt.length === 1 ? "Buch" : "Büchern"} den Untertitel abgetrennt`, async () => { for (const o of alt) await safeSave(o); toast("Rückgängig gemacht"); });
+}
 let wipeArm = false;
 document.addEventListener("click", ev => {
   const id = ev.target.closest("button")?.id;
   if (id === "dExp") exportJson();
   else if (id === "dCsv") exportCsv();
+  else if (id === "dSubSplit") untertitelAbtrennen();
   else if (id === "dPasteGo") { const t = $("#dPaste").value.trim(); if (!t) { toast("Erst Text einfügen"); return; }
     try { importData(JSON.parse(t)); } catch(e){ toast(e instanceof SyntaxError ? "Das ist kein gültiger Export-Text" : e.message); } }
   else if (id === "dWipe") { if (!wipeArm) { wipeArm = true; ev.target.closest("button").lastChild.textContent = "Wirklich alles löschen? Nochmal tippen."; setTimeout(() => { wipeArm = false; }, 4000); return; }
