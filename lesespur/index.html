@@ -582,6 +582,8 @@ const store = {
 };
 async function initStore(){
   if (await store.loadLocal() === false) { render(); return; }
+  if (!settings.titelAufgeraeumt) { // einmalig: lange Shop-Titel automatisch aufteilen (mit Rückgängig)
+    await titelAufraeumen(true); await store.saveSettings({...settings, titelAufgeraeumt: today()}); }
   if (window.AB) window.AB.start();
   render();
 }
@@ -1859,14 +1861,64 @@ function herunterladen(inhalt, name, typ){
 }
 window.LS = { get books(){ return books; }, set books(v){ books = v; }, get settings(){ return settings; }, set settings(v){ settings = v; },
   save(){ store.persistLocal(); }, render(){ render(); }, toast, herunterladen, esc };
-// langer Shop-Titel -> Titel + Untertitel: Trenner „ | “ oder „: “ (zuerst), sonst „ – “ / „ - “
-function teileTitel(t){
-  t = String(t || "");
-  const at = re => { const m = re.exec(t); return m ? {i: m.index, len: m[0].length} : null; };
-  const c = [at(/ \| /), at(/: /)].filter(Boolean).sort((a, b) => a.i - b.i)[0] || [at(/ [–—] /), at(/ - /)].filter(Boolean).sort((a, b) => a.i - b.i)[0];
-  if (!c) return null;
-  const head = t.slice(0, c.i).trim(), sub = t.slice(c.i + c.len).trim();
-  return head.length >= 2 && sub.length >= 3 ? {t: head, sub} : null;
+// Lange Shop-Titel aufräumen -> {title, subtitle, series, seriesNo}. Regeln, in dieser Reihenfolge:
+// 1. „(German Edition)“, „(deutsche Ausgabe)“ u. ä. fallen weg.
+// 2. Reihe in Klammern: „(Reihe, Band 2)“, „(Reihe 2)“, „Reihe (Band 2) – Titel“ oder ein Klammername, der bei mehreren Büchern vorkommt („(Rival)“).
+// 3. Reihe vorne mit Nummer: „Vienna 1: Blinding Lights“.
+// 4. Reihe vorne ohne Nummer: „Westwell – Hot & Cold“, wenn mehrere Bücher so beginnen.
+// 5. Untertitel am ersten „ | “, „: “ oder „ – “/„ - “; ein Gattungswort am Ende („… Roman“) wandert in den Untertitel.
+const EDITION_RE = /\s*\((?:german|english|deutsche?|englische?)\s+(?:edition|ausgabe)\)/gi;
+const EDITION_IN_RE = /\s*[-–]\s*(?:german|english|deutsche?)\s+(?:edition|ausgabe)\s*$/i;
+const GATTUNG_RE = /\s+(Roman|Thriller|Psychothriller|Psycho-Thriller|Kriminalroman|Krimi|Liebesroman)$/i;
+// typische Werbe-Anfänge ohne Trennzeichen: „Taming 7 Die BookTok Sensation …“, „Blinding Lights Prickelnde …“
+const WERBUNG_RE = /\s(?=(?:Die BookTok|Das erste Jugendbuch|Prickelnde|Elektrisierende|Psycho-Thriller|[Ee]in \S*-?Krimi)\b)/;
+const VORNE_RE = /^(.{2,30}?)(?: [-–—] |\. )(.+)$/;
+const klammerName = p => p.replace(EDITION_IN_RE, "").replace(/\s+(?:serie|reihe)$/i, "").trim();
+function titelKontext(list){
+  const pre = new Map(), par = new Map(), inc = (m, k) => { if (k) { k = k.toLowerCase(); m.set(k, (m.get(k) || 0) + 1); } };
+  list.forEach(b => { const t = String(b.title || "").replace(EDITION_RE, "");
+    inc(pre, (t.match(VORNE_RE) || [])[1]);
+    (t.match(/\(([^()]{2,40})\)/g) || []).forEach(x => inc(par, klammerName(x.slice(1, -1)).replace(/[,;:]?\s*(?:#|Band|Bd\.?|Teil)?\s*\d+$/i, "").trim())); });
+  return {pre, par};
+}
+function raeumeTitel(b, ctx){
+  let s = String(b.title || "").replace(EDITION_RE, "").replace(/\s+/g, " ").trim(), series = "", no = 0;
+  // 2. Reihe in Klammern
+  const pm = s.match(/^(.*?)\s*\(([^()]{2,40})\)\s*(.*)$/);
+  if (pm) {
+    const [, head, raw, tail] = pm, p = klammerName(raw);
+    const bandNur = p.match(/^(?:Band|Bd\.?|Teil)\s*(\d+)$/i);
+    const mitNr = p.match(/^(.*?[A-Za-zÄÖÜäöüß].*?)[,;:]?\s*(?:#|Band|Bd\.?|Teil|Book|Buch|Vol\.?)?\s*(\d+(?:[.,]\d+)?)$/i);
+    if (bandNur && head) { series = head; no = Number(bandNur[1]); s = tail.replace(/^[-–—:|]\s*/, ""); }
+    else if (mitNr) { series = mitNr[1].trim(); no = parseFloat(mitNr[2].replace(",", ".")); s = tail ? head + " | " + tail : head; }
+    else if ((ctx.par.get(p.toLowerCase()) || 0) >= 2 || /\s(?:serie|reihe)(?:\s*[-–].*)?$/i.test(raw)) { series = p; s = tail ? head + " | " + tail : head; }
+  }
+  // 3. Reihe vorne mit Nummer
+  if (!series) { const m = s.match(/^(.{2,30}?) (\d+): (.+)$/); if (m) { series = m[1]; no = Number(m[2]); s = m[3]; } }
+  // 4. Reihe vorne, wenn mehrere Bücher so beginnen
+  if (!series) { const m = s.match(VORNE_RE); if (m && (ctx.pre.get(m[1].toLowerCase()) || 0) >= 2) { series = m[1]; s = m[2]; } }
+  // 5. Untertitel
+  { const w = WERBUNG_RE.exec(s); if (w && w.index >= 3) s = s.slice(0, w.index) + " | " + s.slice(w.index + 1); }
+  let head = s, sub = "";
+  const seps = [/ \| /, /\s?: /, / [-–—] /].map(re => { const m = re.exec(s); return m ? {i: m.index, len: m[0].length} : null; }).filter(Boolean).sort((a, c) => a.i - c.i);
+  let c = seps[0];
+  if (c && !/\s/.test(s.slice(0, c.i).trim())) { const m2 = /\s?: /.exec(s.slice(c.i + c.len)); if (m2 && /^\s?: $/.test(s.substr(c.i, c.len))) c = {i: c.i + c.len + m2.index, len: m2[0].length}; } // „Operation: my Fake Girlfriend: …“
+  if (c && c.i >= 2 && s.length - c.i - c.len >= 3) { head = s.slice(0, c.i).trim(); sub = s.slice(c.i + c.len).trim(); }
+  const g = head.match(GATTUNG_RE);
+  if (g && head.length - g[0].length >= 4) { head = head.slice(0, -g[0].length).trim(); sub = g[1] + (sub ? " – " + sub : ""); }
+  sub = sub.replace(/ \| /g, " – ").replace(/^[-–—:|]\s*/, "").trim();
+  { const g2 = sub.match(GATTUNG_RE); if (g2 && sub.length - g2[0].length >= 10) sub = sub.slice(0, -g2[0].length).trim() + " – " + g2[1]; } // „… von Liebe Roman“ -> „… von Liebe – Roman“
+  head = head.charAt(0).toUpperCase() + head.slice(1);
+  if (head.length < 2) return null;
+  const neu = {title: head.slice(0, 200), subtitle: sub.slice(0, 300), series: b.series ? "" : series.trim(), seriesNo: no};
+  return neu.title !== b.title || neu.subtitle || neu.series ? neu : null;
+}
+const titelKandidaten = () => { const ctx = titelKontext(books); return books.filter(b => !b.subtitle).map(b => ({b, x: raeumeTitel(b, ctx)})).filter(e => e.x); };
+async function titelAufraeumen(still){
+  const liste = titelKandidaten(), alt = liste.map(e => clone(e.b));
+  for (const {b: o, x} of liste) { const b = clone(o); b.title = x.title; if (x.subtitle) b.subtitle = x.subtitle; if (x.series) { b.series = x.series; if (x.seriesNo) b.seriesNo = x.seriesNo; } histSrc = "Titel aufgeräumt"; await safeSave(b); }
+  if (alt.length) toastUndo(`${alt.length} ${alt.length === 1 ? "Titel" : "Titel"} aufgeräumt (Untertitel und Reihe abgetrennt)`, async () => { for (const o of alt) await safeSave(o); toast("Rückgängig gemacht"); });
+  else if (!still) toast("Keine langen Titel gefunden");
 }
 function renderData(){
   $("#view-data").innerHTML = `
@@ -1882,9 +1934,9 @@ function renderData(){
     <span class="muted">Bei jeder Änderung legt die Lesespur eine Sicherungskopie auf diesem Gerät an, eine pro Tag für die letzten 7 Tage. Sie hilft nach einem fehlerhaften Import oder versehentlichem Löschen. Löscht der Browser alle Websitedaten, ist auch sie weg. Dafür weiterhin ab und zu exportieren.</span>
     <div id="dSich"><span class="muted">Wird geladen …</span></div>
   </div>
-  ${(n => n ? `<div class="card"><h2>Untertitel abtrennen</h2>
-    <span class="muted">${n} ${n === 1 ? "Buch hat" : "Bücher haben"} einen langen Titel mit Zusatz (nach „:“, „|“ oder „–“). Abtrennen macht die Liste übersichtlicher, z. B. ${(x => `„${esc(x.t)}“ + Untertitel „${esc(x.sub.length > 50 ? x.sub.slice(0, 50) + " …" : x.sub)}“`)(teileTitel(books.find(b => !b.subtitle && teileTitel(b.title)).title))}. Du kannst es danach rückgängig machen oder einzeln im Buch ändern.</span>
-    <div class="quick"><button type="button" class="ghost" id="dSubSplit">Untertitel abtrennen (${n})</button></div></div>` : "")(books.filter(b => !b.subtitle && teileTitel(b.title)).length)}
+  ${(n => n ? `<div class="card"><h2>Titel aufräumen</h2>
+    <span class="muted">${n} ${n === 1 ? "Buch hat" : "Bücher haben"} einen langen Titel aus dem Shop. Aufräumen trennt Untertitel und Reihe ab (z. B. „Westwell – Hot & Cold“ wird „Hot & Cold“ in der Reihe Westwell). Du kannst es danach rückgängig machen oder einzeln im Buch ändern.</span>
+    <div class="quick"><button type="button" class="ghost" id="dSubSplit">Titel aufräumen (${n})</button></div></div>` : "")(titelKandidaten().length)}
   <div class="card"><h2>Daten einfügen</h2>
     <span class="muted">Klappt der Datei-Import nicht, füge hier den Text einer Export-Datei ein.</span>
     <textarea id="dPaste" rows="4" class="search" placeholder='{"format": "lesespur-daten", …}' aria-label="Exportierte Daten einfügen"></textarea>
@@ -1942,17 +1994,12 @@ function toastUndo(msg, undo){
   document.body.appendChild(t); setTimeout(() => t.remove(), 7000);
 }
 window.LS.toastUndo = toastUndo;
-async function untertitelAbtrennen(){
-  const alt = books.filter(b => !b.subtitle && teileTitel(b.title)).map(clone);
-  for (const o of alt) { const b = clone(o), x = teileTitel(o.title); b.title = x.t; b.subtitle = x.sub; histSrc = "Untertitel"; await safeSave(b); }
-  toastUndo(`Bei ${alt.length} ${alt.length === 1 ? "Buch" : "Büchern"} den Untertitel abgetrennt`, async () => { for (const o of alt) await safeSave(o); toast("Rückgängig gemacht"); });
-}
 let wipeArm = false;
 document.addEventListener("click", ev => {
   const id = ev.target.closest("button")?.id;
   if (id === "dExp") exportJson();
   else if (id === "dCsv") exportCsv();
-  else if (id === "dSubSplit") untertitelAbtrennen();
+  else if (id === "dSubSplit") titelAufraeumen();
   else if (id === "dPasteGo") { const t = $("#dPaste").value.trim(); if (!t) { toast("Erst Text einfügen"); return; }
     try { importData(JSON.parse(t)); } catch(e){ toast(e instanceof SyntaxError ? "Das ist kein gültiger Export-Text" : e.message); } }
   else if (id === "dWipe") { if (!wipeArm) { wipeArm = true; ev.target.closest("button").lastChild.textContent = "Wirklich alles löschen? Nochmal tippen."; setTimeout(() => { wipeArm = false; }, 4000); return; }
