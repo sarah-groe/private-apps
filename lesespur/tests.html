@@ -58,6 +58,19 @@ gruppe("Titel aufräumen (raeumeTitel, titelKontext)", t => {
   t.gleich(t.app('raeumeTitel({title: "Crash (The Pretenders #2)", series: "The Pretenders", seriesNo: 2}, titelKontext([])).series'), "", "vorhandene Reihe wird nicht überschrieben");
 });
 
+gruppe("Zeilen und Import aufräumen (fromLines, aufgeraeumterImport)", t => {
+  t.gleich(t.app('fromLines("Rävholm Academy - Burned Truths: Roman - Lara Holthaus").map(p => [p.title, p.author])'), [["Rävholm Academy - Burned Truths: Roman", "Lara Holthaus"]], "Autor:in am letzten Strich, nicht am ersten");
+  t.gleich(t.app('fromLines("Verity von Colleen Hoover").map(p => [p.title, p.author])'), [["Verity", "Colleen Hoover"]], "„Titel von Autor:in“");
+  const imp = (titel, autor, liste) => t.app(`(() => { const p = {title: ${JSON.stringify(titel)}, author: ${JSON.stringify(autor || "")}}; const q = aufgeraeumterImport(p, titelKontext([...${JSON.stringify((liste || []).map(x => ({title: x})))}, p])); return [q.title, q.subtitle || "", q.series || "", q.seriesNo || 0, q.author]; })()`);
+  t.gleich(imp("Rävholm Academy - Burned Truths: Roman", "Lara Holthaus"), ["Burned Truths", "Roman", "Rävholm Academy", 0, "Lara Holthaus"], "dein Beispiel: Reihe, Titel, Autorin (Reihe vorne, Gattung nach dem Doppelpunkt)");
+  t.gleich(imp("Rävholm Academy - Burned Truths: Roman - Lara Holthaus", ""), ["Burned Truths", "Roman", "Rävholm Academy", 0, "Lara Holthaus"], "ganze Zeile ohne Autor:in: Name hinten wird Autorin");
+  t.gleich(imp("Rävholm Academy - Burned Truths", "", ["Rävholm Academy - Flaming Secrets"]), ["Burned Truths", "", "Rävholm Academy", 0, ""], "Reihe vorne, weil schon ein Band in der Bibliothek ist");
+  t.gleich(imp("Elana - Who I Was", ""), ["Elana", "Who I Was", "", 0, ""], "einzelner Strich: kein Name als Autor:in geraten");
+  t.gleich(imp("Burn (The Pretenders #3) - Ella Fields", "Ella Fields"), ["Burn", "", "The Pretenders", 3, "Ella Fields"], "bekannte Autor:in hinten wird abgetrennt");
+  t.gleich(t.app('aufgeraeumterImport({title: "Hot & Cold", subtitle: "Roman", author: "Lena Kiefer"}, titelKontext([])).title'), "Hot & Cold", "schon getrennt (Helfer): bleibt wie geliefert");
+  t.gleich(t.app('aufgeraeumterImport({title: "X - Y", nurPreise: true, id: "1"}, titelKontext([])).title'), "X - Y", "Preis-Import ändert keinen Titel");
+});
+
 gruppe("Datum und Reihe (relDate, seriesOf)", t => {
   t.gleich(t.app('relDate("2027-03-01")'), "2027-03-01", "volles Datum");
   t.gleich(t.app('relDate("2027")'), "", "reines Jahr wird nicht übernommen");
@@ -118,7 +131,9 @@ gruppe("Helfer: Bücher erkennen (Prompt, Auswertung, Anzeige)", async t => {
   await warte(() => w.document.querySelector("#eErgebnis .buch"));
   const p = w.__prompt || "";
   ["subtitle", "series", "seriesNo", "progress", "bought", "preise", "pages", "minutes", "price", "release"].forEach(f => t.wahr(p.includes(`"${f}"`), `Prompt fragt „${f}“ ab`));
-  t.wahr(/aus deinem Wissen/i.test(p), "Prompt erlaubt bekannte Angaben aus Claudes Wissen");
+  t.wahr(p.includes("Rävholm Academy - Burned Truths: Roman - Lara Holthaus"), "Prompt enthält das Beispiel „Reihe - Titel: Roman - Autorin“");
+  t.wahr(/im Netz nach/i.test(p) && w.__opts.webSearch === true, "Nachschlagen im Netz ist an und wird mitgeschickt");
+  t.wahr(!w.document.querySelector("#eNetzWrap").hidden, "Schalter „Im Netz nachschlagen“ ist sichtbar");
   const zeilen = [...w.document.querySelectorAll("#eErgebnis .buch")].map(x => x.textContent.replace(/\s+/g, " "));
   t.gleich(zeilen.length, 2, "beide Bücher in der Prüfliste");
   ["Westwell · Band 2", "40 %", "400 S.", "bezahlt 4,99", "2026-11-02", "Normalpreis Buch 16,00", "Roman"].forEach(x => t.wahr(zeilen[0].includes(x), `Prüfliste zeigt „${x}“`));
@@ -137,7 +152,7 @@ gruppe("Helfer: Bücher erkennen (Prompt, Auswertung, Anzeige)", async t => {
 const warte = (fn, ms = 4000) => new Promise((res, rej) => { const t0 = Date.now(); const tick = () => { let v; try { v = fn(); } catch(e){} if (v) res(v); else if (Date.now() - t0 > ms) rej(new Error("Zeitüberschreitung")); else setTimeout(tick, 50); }; tick(); });
 async function helferLaden(antwort){
   let html = await (await fetch("claude-helfer/index.html", {cache: "no-store"})).text();
-  const mock = `<script>window.__prompt = ""; window.claude = {use: async n => n === "sample" ? {limits: async () => ({images: false}), json: async p => { window.__prompt = p; return ${JSON.stringify(antwort)}; }} : null};<\/script>`;
+  const mock = `<script>window.__prompt = ""; window.claude = {use: async n => n === "sample" ? {limits: async () => ({images: false, webSearch: true}), json: async (p, o) => { window.__prompt = p; window.__opts = o || {}; return ${JSON.stringify(antwort)}; }} : null};<\/script>`;
   html = html.replace("<head>", `<head><base href="claude-helfer/">${mock}`);
   const f = document.createElement("iframe"); f.srcdoc = html; document.body.appendChild(f);
   await new Promise(r => f.onload = r);

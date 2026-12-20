@@ -82,6 +82,7 @@ label.dateiwahl input{position:absolute;inset:0;opacity:0;cursor:pointer}
         <option value="audio">Meist Hörbücher</option>
       </select>
     </div>
+    <label class="row muted" id="eNetzWrap" hidden style="gap:6px;margin:4px 0 8px"><input type="checkbox" id="eNetz" checked style="width:20px;height:20px"> Im Netz nachschlagen: Reihe, Band, Seiten, Dauer, Erscheinungsdatum und aktuelle Preise (genauer, dauert länger)</label>
     <div class="row"><button type="button" class="haupt" id="eLos"><svg class="sym"><use href="#i-spark"/></svg>Mit Claude erkennen</button><button type="button" id="eStop" hidden>Abbrechen</button></div>
     <div id="eStatus" class="status" hidden></div>
     <div id="eErgebnis"></div>
@@ -141,12 +142,13 @@ const heute = () => { const d = new Date(); return d.getFullYear() + "-" + Strin
 const datum = v => /^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : "";
 const tags = a => [...new Set((Array.isArray(a) ? a : []).map(t => String(t).trim().slice(0, 30)).filter(Boolean))].slice(0, 3);
 
-let sample = null, downloads = null, bilder = false;
+let sample = null, downloads = null, bilder = false, netz = false;
 (async () => {
   try { sample = window.claude?.use ? await window.claude.use("sample") : null; } catch(e){ sample = null; }
   try { downloads = window.claude?.use ? await window.claude.use("downloads") : null; } catch(e){ downloads = null; }
   if (!sample) { $("#ohneClaude").hidden = false; $("#wClaude").checked = false; $("#wClaude").disabled = true; return; }
-  try { bilder = !!(await sample.limits())?.images; } catch(e){ bilder = false; }
+  let lim = null; try { lim = await sample.limits(); } catch(e){ lim = null; }
+  bilder = !!lim?.images; netz = !!lim?.webSearch; $("#eNetzWrap").hidden = !netz;
   if (bilder) { $("#bildHinweis").hidden = false; $("#eDatei").accept += ",image/png,image/jpeg,image/webp,image/gif"; }
 })();
 
@@ -176,18 +178,27 @@ $("#eDatei").onchange = e => { eDatei = e.target.files[0] || null; $("#eDateiNam
 /* ---------- Bücher erkennen ---------- */
 const eur = v => Number(v).toLocaleString("de-DE", {style: "currency", currency: "EUR"});
 let erkannt = [], ctl = null;
-function prompt(text, fmt){
+function prompt(text, fmt, imNetz){
   return `Unten steht Text (oder ein Bild), aus dem eine Person Bücher in ihren Bücher-Tracker übernehmen will. Finde alle Bücher, die genannt werden, und fülle für jedes so viele Angaben wie möglich.
 Antworte nur mit einem JSON-Array. Jedes Element:
 {"title": string, "subtitle": string|null, "author": string, "series": string|null, "seriesNo": number|null, "format": "print"|"kindle"|"ku"|"audio"|null, "status": "done"|"reading"|"paused"|"abandoned"|"want"|"wish"|null, "progress": 0-100|null, "pages": number|null, "minutes": number|null, "start": "YYYY-MM-DD"|null, "end": "YYYY-MM-DD"|null, "rating": 1-5|null, "price": number|null, "bought": "YYYY-MM-DD"|null, "preise": {"print": number|null, "kindle": number|null, "audio": number|null}, "release": "YYYY-MM-DD"|null, "tags": string[]}
 
+So zerlegst du Shop- und Listen-Titel (Beispiele):
+- "Rävholm Academy - Burned Truths: Roman - Lara Holthaus" → title "Burned Truths", series "Rävholm Academy", seriesNo (Band, wenn bekannt), author "Lara Holthaus", subtitle null ("Roman" ist kein Untertitel).
+- "Westwell - Hot & Cold" → title "Hot & Cold", series "Westwell".
+- "Vienna 1: Blinding Lights Prickelnde Enemies-to-Lovers Romance …" → title "Blinding Lights", series "Vienna", seriesNo 1; der Werbetext fällt weg.
+- "Kein Sturm zu nah (Tales of Sylt, Band 2) Lass dich von dieser Liebesgeschichte bezaubern" → title "Kein Sturm zu nah", series "Tales of Sylt", seriesNo 2.
+- "Blood – Du sollst bereuen" → title "Blood", subtitle "Du sollst bereuen".
+- "Kiefer, Lena" als Autor → "Lena Kiefer" (immer Vorname Nachname).
+- In Listen steht oft "Titel - Autor:in" oder "Titel von Autor:in": der Name am Ende ist die Autor:in, nicht Teil des Titels.
+
 Regeln:
-- "title" ist nur der eigentliche Titel, ohne Reihe, Untertitel, Werbetext oder Zusätze wie "Roman", "(German Edition)". Untertitel kommt in "subtitle", Werbetext ("Der neue Roman der Bestsellerautorin …") weglassen.
-- "series"/"seriesNo": Reihe und Band-Nummer, aus dem Text (z. B. "(Tales of Sylt, Band 2)", "Vienna 1: …", "Westwell – Hot & Cold") oder aus deinem Wissen, wenn du das Buch sicher kennst. Steht der Reihenname vorne, ist der Rest der Titel.
-- Aus deinem Wissen ergänzen, wenn du das Buch sicher kennst (sonst null): "subtitle", "series", "seriesNo", "pages" (Seitenzahl der deutschen Buchausgabe), "minutes" (Dauer des Hörbuchs, nur bei Hörbüchern), "release", "tags".
-- Nur aus dem Text, nie geschätzt: "price" (tatsächlich bezahlter Preis in Euro, z. B. aus einer Bestellung), "bought" (Kauf- oder Bestelldatum), "preise" (im Text genannte Normalpreise je Format, z. B. "statt 16,00 €" oder "Taschenbuch 12 €, Kindle 4,99 €"), "start", "end", "rating", "progress" (Lesefortschritt in Prozent).
-- "tags" sind 1–3 kurze deutsche Genre-Tags (z. B. Romance, New Adult, Thriller, Krimi, Fantasy, Romantasy, Sachbuch, Jugendbuch, Klassiker).
-- "ku" = Kindle+ (früher Kindle Unlimited) oder Prime Reading, "audio" = Hörbuch (Audible, Nextory), "want" = besessen aber ungelesen (auch "Regal", "TBR"), "wish" = Wunschliste. Begonnen aber nicht beendet = "reading". Fortschritt 100 % oder "gelesen" = "done". Ein gekauftes Buch ohne weitere Angabe ist "want".
+- "title" ist nur der eigentliche Titel des Bandes: ohne Reihe, Band-Nummer, Untertitel, Autor:in, Werbetext und Zusätze wie "Roman", "(German Edition)", "Taschenbuch".
+- "subtitle" nur für einen echten Untertitel, der zum Buch gehört, nicht für Gattung oder Werbung.
+- ${imNetz ? `Schlage jedes Buch im Netz nach (Verlag, Händler wie Thalia, Hugendubel, Amazon.de, Lovelybooks) und fülle: "series", "seriesNo", "subtitle", "author", "pages" (deutsche Buchausgabe), "minutes" (Hörbuch-Dauer, nur wenn es ein Hörbuch gibt), "release" (Erscheinungsdatum der deutschen Ausgabe), "tags" und "preise" (aktuelle deutsche Normalpreise: print = Taschenbuch/Paperback bzw. gebundene Ausgabe, kindle = E-Book, audio = Hörbuch-Download).` : `Aus deinem Wissen ergänzen, wenn du das Buch sicher kennst (sonst null): "series", "seriesNo", "subtitle", "pages" (deutsche Buchausgabe), "minutes" (Hörbuch-Dauer), "release", "tags".`}
+- Nur aus dem Text, nie geschätzt: "price" (tatsächlich bezahlter Preis in Euro, z. B. aus einer Bestellung), "bought" (Kauf- oder Bestelldatum), "start", "end", "rating", "progress" (Lesefortschritt in Prozent).${imNetz ? "" : ` "preise" nur, wenn Normalpreise im Text stehen (z. B. "statt 16,00 €").`}
+- "tags" sind 1–3 kurze deutsche Genre-Tags (z. B. Romance, New Adult, Dark Academia, Thriller, Krimi, Fantasy, Romantasy, Sachbuch, Jugendbuch, Klassiker).
+- "ku" = Kindle+ (früher Kindle Unlimited) oder Prime Reading, "audio" = Hörbuch (Audible, Nextory), "want" = besessen aber ungelesen (auch "Regal", "TBR"), "wish" = Wunschliste. Begonnen aber nicht beendet = "reading". Fortschritt 100 % oder "gelesen" = "done". Ohne Angabe: "want".
 - Nichts erfinden. Unbekanntes ist null. Kein Buch gefunden: [].
 ${fmt ? `Wenn das Format nicht erkennbar ist, nimm "${fmt}".` : ""}
 
@@ -211,11 +222,12 @@ $("#eLos").onclick = async () => {
   } catch(e){ status($("#eStatus"), e.meldung || "Die Datei ließ sich nicht lesen.", true); return; }
   ctl = new AbortController();
   $("#eLos").disabled = true; $("#eStop").hidden = false;
-  status($("#eStatus"), "Claude liest … (dauert meist unter einer Minute)");
+  status($("#eStatus"), netz && $("#eNetz").checked ? "Claude liest und schlägt im Netz nach … (kann ein paar Minuten dauern)" : "Claude liest … (dauert meist unter einer Minute)");
   try {
-    const opts = {signal: ctl.signal};
+    const imNetz = netz && $("#eNetz").checked;
+    const opts = {signal: ctl.signal, ...(imNetz ? {webSearch: true} : {})};
     if (bild) opts.images = [bild];
-    const arr = await sample.json(prompt(text || "(siehe Bild)", fmt), opts);
+    const arr = await sample.json(prompt(text || "(siehe Bild)", fmt, imNetz), opts);
     erkannt = (Array.isArray(arr) ? arr : []).filter(x => x && typeof x.title === "string" && x.title.trim()).map(x => ({
       title: x.title.trim().slice(0, 200), author: String(x.author || "").trim().slice(0, 200),
       format: FORMATE[x.format] ? x.format : (fmt || null), status: STATUS[x.status] ? x.status : (datum(x.end) ? "done" : datum(x.start) ? "reading" : "want"),

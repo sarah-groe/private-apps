@@ -1545,7 +1545,9 @@ ${text.slice(0, 90000)}`;
 }
 function fromLines(text){
   return text.split(/\n/).map(l => l.replace(/^\s*(\d+[.)]|[-•*–])\s*/, "").trim()).filter(l => l.length > 2 && l.length < 140)
-    .map(l => { const m = l.match(/^(.+?)\s+(?:[–—-]|von|by)\s+(.+)$/i); return m ? {title: m[1].trim(), author: m[2].trim()} : null; })
+    .map(l => { // Autor steht hinten: am letzten Strich trennen („Reihe - Titel: Roman - Autorin“), sonst an „von“/„by“
+      const m = l.match(/^(.+)\s[–—-]\s+(.+)$/) || l.match(/^(.+?)\s+(?:von|by)\s+(.+)$/i);
+      return m ? {title: m[1].trim(), author: m[2].trim()} : null; })
     .filter(Boolean).slice(0, 300).map(p => ({...p, format: null, status: "want", end: "", start: "", pages: 0, minutes: 0, rating: 0}));
 }
 function makeBook(p, fallbackFmt){
@@ -1609,6 +1611,7 @@ function mergeBook(old, p, fallbackFmt){
 }
 function showPending(note){
   const body = $("#impBody");
+  { const ctx = titelKontext([...books, ...pending]); pending = pending.map(p => { const q = aufgeraeumterImport(p, ctx); return q !== p && findExisting(p) && !findExisting(q) ? p : q; }); } // aufgeräumt anzeigen und übernehmen
   const dups = pending.filter(p => findExisting(p)).length;
   const opt = (sel) => `<option value="">${"Standard"}</option>` + FKEYS.map(k => `<option value="${k}" ${sel === k ? "selected" : ""}>${FORMATS[k].label}</option>`).join("");
   body.innerHTML = `<div class="status">${pending.length} ${pending.length === 1 ? "Buch" : "Bücher"} gefunden${dups ? ` · ${dups} schon vorhanden – werden nur ergänzt, Lesestatus bleibt` : ""}${note ? " · " + esc(note) : ""}</div>
@@ -1618,7 +1621,7 @@ function showPending(note){
     </div>
     ${dups ? `<label class="quick" style="font-size:14px"><input type="checkbox" id="impUpd" checked> Vorhandene Bücher ergänzen (Autor, Genres, Notiz, Preis, Cover – dein Lesestatus wird nicht überschrieben)</label>` : ""}
     <div class="imp-list">${pending.map((p, i) => { const d = !!findExisting(p); return `<div class="imp-row${d ? " dup" : ""}"><input type="checkbox" data-pi="${i}" checked aria-label="${esc(p.title)} übernehmen">
-      <span class="t"><strong>${esc(p.title)}</strong>${p.nurTitel ? `<br><span class="muted" style="font-size:12px">${p.subtitle ? "Untertitel: " + esc(p.subtitle) : "ohne Untertitel"}${byId(p.id) ? " · bisher: " + esc(byId(p.id).title) : " · nicht auf diesem Gerät"}</span>` : ""}${p.author ? ` <span class="muted">· ${esc(p.author)}</span>` : ""}<br><span class="muted" style="font-size:12px">${d ? (hasReading(findExisting(p)) || (p.status === "wish" && findExisting(p).status !== "wish") ? "vorhanden · bleibt „" + esc(STATUS[findExisting(p).status] || "") + "“" : "vorhanden · " + esc(STATUS[p.status] || "")) : esc(STATUS[p.status] || "")}${p.price ? " · " + esc(eur(p.price)) : ""}${p.note ? "<br>„" + esc(p.note.length > 90 ? p.note.slice(0, 90) + "…" : p.note) + "“" : ""}</span></span>
+      <span class="t"><strong>${esc(p.title)}</strong>${!p.nurTitel && (p.subtitle || p.series) ? `<br><span class="muted" style="font-size:12px">${[p.series ? esc(p.series) + (p.seriesNo ? " · Band " + esc(String(p.seriesNo)) : "") : "", p.subtitle ? esc(p.subtitle) : ""].filter(Boolean).join(" · ")}</span>` : ""}${p.nurTitel ? `<br><span class="muted" style="font-size:12px">${p.subtitle ? "Untertitel: " + esc(p.subtitle) : "ohne Untertitel"}${byId(p.id) ? " · bisher: " + esc(byId(p.id).title) : " · nicht auf diesem Gerät"}</span>` : ""}${p.author ? ` <span class="muted">· ${esc(p.author)}</span>` : ""}<br><span class="muted" style="font-size:12px">${d ? (hasReading(findExisting(p)) || (p.status === "wish" && findExisting(p).status !== "wish") ? "vorhanden · bleibt „" + esc(STATUS[findExisting(p).status] || "") + "“" : "vorhanden · " + esc(STATUS[p.status] || "")) : esc(STATUS[p.status] || "")}${p.price ? " · " + esc(eur(p.price)) : ""}${p.note ? "<br>„" + esc(p.note.length > 90 ? p.note.slice(0, 90) + "…" : p.note) + "“" : ""}</span></span>
       <select data-pf="${i}" aria-label="Format für ${esc(p.title)}">${opt(p.format)}</select></div>`; }).join("")}</div>`;
   body.querySelectorAll("[data-pf]").forEach(s => s.onchange = () => { pending[Number(s.dataset.pf)].format = s.value || null; });
   $("#impAllFmt").onchange = e => { const v = e.target.value; if (!v) return;
@@ -1645,6 +1648,13 @@ $("#impGo").onclick = async () => {
   $("#impGo").disabled = false; $("#imp").close();
   toast([added && `${added} neu`, updated && `${updated} aktualisiert`].filter(Boolean).join(" · "));
 };
+// neue Bücher beim Import gleich aufräumen (Titel, Untertitel, Reihe, Autor:in), wenn die Quelle das nicht schon getrennt hat
+function aufgeraeumterImport(p, ctx){
+  if (p.nurTitel || p.nurPreise || p.nurGenres || p.subtitle) return p;
+  const x = raeumeTitel({title: p.title, author: p.author, series: p.series}, ctx); if (!x) return p;
+  return {...p, title: x.title, subtitle: x.subtitle || p.subtitle || "", author: p.author || x.author || "",
+    ...(x.series && !p.series ? {series: x.series, seriesNo: x.seriesNo || 0} : {})};
+}
 function kindleUI(){
   $("#impBody").innerHTML = `<div class="option"><strong style="display:inline-flex;gap:6px;align-items:center">${ic("kindle")}Aus der Kindle-Bibliothek</strong>
     <span class="muted">1. Öffne deine Bibliothek: <a href="https://read.amazon.com/kindle-library" target="_blank" rel="noopener">Kindle-Bibliothek</a> oder <a href="https://www.amazon.de/hz/mycd/digital-console/contentlist/booksAll/dateDsc/" target="_blank" rel="noopener">Inhalte und Geräte (amazon.de)</a>.<br>
@@ -1889,8 +1899,16 @@ function titelKontext(list){
     (t.match(/\(([^()]{2,40})\)/g) || []).forEach(x => inc(par, klammerName(x.slice(1, -1)).replace(/[,;:]?\s*(?:#|Band|Bd\.?|Teil)?\s*\d+$/i, "").trim())); });
   return {pre, par};
 }
+const GATTUNG_WORT = "Roman|Thriller|Psychothriller|Psycho-Thriller|Kriminalroman|Krimi|Liebesroman|Fantasy|Romance";
+const NAME_RE = /^[A-ZÄÖÜ][\p{L}.'’-]*(?:\s(?:von|van|de|der|del|la|le|[A-ZÄÖÜ][\p{L}.'’-]*)){1,3}$/u;
 function raeumeTitel(b, ctx){
-  let s = String(b.title || "").replace(EDITION_RE, "").replace(/\s+/g, " ").trim(), series = "", no = 0;
+  let s = String(b.title || "").replace(EDITION_RE, "").replace(/\s+/g, " ").trim(), series = "", no = 0, author = "";
+  // 0. Autor:in hinten im Titel: bekannte Autor:in abtrennen; ohne Autor:in einen Namen nach dem letzten Strich übernehmen,
+  //    aber nur, wenn davor noch ein Trenner steht („Reihe - Titel: Roman - Lara Holthaus“), damit „Elana - Who I Was“ bleibt
+  { const m = s.match(/^(.+)\s[-–—|]\s(.+)$/);
+    if (m) { const hinten = m[2].trim(), bekannt = b.author && [b.author, autorNorm(b.author)].some(a => a.toLowerCase() === hinten.toLowerCase());
+      if (bekannt) s = m[1].trim();
+      else if (!b.author && NAME_RE.test(hinten) && /\s[-–—|]\s|:\s/.test(m[1])) { author = hinten; s = m[1].trim(); } } }
   // 2. Reihe in Klammern
   const pm = s.match(/^(.*?)\s*\(([^()]{2,40})\)\s*(.*)$/);
   if (pm) {
@@ -1905,6 +1923,8 @@ function raeumeTitel(b, ctx){
   if (!series) { const m = s.match(/^(.{2,30}?) (\d+): (.+)$/); if (m) { series = m[1]; no = Number(m[2]); s = m[3]; } }
   // 4. Reihe vorne, wenn mehrere Bücher so beginnen
   if (!series) { const m = s.match(VORNE_RE); if (m && (ctx.pre.get(m[1].toLowerCase()) || 0) >= 2) { series = m[1]; s = m[2]; } }
+  // 4b. „Reihe - Titel: Roman“: steht nach dem Doppelpunkt nur die Gattung, ist der Teil vor dem Strich die Reihe
+  if (!series) { const m = s.match(new RegExp("^(.{2,40}?) [-–—] (.+?)\\s?: ((?:" + GATTUNG_WORT + ")\\b.*)$", "i")); if (m) { series = m[1]; s = m[2] + " | " + m[3]; } }
   // 5. Untertitel
   { const w = WERBUNG_RE.exec(s); if (w && w.index >= 3) s = s.slice(0, w.index) + " | " + s.slice(w.index + 1); }
   let head = s, sub = "";
@@ -1918,8 +1938,8 @@ function raeumeTitel(b, ctx){
   { const g2 = sub.match(GATTUNG_RE); if (g2 && sub.length - g2[0].length >= 10) sub = sub.slice(0, -g2[0].length).trim() + " – " + g2[1]; } // „… von Liebe Roman“ -> „… von Liebe – Roman“
   head = head.charAt(0).toUpperCase() + head.slice(1);
   if (head.length < 2) return null;
-  const neu = {title: head.slice(0, 200), subtitle: sub.slice(0, 300), series: b.series ? "" : series.trim(), seriesNo: no};
-  return neu.title !== b.title || neu.subtitle || neu.series ? neu : null;
+  const neu = {title: head.slice(0, 200), subtitle: sub.slice(0, 300), series: b.series ? "" : series.trim(), seriesNo: no, author};
+  return neu.title !== b.title || neu.subtitle || neu.series || neu.author ? neu : null;
 }
 // Autor:in einheitlich „Vorname Nachname“: „Kiefer,Lena“ -> „Lena Kiefer“ (bei mehreren, getrennt mit „;“ oder „&“, je Person).
 // Gedreht wird nur, wenn nach dem Komma ein einzelner Vorname steht oder vor dem Komma ein einzelner Nachname,
@@ -1937,7 +1957,7 @@ const alleAutoren = () => { const m = new Map(); books.forEach(b => { const a = 
 function aufraeumKandidaten(titel = true, autoren = true){
   const ctx = titelKontext(books);
   return books.map(b => {
-    const x = titel && !b.subtitle ? raeumeTitel(b, ctx) : null, au = autoren ? autorNorm(b.author) : b.author;
+    const x = titel && !b.subtitle ? raeumeTitel(b, ctx) : null, au = x?.author ? autorNorm(x.author, alleAutoren()) : autoren ? autorNorm(b.author) : b.author;
     return x || (au && au !== b.author) ? {b, x, au} : null; }).filter(Boolean);
 }
 const titelKandidaten = () => aufraeumKandidaten();
