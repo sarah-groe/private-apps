@@ -174,13 +174,21 @@ async function pdfText(file){
 $("#eDatei").onchange = e => { eDatei = e.target.files[0] || null; $("#eDateiName").textContent = eDatei ? eDatei.name : "Datei wählen"; };
 
 /* ---------- Bücher erkennen ---------- */
+const eur = v => Number(v).toLocaleString("de-DE", {style: "currency", currency: "EUR"});
 let erkannt = [], ctl = null;
 function prompt(text, fmt){
-  return `Unten steht Text (oder ein Bild), aus dem eine Person Bücher in ihren Bücher-Tracker übernehmen will. Finde alle Bücher, die genannt werden.
-Antworte nur mit einem JSON-Array. Jedes Element: {"title": string, "author": string, "format": "print"|"kindle"|"ku"|"audio"|null, "status": "done"|"reading"|"paused"|"abandoned"|"want"|"wish"|null, "pages": number|null, "minutes": number|null, "end": "YYYY-MM-DD"|null, "start": "YYYY-MM-DD"|null, "rating": 1-5|null, "price": number|null, "release": "YYYY-MM-DD"|null, "tags": string[]}. "release" ist das Erscheinungsdatum, nur wenn es im Text steht.
-"tags" sind 1–3 kurze deutsche Genre-Tags (z. B. Romance, Thriller, Krimi, Fantasy, Sachbuch, Jugendbuch, Klassiker), abgeleitet aus Titel und Autor, wenn du das Buch kennst, sonst [].
-"ku" = Kindle+ (früher Kindle Unlimited) oder Prime Reading, "audio" = Hörbuch (Audible), "want" = besessen aber ungelesen (auch "Regal", "TBR"), "wish" = Wunschliste. Begonnen aber nicht beendet = "reading". Lesefortschritt 100 % oder "gelesen" = "done".
-Gehört ein Buch zu einer Reihe, hänge sie an den Titel an, z. B. "Burn (The Pretenders #3)". Nur Angaben übernehmen, die im Text stehen; nichts erfinden, Unbekanntes ist null. Kein Buch gefunden: [].
+  return `Unten steht Text (oder ein Bild), aus dem eine Person Bücher in ihren Bücher-Tracker übernehmen will. Finde alle Bücher, die genannt werden, und fülle für jedes so viele Angaben wie möglich.
+Antworte nur mit einem JSON-Array. Jedes Element:
+{"title": string, "subtitle": string|null, "author": string, "series": string|null, "seriesNo": number|null, "format": "print"|"kindle"|"ku"|"audio"|null, "status": "done"|"reading"|"paused"|"abandoned"|"want"|"wish"|null, "progress": 0-100|null, "pages": number|null, "minutes": number|null, "start": "YYYY-MM-DD"|null, "end": "YYYY-MM-DD"|null, "rating": 1-5|null, "price": number|null, "bought": "YYYY-MM-DD"|null, "preise": {"print": number|null, "kindle": number|null, "audio": number|null}, "release": "YYYY-MM-DD"|null, "tags": string[]}
+
+Regeln:
+- "title" ist nur der eigentliche Titel, ohne Reihe, Untertitel, Werbetext oder Zusätze wie "Roman", "(German Edition)". Untertitel kommt in "subtitle", Werbetext ("Der neue Roman der Bestsellerautorin …") weglassen.
+- "series"/"seriesNo": Reihe und Band-Nummer, aus dem Text (z. B. "(Tales of Sylt, Band 2)", "Vienna 1: …", "Westwell – Hot & Cold") oder aus deinem Wissen, wenn du das Buch sicher kennst. Steht der Reihenname vorne, ist der Rest der Titel.
+- Aus deinem Wissen ergänzen, wenn du das Buch sicher kennst (sonst null): "subtitle", "series", "seriesNo", "pages" (Seitenzahl der deutschen Buchausgabe), "minutes" (Dauer des Hörbuchs, nur bei Hörbüchern), "release", "tags".
+- Nur aus dem Text, nie geschätzt: "price" (tatsächlich bezahlter Preis in Euro, z. B. aus einer Bestellung), "bought" (Kauf- oder Bestelldatum), "preise" (im Text genannte Normalpreise je Format, z. B. "statt 16,00 €" oder "Taschenbuch 12 €, Kindle 4,99 €"), "start", "end", "rating", "progress" (Lesefortschritt in Prozent).
+- "tags" sind 1–3 kurze deutsche Genre-Tags (z. B. Romance, New Adult, Thriller, Krimi, Fantasy, Romantasy, Sachbuch, Jugendbuch, Klassiker).
+- "ku" = Kindle+ (früher Kindle Unlimited) oder Prime Reading, "audio" = Hörbuch (Audible, Nextory), "want" = besessen aber ungelesen (auch "Regal", "TBR"), "wish" = Wunschliste. Begonnen aber nicht beendet = "reading". Fortschritt 100 % oder "gelesen" = "done". Ein gekauftes Buch ohne weitere Angabe ist "want".
+- Nichts erfinden. Unbekanntes ist null. Kein Buch gefunden: [].
 ${fmt ? `Wenn das Format nicht erkennbar ist, nimm "${fmt}".` : ""}
 
 TEXT:
@@ -213,7 +221,10 @@ $("#eLos").onclick = async () => {
       format: FORMATE[x.format] ? x.format : (fmt || null), status: STATUS[x.status] ? x.status : (datum(x.end) ? "done" : datum(x.start) ? "reading" : "want"),
       pages: Number(x.pages) > 0 ? Math.round(x.pages) : 0, minutes: Number(x.minutes) > 0 ? Math.round(x.minutes) : 0,
       start: datum(x.start), end: datum(x.end), rating: Math.max(0, Math.min(5, Math.round(Number(x.rating) || 0))),
-      price: Number(x.price) > 0 ? Math.round(x.price * 100) / 100 : 0, release: datum(x.release), tags: tags(x.tags) }));
+      price: Number(x.price) > 0 ? Math.round(x.price * 100) / 100 : 0, release: datum(x.release), tags: tags(x.tags),
+      subtitle: String(x.subtitle || "").trim().slice(0, 300), series: String(x.series || "").trim().slice(0, 120), seriesNo: Number(x.seriesNo) > 0 ? Number(x.seriesNo) : 0,
+      bought: datum(x.bought), progress: Number(x.progress) > 0 ? Math.min(100, Math.round(Number(x.progress))) : 0,
+      preise: (pr => { const o = {}; if (pr && typeof pr === "object") ["print","kindle","audio"].forEach(k => { const v = Number(pr[k]); if (v > 0 && v < 1000) o[k] = Math.round(v * 100) / 100; }); return Object.keys(o).length ? o : undefined; })(x.preise) }));
     status($("#eStatus"), erkannt.length ? `${erkannt.length} ${erkannt.length === 1 ? "Buch" : "Bücher"} erkannt. Bitte prüfen.` : "Kein Buch gefunden.", !erkannt.length);
     zeigeErkannt();
   } catch(e){ status($("#eStatus"), fehlerText(e), true); }
@@ -222,8 +233,8 @@ $("#eLos").onclick = async () => {
 $("#eStop").onclick = () => ctl?.abort();
 function zeigeErkannt(){
   if (!erkannt.length) { $("#eErgebnis").innerHTML = ""; return; }
-  $("#eErgebnis").innerHTML = `<div class="ergebnis"><div class="liste">${erkannt.map((b, i) => `<label class="buch"><input type="checkbox" data-e="${i}" checked><span><b>${esc(b.title)}</b>${b.author ? " · " + esc(b.author) : ""}
-    <small>${esc(FORMATE[b.format] || "Format offen")} · ${esc(STATUS[b.status])}${b.end ? " · beendet " + esc(b.end) : ""}${b.release ? " · erscheint " + esc(b.release) : ""}${b.rating ? " · " + b.rating + " von 5" : ""}</small>
+  $("#eErgebnis").innerHTML = `<div class="ergebnis"><div class="liste">${erkannt.map((b, i) => `<label class="buch"><input type="checkbox" data-e="${i}" checked><span><b>${esc(b.title)}</b>${b.author ? " · " + esc(b.author) : ""}${b.subtitle ? `<small>${esc(b.subtitle)}</small>` : ""}
+    <small>${b.series ? esc(b.series) + (b.seriesNo ? " · Band " + esc(String(b.seriesNo)) : "") + " · " : ""}${esc(FORMATE[b.format] || "Format offen")} · ${esc(STATUS[b.status])}${b.progress && b.status !== "done" ? " · " + b.progress + " %" : ""}${b.pages ? " · " + b.pages + " S." : ""}${b.minutes ? " · " + Math.floor(b.minutes / 60) + ":" + String(b.minutes % 60).padStart(2, "0") + " h" : ""}${b.price ? " · bezahlt " + eur(b.price) : ""}${b.bought ? " am " + esc(b.bought) : ""}${b.preise ? " · Normalpreis " + Object.entries(b.preise).map(([k, v]) => ({print: "Buch", kindle: "E-Book", audio: "Hörbuch"})[k] + " " + eur(v)).join(", ") : ""}${b.start ? " · begonnen " + esc(b.start) : ""}${b.end ? " · beendet " + esc(b.end) : ""}${b.release ? " · erscheint " + esc(b.release) : ""}${b.rating ? " · " + b.rating + " von 5" : ""}</small>
     ${b.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}</span></label>`).join("")}</div>
     ${ausgabe("e")}</div>`;
   verbinde("e", () => ({art: "buecher", buecher: erkannt.filter((_, i) => $(`[data-e="${i}"]`)?.checked)}));

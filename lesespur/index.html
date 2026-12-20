@@ -340,7 +340,7 @@ textarea.search{font:inherit}
     <h3 id="formTitle" style="font-size:22px">Buch hinzufügen</h3>
     <div class="field"><label for="fTitle">Titel</label><input id="fTitle" required autocomplete="off"></div>
     <div class="field"><label for="fSubtitle">Untertitel (optional)</label><input id="fSubtitle" autocomplete="off" placeholder="z. B. Roman, oder der lange Zusatz aus dem Shop"></div>
-    <div class="field"><label for="fAuthor">Autor:in</label><input id="fAuthor" autocomplete="off"></div>
+    <div class="field"><label for="fAuthor">Autor:in</label><input id="fAuthor" list="authorList" autocomplete="off" placeholder="Vorname Nachname"><datalist id="authorList"></datalist></div>
     <div class="field"><label for="fTags">Genre / Tags</label><input id="fTags" list="tagList" autocomplete="off" placeholder="z. B. Romance, New Adult, Thriller"><datalist id="tagList"></datalist></div>
     <div class="field"><label for="fNote">Notiz</label><textarea id="fNote" rows="2" maxlength="1000" placeholder="z. B. warum du es lesen willst, worum es geht, wer es empfohlen hat"></textarea></div>
     <div class="grid2"><div class="field"><label for="fSeries">Reihe</label><input id="fSeries" list="seriesList" autocomplete="off" placeholder="z. B. The Pretenders"><datalist id="seriesList"></datalist></div><div class="field"><label for="fSeriesNo">Band Nr.</label><input id="fSeriesNo" inputmode="decimal" placeholder="z. B. 2"></div></div>
@@ -437,6 +437,8 @@ textarea.search{font:inherit}
 
 <script>
 (() => {
+// Testmodus (tests.html lädt index.html?test): nichts wird gelesen oder gespeichert, Daten nur im Speicher
+const TESTMODUS = new URLSearchParams(location.search).has("test");
 const STAR = '<svg class="star"><use href="#i-star"/></svg>';
 const FORMATS = {
   print:  {label:"Physisch", short:"Buch", unit:"pages", color:"var(--print)", ink:"var(--print-ink)"},
@@ -533,6 +535,7 @@ const store = {
   async remove(id){ books = books.filter(b => b.id !== id); this.persistLocal(); render(); },
   async saveSettings(s){ settings = s; this.persistLocal(); render(); },
   persistLocal(){
+    if (TESTMODUS) return;
     if (!geladen) { toast("Nicht gespeichert: Deine Bücher sind noch nicht geladen. Bitte die Seite neu laden."); return; } // nie den Stand überschreiben, bevor er geladen ist
     const text = datenText();
     if (nurLocal) {
@@ -582,8 +585,9 @@ const store = {
 };
 async function initStore(){
   if (await store.loadLocal() === false) { render(); return; }
-  if (!settings.titelAufgeraeumt) { // einmalig: lange Shop-Titel automatisch aufteilen (mit Rückgängig)
-    await titelAufraeumen(true); await store.saveSettings({...settings, titelAufgeraeumt: today()}); }
+  if (!settings.titelAufgeraeumt || !settings.autorenAufgeraeumt) { // einmalig: lange Shop-Titel aufteilen, Autor:innen vereinheitlichen (mit Rückgängig)
+    await titelAufraeumen(true, !settings.titelAufgeraeumt, !settings.autorenAufgeraeumt);
+    await store.saveSettings({...settings, titelAufgeraeumt: settings.titelAufgeraeumt || today(), autorenAufgeraeumt: today()}); }
   if (window.AB) window.AB.start();
   render();
 }
@@ -1156,6 +1160,7 @@ function openForm(b){
   $("#fRelease").value = b?.release || "";
   const bs = b ? seriesOf(b) : null;
   $("#fSeries").value = bs?.name || ""; $("#fSeriesNo").value = bs?.no ? String(bs.no).replace(".", ",") : "";
+  $("#authorList").innerHTML = alleAutoren().map(a => `<option value="${esc(a)}">`).join("");
   $("#seriesList").innerHTML = allSeries().map(s => `<option value="${esc(s.name)}">`).join("");
   $("#tagList").innerHTML = allTags().map(([t]) => `<option value="${esc(t)}">`).join("");
   setFormFormat(b?.format || "print");
@@ -1183,7 +1188,7 @@ $("#form").addEventListener("submit", async ev => {
   const old = editing ? byId(editing) : null;
   const b = old ? clone(old) : {id:uid(), created:Date.now(), log:[], pos:0};
   const prevStatus = old?.status;
-  b.title = title; b.author = $("#fAuthor").value.trim(); b.format = fFormat;
+  b.title = title; b.author = autorNorm($("#fAuthor").value, alleAutoren()); b.format = fFormat;
   b.tags = cleanTags($("#fTags").value.split(/[,;]/)); if (!b.tags.length) delete b.tags;
   b.note = $("#fNote").value.trim().slice(0, 1000); if (!b.note) delete b.note;
   b.subtitle = $("#fSubtitle").value.trim().slice(0, 300); if (!b.subtitle) delete b.subtitle;
@@ -1546,7 +1551,7 @@ function fromLines(text){
 function makeBook(p, fallbackFmt){
   const format = p.format || fallbackFmt;
   const isA = FORMATS[format].unit === "min", total = isA ? (p.minutes || 0) : (p.pages || 0), alt = isA ? (p.pages || 0) : (p.minutes || 0);
-  const b = {id: uid(), created: Date.now(), title: p.title, author: p.author || "", format, total, status: p.status || "want",
+  const b = {id: uid(), created: Date.now(), title: p.title, author: autorNorm(p.author, alleAutoren()), format, total, status: p.status || "want",
     start: p.start || "", end: p.status === "done" ? (p.end || "") : "", rating: p.rating || 0, log: [], pos: 0};
   if (okCover(p.cover)) b.cover = p.cover;
   if (p.price > 0) { b.price = p.price; if (b.status !== "wish") b.bought = p.bought || b.start || b.end || ""; }
@@ -1554,6 +1559,8 @@ function makeBook(p, fallbackFmt){
   if (p.note) b.note = p.note;
   if (p.release) b.release = p.release;
   if (p.subtitle) b.subtitle = p.subtitle;
+  if (p.series) { b.series = p.series; if (p.seriesNo) b.seriesNo = p.seriesNo; }
+  if (p.progress && total && ["reading", "paused", "abandoned"].includes(b.status)) b.pos = Math.round(total * p.progress / 100);
   if (alt) b.alt = alt;
   if (p.preise) b.preise = {...p.preise};
   if (b.status === "done") { b.pos = total; if (total && b.end) b.log = spreadLog(b.start, b.end, total); }
@@ -1575,9 +1582,10 @@ const hasReading = b => !b ? false : (!['want','wish'].includes(b.status) || (b.
 // The file only fills gaps (author, tags, price, cover) — and may set the status only for books still unread in the app.
 function mergeBook(old, p, fallbackFmt){
   const b = clone(old), fresh = makeBook(p, p.format || old.format || fallbackFmt);
-  if (p.author && !b.author) b.author = p.author;
+  if (p.author && !b.author) b.author = autorNorm(p.author, alleAutoren());
   if (p.subtitle && !b.subtitle) b.subtitle = p.subtitle;
   if (!seriesOf(b) && SERIES_RE.test(p.title)) b.title = p.title;
+  if (!seriesOf(b) && p.series) { b.series = p.series; if (p.seriesNo) b.seriesNo = p.seriesNo; }
   if (p.tags && p.tags.length) b.tags = cleanTags([...(b.tags||[]), ...p.tags]);
   if (p.note && !(b.note || "").includes(p.note)) b.note = ((b.note ? b.note + "\n" : "") + p.note).slice(0, 1000);
   if (p.price > 0 && !(b.price > 0)) { b.price = p.price; if (b.status !== "wish") b.bought = p.bought || b.bought || b.start || b.end || ""; }
@@ -1913,12 +1921,34 @@ function raeumeTitel(b, ctx){
   const neu = {title: head.slice(0, 200), subtitle: sub.slice(0, 300), series: b.series ? "" : series.trim(), seriesNo: no};
   return neu.title !== b.title || neu.subtitle || neu.series ? neu : null;
 }
-const titelKandidaten = () => { const ctx = titelKontext(books); return books.filter(b => !b.subtitle).map(b => ({b, x: raeumeTitel(b, ctx)})).filter(e => e.x); };
-async function titelAufraeumen(still){
-  const liste = titelKandidaten(), alt = liste.map(e => clone(e.b));
-  for (const {b: o, x} of liste) { const b = clone(o); b.title = x.title; if (x.subtitle) b.subtitle = x.subtitle; if (x.series) { b.series = x.series; if (x.seriesNo) b.seriesNo = x.seriesNo; } histSrc = "Titel aufgeräumt"; await safeSave(b); }
-  if (alt.length) toastUndo(`${alt.length} ${alt.length === 1 ? "Titel" : "Titel"} aufgeräumt (Untertitel und Reihe abgetrennt)`, async () => { for (const o of alt) await safeSave(o); toast("Rückgängig gemacht"); });
-  else if (!still) toast("Keine langen Titel gefunden");
+// Autor:in einheitlich „Vorname Nachname“: „Kiefer,Lena“ -> „Lena Kiefer“ (bei mehreren, getrennt mit „;“ oder „&“, je Person).
+// Gedreht wird nur, wenn nach dem Komma ein einzelner Vorname steht oder vor dem Komma ein einzelner Nachname,
+// damit „Lena Kiefer, Ava Reed“ (zwei Personen) bleibt. Gibt es die Person schon in anderer Schreibweise, gilt die vorhandene.
+function autorNorm(a, liste){
+  const teile = String(a || "").replace(/\s+/g, " ").trim().split(/\s*;\s*|\s+&\s+/).filter(Boolean).map(x => {
+    const m = x.match(/^([^,]+?)\s*,\s*([^,]+)$/);
+    return m && (!/\s/.test(m[2].trim()) || !/\s/.test(m[1].trim())) ? m[2].trim() + " " + m[1].trim() : x; });
+  let s = teile.join(" & ");
+  const gleich = (liste || []).find(x => x && x.toLowerCase() === s.toLowerCase());
+  return gleich || s;
+}
+const alleAutoren = () => { const m = new Map(); books.forEach(b => { const a = autorNorm(b.author); if (a && !m.has(a.toLowerCase())) m.set(a.toLowerCase(), a); }); return [...m.values()].sort((x, y) => x.localeCompare(y, "de")); };
+// Kandidaten fürs Aufräumen: Titel (nur ohne Untertitel) und/oder Autor:in
+function aufraeumKandidaten(titel = true, autoren = true){
+  const ctx = titelKontext(books);
+  return books.map(b => {
+    const x = titel && !b.subtitle ? raeumeTitel(b, ctx) : null, au = autoren ? autorNorm(b.author) : b.author;
+    return x || (au && au !== b.author) ? {b, x, au} : null; }).filter(Boolean);
+}
+const titelKandidaten = () => aufraeumKandidaten();
+async function titelAufraeumen(still, titel = true, autoren = true){
+  const liste = aufraeumKandidaten(titel, autoren), alt = liste.map(e => clone(e.b));
+  for (const {b: o, x, au} of liste) { const b = clone(o);
+    if (x) { b.title = x.title; if (x.subtitle) b.subtitle = x.subtitle; if (x.series) { b.series = x.series; if (x.seriesNo) b.seriesNo = x.seriesNo; } }
+    if (au) b.author = au;
+    histSrc = "Aufgeräumt"; await safeSave(b); }
+  if (alt.length) toastUndo(`${alt.length} ${alt.length === 1 ? "Buch" : "Bücher"} aufgeräumt (Titel, Reihe, Autor:in)`, async () => { for (const o of alt) await safeSave(o); toast("Rückgängig gemacht"); });
+  else if (!still) toast("Nichts aufzuräumen");
 }
 function renderData(){
   $("#view-data").innerHTML = `
@@ -1935,7 +1965,7 @@ function renderData(){
     <div id="dSich"><span class="muted">Wird geladen …</span></div>
   </div>
   ${(n => n ? `<div class="card"><h2>Titel aufräumen</h2>
-    <span class="muted">${n} ${n === 1 ? "Buch hat" : "Bücher haben"} einen langen Titel aus dem Shop. Aufräumen trennt Untertitel und Reihe ab (z. B. „Westwell – Hot & Cold“ wird „Hot & Cold“ in der Reihe Westwell). Du kannst es danach rückgängig machen oder einzeln im Buch ändern.</span>
+    <span class="muted">${n} ${n === 1 ? "Buch hat" : "Bücher haben"} einen langen Titel aus dem Shop oder eine Autor:in in anderer Schreibweise. Aufräumen trennt Untertitel und Reihe ab (z. B. „Westwell – Hot & Cold“ wird „Hot & Cold“ in der Reihe Westwell) und schreibt Namen einheitlich („Kiefer,Lena“ wird „Lena Kiefer“). Du kannst es danach rückgängig machen oder einzeln im Buch ändern.</span>
     <div class="quick"><button type="button" class="ghost" id="dSubSplit">Titel aufräumen (${n})</button></div></div>` : "")(titelKandidaten().length)}
   <div class="card"><h2>Daten einfügen</h2>
     <span class="muted">Klappt der Datei-Import nicht, füge hier den Text einer Export-Datei ein.</span>
@@ -1962,12 +1992,14 @@ function exportCsv(){
 function helferListe(d){
   const ok = v => typeof v === "string" ? v.trim().slice(0, 200) : "";
   return (Array.isArray(d.buecher) ? d.buecher : []).filter(x => x && ok(x.title)).map(x => ({
-    id: ok(x.id) || undefined, subtitle: typeof x.subtitle === "string" ? x.subtitle.trim().slice(0, 300) : "", nurGenres: !!x.nurGenres, nurPreise: !!x.nurPreise, nurTitel: !!x.nurTitel && !!ok(x.id),
+    id: ok(x.id) || undefined, subtitle: typeof x.subtitle === "string" ? x.subtitle.trim().slice(0, 300) : "",
+    series: typeof x.series === "string" ? x.series.trim().slice(0, 120) : "", seriesNo: Number(x.seriesNo) > 0 && Number(x.seriesNo) < 1000 ? Number(x.seriesNo) : 0,
+    progress: Number(x.progress) > 0 ? Math.min(100, Math.round(Number(x.progress))) : 0, nurGenres: !!x.nurGenres, nurPreise: !!x.nurPreise, nurTitel: !!x.nurTitel && !!ok(x.id),
     preise: (pr => { const o = {}; if (pr && typeof pr === "object") ["print","kindle","audio"].forEach(k => { const v = Number(pr[k]); if (v > 0 && v < 1000) o[k] = Math.round(v * 100) / 100; }); return Object.keys(o).length ? o : undefined; })(x.preise), title: ok(x.title), author: ok(x.author),
     format: FORMATS[x.format] ? x.format : null, status: STATUS[x.status] ? x.status : "want",
     start: /^\d{4}-\d{2}-\d{2}$/.test(x.start) ? x.start : "", end: /^\d{4}-\d{2}-\d{2}$/.test(x.end) ? x.end : "",
     pages: Number(x.pages) > 0 ? Math.round(x.pages) : 0, minutes: Number(x.minutes) > 0 ? Math.round(x.minutes) : 0,
-    rating: Math.max(0, Math.min(5, Math.round(Number(x.rating) || 0))), price: Number(x.price) > 0 ? Math.round(x.price * 100) / 100 : 0, bought: "", release: relDate(x.release),
+    rating: Math.max(0, Math.min(5, Math.round(Number(x.rating) || 0))), price: Number(x.price) > 0 ? Math.round(x.price * 100) / 100 : 0, bought: /^\d{4}-\d{2}-\d{2}$/.test(x.bought) ? x.bought : "", release: relDate(x.release),
     tags: cleanTags(Array.isArray(x.tags) ? x.tags.map(String) : []),
     note: typeof x.note === "string" ? x.note.trim().slice(0, 1000) : "" }));
 }
@@ -2015,7 +2047,8 @@ document.addEventListener("change", async ev => {
 
 setRating(0); setFormFormat("print");
 render();
-initStore();
+if (TESTMODUS) { geladen = true; window.__lesespurTest = code => eval(code); } // Zugriff für tests.html
+else initStore();
 })();
 </script>
 

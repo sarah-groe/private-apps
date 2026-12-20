@@ -11,6 +11,8 @@ Bücher, E-Books (Kindle, Kindle+) und Hörbücher an einem Ort: was du gerade l
 - **Gespart:** Beim Buch kannst du Vergleichspreise für Buch, E-Book und Hörbuch eintragen. Unter Auswertung → Kosten siehst du dann, wie viel du durch das günstigere Format oder ein Angebot gespart hast. Ein Hörbuch-Angebot für 0,99 € trägst du so ein: Preis 0,99, bei „Hörbuch“ den Normalpreis. Dein Kindle-Gerät trägst du unter Kosten → „+ Abo / Gerät“ als „Gerät, einmalig“ ein. Dann siehst du, wie viel der Kindle durch günstigere E-Books schon wieder eingespielt hat.
 - **Untertitel:** Jedes Buch kann einen Untertitel haben. Lange Titel aus dem Shop räumt die App einmal automatisch auf: Untertitel und Reihe (auch wenn der Reihenname vorne steht, z. B. „Westwell – Hot & Cold“) werden abgetrennt, mit Rückgängig. Für später importierte Bücher gibt es **Daten → Titel aufräumen**.
 - **Reihen:** In der Reihen-Ansicht kannst du einen neuen Band anlegen oder ein vorhandenes Buch als Band hinzufügen.
+- **Autor:in:** Beim Tippen schlägt die App vorhandene Namen vor. „Kiefer,Lena“ wird automatisch zu „Lena Kiefer“.
+- **Tests:** `tests.html` öffnen (z. B. `…/lesespur/tests.html`). Grün = alles in Ordnung. Deine Bücher werden dabei nicht verändert.
 - **Hörzeit tippen:** 2,15 gilt wie 2:15 h, damit es mit der Zahlentastatur am iPhone geht.
 - **Seiten und Dauer:** Jedes Buch kann beides haben, z. B. ein Hörbuch mit der Seitenzahl der Buchausgabe. Der Fortschritt läuft beim Hörbuch in Stunden, sonst in Seiten.
 - **Reihen, Genres, Zufallsbuch** für die Frage „Was lese ich als Nächstes?“.

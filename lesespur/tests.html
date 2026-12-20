@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesespur – Tests</title>
+<style>
+  body{font-family:-apple-system,system-ui,sans-serif;margin:0;padding:16px;background:#f6f7f9;color:#2b2f36;max-width:760px}
+  h1{font-size:22px;margin:0 0 4px} .muted{color:#6b7280;font-size:14px}
+  .sum{margin:14px 0;padding:12px 14px;border-radius:12px;font-weight:600}
+  .ok{background:#dff3e4;color:#1f6b3a} .bad{background:#fbe3d6;color:#8a3b12}
+  ul{list-style:none;padding:0;margin:0} li{padding:8px 12px;border-bottom:1px solid #e5e7eb;background:#fff;font-size:14px}
+  li.f{background:#fbe3d6} li small{display:block;color:#6b7280;white-space:pre-wrap;word-break:break-word}
+  h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;margin:18px 0 6px}
+  iframe{display:none}
+</style>
+</head>
+<body>
+<h1>Lesespur – Tests</h1>
+<span class="muted">Lädt die App im Testmodus (nichts wird gespeichert, deine Bücher bleiben unberührt) und prüft die Rechen- und Importfunktionen.</span>
+<div id="sum" class="sum">Tests laufen …</div>
+<div id="out"></div>
+<iframe id="app" src="index.html?test"></iframe>
+<script>
+/* Jede Gruppe testet zusammengehörige Funktionen. Neue oder geänderte Funktionen bekommen hier ihre Tests. */
+const gruppen = [];
+const gruppe = (name, fn) => gruppen.push({name, fn});
+
+gruppe("Hörzeit-Eingabe (hmMin, parseTotal, parseProgress)", t => {
+  t.gleich(t.app('hmMin("2:15")'), 135, "2:15 = 135 min");
+  t.gleich(t.app('hmMin("2,15")'), 135, "2,15 = 2:15 h (Komma statt Doppelpunkt)");
+  t.gleich(t.app('hmMin("9.45")'), 585, "9.45 = 9:45 h");
+  t.gleich(t.app('hmMin("12")'), null, "ganze Zahl ist kein h:mm");
+  t.gleich(t.app('parseTotal("audio", "9,45")'), 585, "Dauer 9,45");
+  t.gleich(t.app('parseTotal("audio", "10")'), 600, "Dauer 10 = 10 Stunden");
+  t.gleich(t.app('parseTotal("print", "320")'), 320, "Seiten 320");
+  t.gleich(t.app('parseProgress({format:"audio", pos:60}, "2,15").pos'), 135, "Hörbuch bis 2,15");
+  t.gleich(t.app('parseProgress({format:"audio", pos:60}, "+30").pos'), 90, "Hörbuch +30 min");
+  t.gleich(t.app('parseProgress({format:"print", total:400, pos:0}, "25 %").pos'), 100, "25 % von 400 Seiten");
+  t.gleich(t.app('parseProgress({format:"print", pos:10}, "+20").pos'), 30, "+20 Seiten");
+  t.wahr(t.app('!!parseProgress({format:"print", pos:0}, "abc").error'), "unlesbare Eingabe meldet Fehler");
+});
+
+gruppe("Titel aufräumen (raeumeTitel, titelKontext)", t => {
+  const r = (titel, liste) => t.app(`(() => { const l = ${JSON.stringify((liste || []).map(x => ({title: x})))}; const b = {title: ${JSON.stringify(titel)}}; return raeumeTitel(b, titelKontext([...l, b])); })()`);
+  const rb = (titel, liste, erwartet, name) => { const x = r(titel, liste) || {}; t.gleich({title: x.title, subtitle: x.subtitle || "", series: x.series || "", seriesNo: x.seriesNo || 0}, (e => ({title: e.title, subtitle: e.subtitle || "", series: e.series || "", seriesNo: e.seriesNo || 0}))(erwartet), name); };
+  rb("Westwell - Hot & Cold", ["Westwell - Heavy & Light"], {title: "Hot & Cold", series: "Westwell"}, "Reihenname vorne bei mehreren Büchern");
+  rb("Trinity - Tödliche Liebe", [], {title: "Trinity", subtitle: "Tödliche Liebe"}, "einzelnes Buch mit Strich: Untertitel");
+  rb("Vienna 1: Blinding Lights Prickelnde Enemies-to-Lovers Romance: Rich Girl trifft auf Bad Boy", [], {title: "Blinding Lights", subtitle: "Prickelnde Enemies-to-Lovers Romance: Rich Girl trifft auf Bad Boy", series: "Vienna", seriesNo: 1}, "Reihe vorne mit Nummer, Werbetext");
+  rb("Mont Lacroix (Band 2) - Falling for Adelaide", [], {title: "Falling for Adelaide", series: "Mont Lacroix", seriesNo: 2}, "Reihe (Band n) – Titel");
+  rb("Kein Sturm zu nah (Tales of Sylt, Band 2) Lass dich bezaubern", [], {title: "Kein Sturm zu nah", subtitle: "Lass dich bezaubern", series: "Tales of Sylt", seriesNo: 2}, "Reihe in Klammern mit Text danach");
+  rb("All I Love (Rival) (German Edition)", ["All I Want (Rival) (German Edition)"], {title: "All I Love", series: "Rival"}, "Klammer-Reihe bei mehreren Büchern, Edition fällt weg");
+  rb("Wedding People (deutsche Ausgabe)", [], {title: "Wedding People"}, "deutsche Ausgabe fällt weg");
+  rb("Die kleine Bäckerei in Brooklyn Roman", [], {title: "Die kleine Bäckerei in Brooklyn", subtitle: "Roman"}, "Gattung am Ende wird Untertitel");
+  rb("Operation: my Fake Girlfriend: Eine Milliardärs-Romanze (Love in Short serie - Deutsche Ausgabe)", [], {title: "Operation: my Fake Girlfriend", subtitle: "Eine Milliardärs-Romanze", series: "Love in Short"}, "Doppelpunkt im Titel, Reihe mit „serie“");
+  rb("The Love Hypothesis – Die theoretische Unwahrscheinlichkeit von Liebe Roman", [], {title: "The Love Hypothesis", subtitle: "Die theoretische Unwahrscheinlichkeit von Liebe – Roman"}, "Gattung am Ende des Untertitels");
+  t.gleich(r("Verity"), null, "kurzer Titel bleibt unverändert");
+  t.gleich(t.app('raeumeTitel({title: "Crash (The Pretenders #2)", series: "The Pretenders", seriesNo: 2}, titelKontext([])).series'), "", "vorhandene Reihe wird nicht überschrieben");
+});
+
+gruppe("Datum und Reihe (relDate, seriesOf)", t => {
+  t.gleich(t.app('relDate("2027-03-01")'), "2027-03-01", "volles Datum");
+  t.gleich(t.app('relDate("2027")'), "", "reines Jahr wird nicht übernommen");
+  t.gleich(t.app('seriesOf({title: "Burn (The Pretenders #3)"})'), {name: "The Pretenders", no: 3}, "Reihe aus dem Titel");
+  t.gleich(t.app('seriesOf({title: "X", series: "Westwell", seriesNo: "2"})'), {name: "Westwell", no: 2}, "Reihe aus den Feldern");
+  t.gleich(t.app('seriesOf({title: "Verity"})'), null, "keine Reihe");
+});
+
+gruppe("Ersparnis und Formatwechsel (gespart, wechsleFormat)", t => {
+  t.gleich(t.app('gespart({price: 0.99, preise: {audio: 24.95, print: 16}})'), 23.96, "Hörbuch-Angebot gegen teuersten Vergleichspreis", 0.001);
+  t.gleich(t.app('gespart({price: 20, preise: {print: 16}})'), 0, "teurer gekauft = 0");
+  t.gleich(t.app('gespart({preise: {print: 16}})'), 0, "ohne Preis = 0");
+  t.gleich(t.app('(() => { const b = {format: "print", total: 400, alt: 600, pos: 100}; wechsleFormat(b, "audio"); return [b.total, b.alt, b.pos]; })()'), [600, 400, 150], "Seiten → Hörbuch tauscht total/alt, Position anteilig");
+  t.gleich(t.app('(() => { const b = {format: "print", total: 400, pos: 100}; wechsleFormat(b, "kindle"); return [b.total, b.pos]; })()'), [400, 100], "Buch → Kindle bleibt bei Seiten");
+});
+
+gruppe("Helfer-Import (helferListe, makeBook, mergeBook)", t => {
+  const p = t.app(`helferListe({buecher: [{title: "Hot & Cold", subtitle: "Roman", author: "Lena Kiefer", series: "Westwell", seriesNo: 2, format: "kindle", status: "reading", progress: 40, pages: 400, price: 4.99, bought: "2026-11-02", preise: {print: 16, kindle: 9.99}, release: "2023-01-01", tags: ["Romance"]}]})[0]`);
+  t.gleich([p.series, p.seriesNo, p.progress, p.bought, p.subtitle, p.preise], ["Westwell", 2, 40, "2026-11-02", "Roman", {print: 16, kindle: 9.99}], "helferListe übernimmt Reihe, Band, Fortschritt, Kaufdatum, Untertitel, Vergleichspreise");
+  t.gleich(t.app('helferListe({buecher: [{title: "X", bought: "gestern", seriesNo: -1, progress: 250}]})[0]').bought, "", "ungültiges Kaufdatum wird verworfen");
+  t.gleich(t.app('helferListe({buecher: [{title: "X", progress: 250}]})[0].progress'), 100, "Fortschritt höchstens 100 %");
+  const b = t.app(`(() => { const b = makeBook(helferListe({buecher: [{title: "Hot & Cold", series: "Westwell", seriesNo: 2, format: "kindle", status: "reading", progress: 40, pages: 400, price: 4.99, bought: "2026-11-02", subtitle: "Roman"}]})[0], "print"); return {series: b.series, seriesNo: b.seriesNo, pos: b.pos, total: b.total, price: b.price, bought: b.bought, subtitle: b.subtitle}; })()`);
+  t.gleich(b, {series: "Westwell", seriesNo: 2, pos: 160, total: 400, price: 4.99, bought: "2026-11-02", subtitle: "Roman"}, "makeBook legt Reihe, Fortschritt, Preis, Kaufdatum und Untertitel an");
+  t.gleich(t.app('makeBook({title: "A", format: "audio", minutes: 600, pages: 320, status: "want"}, "print").alt'), 320, "Hörbuch speichert Seiten als alt");
+  const m = t.app(`(() => { const alt = {id: "x", title: "Hot & Cold", format: "kindle", status: "reading", total: 400, pos: 120, log: [{d: "2026-12-01", a: 120}]}; const b = mergeBook(alt, {title: "Hot & Cold", series: "Westwell", seriesNo: 2, status: "want", format: "kindle", price: 4.99}, "print"); return [b.status, b.pos, b.series, b.seriesNo, b.price]; })()`);
+  t.gleich(m, ["reading", 120, "Westwell", 2, 4.99], "mergeBook: Lesestand bleibt, Reihe und Preis werden ergänzt");
+  t.gleich(t.app(`mergeBook({id: "y", title: "B", series: "Eigene", format: "print", status: "want", log: []}, {title: "B", series: "Andere", seriesNo: 3, format: "print"}, "print").series`), "Eigene", "vorhandene Reihe bleibt");
+});
+
+gruppe("Autor:in vereinheitlichen (autorNorm)", t => {
+  t.gleich(t.app('autorNorm("Kiefer,Lena")'), "Lena Kiefer", "Nachname,Vorname wird gedreht");
+  t.gleich(t.app('autorNorm("McFadden, Freida")'), "Freida McFadden", "mit Leerzeichen nach dem Komma");
+  t.gleich(t.app('autorNorm("Abby,S.T.")'), "S.T. Abby", "Initialen");
+  t.gleich(t.app('autorNorm("Santos de Lima,Gabriella")'), "Gabriella Santos de Lima", "mehrteiliger Nachname");
+  t.gleich(t.app('autorNorm("Lena Kiefer, Ava Reed")'), "Lena Kiefer, Ava Reed", "zwei Personen mit Komma bleiben");
+  t.gleich(t.app('autorNorm("Kiefer,Lena; Reed,Ava")'), "Lena Kiefer & Ava Reed", "mehrere Personen mit Semikolon");
+  t.gleich(t.app('autorNorm("  Lena   Kiefer ")'), "Lena Kiefer", "Leerzeichen werden bereinigt");
+  t.gleich(t.app('autorNorm("lena kiefer", ["Lena Kiefer"])'), "Lena Kiefer", "vorhandene Schreibweise gilt");
+  t.gleich(t.app('autorNorm("")'), "", "leer bleibt leer");
+});
+
+gruppe("Aufräumen (aufraeumKandidaten)", t => {
+  const r = t.app(`(() => { const vorher = books; books = [{id: "a", title: "Westwell - Hot & Cold", author: "Kiefer,Lena"}, {id: "b", title: "Westwell - Heavy & Light", author: "Lena Kiefer"}, {id: "c", title: "Verity", author: "Colleen Hoover"}];
+    const k = aufraeumKandidaten(), nurAutor = aufraeumKandidaten(false, true); books = vorher;
+    return {n: k.length, a: [k[0].x.title, k[0].x.series, k[0].au], nurAutor: nurAutor.map(e => e.b.id)}; })()`);
+  t.gleich(r.n, 2, "zwei Bücher brauchen Aufräumen, „Verity“ nicht");
+  t.gleich(r.a, ["Hot & Cold", "Westwell", "Lena Kiefer"], "Titel, Reihe und Autor:in zusammen");
+  t.gleich(r.nurAutor, ["a"], "nur Autor:innen: nur das Buch mit „Kiefer,Lena“");
+});
+
+// Helfer (claude-helfer/index.html): läuft sonst nur in Claude, hier mit einer simulierten Claude-Antwort
+gruppe("Helfer: Bücher erkennen (Prompt, Auswertung, Anzeige)", async t => {
+  const antwort = [{title: "Hot & Cold", subtitle: "Roman", author: "Lena Kiefer", series: "Westwell", seriesNo: 2, format: "kindle", status: "reading", progress: 40, pages: 400, price: 4.99, bought: "2026-11-02", preise: {print: 16, kindle: 9.99, audio: null}, tags: ["Romance"]},
+    {title: "Ohne Angaben", author: "", format: "falsch", status: null, bought: "letzte Woche", progress: 300}];
+  const w = await helferLaden(antwort);
+  w.document.querySelector("#eText").value = "Hot & Cold, Lena Kiefer, 4,99 €";
+  w.document.querySelector("#eLos").click();
+  await warte(() => w.document.querySelector("#eErgebnis .buch"));
+  const p = w.__prompt || "";
+  ["subtitle", "series", "seriesNo", "progress", "bought", "preise", "pages", "minutes", "price", "release"].forEach(f => t.wahr(p.includes(`"${f}"`), `Prompt fragt „${f}“ ab`));
+  t.wahr(/aus deinem Wissen/i.test(p), "Prompt erlaubt bekannte Angaben aus Claudes Wissen");
+  const zeilen = [...w.document.querySelectorAll("#eErgebnis .buch")].map(x => x.textContent.replace(/\s+/g, " "));
+  t.gleich(zeilen.length, 2, "beide Bücher in der Prüfliste");
+  ["Westwell · Band 2", "40 %", "400 S.", "bezahlt 4,99", "2026-11-02", "Normalpreis Buch 16,00", "Roman"].forEach(x => t.wahr(zeilen[0].includes(x), `Prüfliste zeigt „${x}“`));
+  t.wahr(!/undefined|NaN|null/.test(zeilen.join(" ")), "keine leeren Platzhalter (undefined, NaN, null)");
+  // die Datei, die der Helfer erzeugt, muss die App lesen können
+  let datei = null; try { datei = JSON.parse(w.document.querySelector("#eOut").value); } catch(e){}
+  t.wahr(!!datei, "Helfer liefert die Import-Datei");
+  if (datei) {
+    const b = datei.buecher[0];
+    t.gleich([b.series, b.seriesNo, b.progress, b.bought, b.preise], ["Westwell", 2, 40, "2026-11-02", {print: 16, kindle: 9.99}], "Datei enthält Reihe, Band, Fortschritt, Kaufdatum, Vergleichspreise");
+    const imp = t.app(`helferListe(${JSON.stringify(datei)}).map(p => { const b = makeBook(p, "print"); return [b.title, b.series, b.seriesNo, b.pos, b.price, b.bought]; })`);
+    t.gleich(imp[0], ["Hot & Cold", "Westwell", 2, 160, 4.99, "2026-11-02"], "App übernimmt die Helfer-Datei vollständig");
+    t.gleich([datei.buecher[1].bought, datei.buecher[1].progress, datei.buecher[1].format], ["", 100, null], "unsaubere Angaben werden bereinigt");
+  }
+});
+const warte = (fn, ms = 4000) => new Promise((res, rej) => { const t0 = Date.now(); const tick = () => { let v; try { v = fn(); } catch(e){} if (v) res(v); else if (Date.now() - t0 > ms) rej(new Error("Zeitüberschreitung")); else setTimeout(tick, 50); }; tick(); });
+async function helferLaden(antwort){
+  let html = await (await fetch("claude-helfer/index.html", {cache: "no-store"})).text();
+  const mock = `<script>window.__prompt = ""; window.claude = {use: async n => n === "sample" ? {limits: async () => ({images: false}), json: async p => { window.__prompt = p; return ${JSON.stringify(antwort)}; }} : null};<\/script>`;
+  html = html.replace("<head>", `<head><base href="claude-helfer/">${mock}`);
+  const f = document.createElement("iframe"); f.srcdoc = html; document.body.appendChild(f);
+  await new Promise(r => f.onload = r);
+  await warte(() => f.contentWindow.document.querySelector("#eLos"));
+  return f.contentWindow;
+}
+
+/* ---------- Testlauf ---------- */
+const tief = (a, b, eps) => { if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) <= (eps || 0); return JSON.stringify(a) === JSON.stringify(b); };
+async function lauf(){
+  const w = document.getElementById("app").contentWindow;
+  if (!w.__lesespurTest) { document.getElementById("sum").textContent = "Die App hat den Testmodus nicht gestartet."; document.getElementById("sum").className = "sum bad"; return; }
+  let ok = 0, fail = 0, html = "";
+  for (const g of gruppen) {
+    const zeilen = [];
+    const t = {
+      app: code => w.__lesespurTest(code),
+      gleich(ist, soll, name, eps){ const gut = tief(ist, soll, eps); gut ? ok++ : fail++; zeilen.push({gut, name, info: gut ? "" : `erwartet: ${JSON.stringify(soll)}\nbekommen: ${JSON.stringify(ist)}`}); },
+      wahr(ist, name){ this.gleich(!!ist, true, name); }
+    };
+    try { await g.fn(t); } catch(e){ fail++; zeilen.push({gut: false, name: "Fehler in der Gruppe", info: String(e && e.stack || e)}); }
+    html += `<h2>${g.name}</h2><ul>${zeilen.map(z => `<li class="${z.gut ? "" : "f"}">${z.gut ? "✓" : "✗"} ${z.name}${z.info ? `<small>${z.info.replace(/</g, "&lt;")}</small>` : ""}</li>`).join("")}</ul>`;
+  }
+  document.getElementById("out").innerHTML = html;
+  const s = document.getElementById("sum");
+  s.textContent = fail ? `${fail} von ${ok + fail} Tests fehlgeschlagen` : `Alle ${ok} Tests bestanden`;
+  s.className = "sum " + (fail ? "bad" : "ok");
+  document.title = (fail ? "✗ " : "✓ ") + "Lesespur – Tests";
+}
+document.getElementById("app").addEventListener("load", () => setTimeout(lauf, 300));
+</script>
+</body>
+</html>
