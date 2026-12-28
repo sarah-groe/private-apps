@@ -418,7 +418,7 @@
   function spurenAnzeigen() {
     fahrzeugeAnzeigen();
     const l = spurLinien(), felder = spurFelder();
-    $('spurenKarte').hidden = !l.length && !felder.length;
+    $('spurenLeer').hidden = !!(l.length || felder.length); $('spurenInhalt').hidden = !(l.length || felder.length);
     $('spurRechnen').hidden = !l.length; $('seitenBox').hidden = !felder.length;
     const alt = $('seitenFeld').value;
     $('seitenFeld').innerHTML = felder.map(x => option(x.id, (x.f.properties.name || 'Feld') + ' · ' + zahlFormat(x.f.properties.flaeche_ha || 0, 2) + ' ha · ' + x.e.name)).join('');
@@ -439,10 +439,12 @@
   $('spurWenden').onchange = () => { $('spurWendenBox').hidden = !$('spurWenden').checked; };
   $('spurRef').onchange = ev => { spurGewaehlt = ev.target.value; spurVorbelegen(); };
   // Feld, durch das die Linie läuft, sonst das nächste (höchstens 50 m entfernt)
+  // Als Feld zählt jede Fläche außer Hindernis und Vorgewende; kleine Teilflächen sind Rasterzellen einer Applikationskarte
+  const istFeld = f => !!f.geometry && /Polygon/.test(f.geometry.type) && !['hindernis', 'vorgewende'].includes(f.properties.art) && !(f.properties.art === 'teilflaeche' && !(f.properties.flaeche_ha >= 0.1));
   function feldZurLinie(ref) {
     let best = null, bd = 50;
     for (const e of daten.ebenen) for (const f of e.features) {
-      if (!f.geometry || !/Polygon/.test(f.geometry.type) || !['schlag', 'flaeche'].includes(f.properties.art)) continue;
+      if (!istFeld(f)) continue;
       for (const poly of f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates) {
         // gleiche Datei gewinnt bei gleichem Abstand
         const d = SPUREN.abstandZumFeld(ref.f.geometry.coordinates, poly) + (f.properties.quelle === ref.f.properties.quelle ? 0 : 0.01) + (f.properties.art === 'schlag' ? 0 : 0.02);
@@ -468,7 +470,7 @@
   function spurFelder() {
     const l = [];
     for (const e of daten.ebenen) e.features.forEach((f, i) => {
-      if (!f.geometry || !/Polygon/.test(f.geometry.type) || !['schlag', 'flaeche'].includes(f.properties.art)) return;
+      if (!istFeld(f)) return;
       (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates).forEach((poly, j) => l.push({ id: e.id + '/' + i + '/' + j, e, f, poly }));
     });
     return l;

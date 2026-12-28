@@ -180,9 +180,9 @@ gruppe('Parallele Spuren (SPUREN)', async t => {
   const F = (g, p) => ({ type: 'Feature', geometry: g, properties: p });
   const ebn = (id, art, fs) => ({ id, name: id, quelle: 'q', format: 'Test', art, farbe: '#2f6b3a', sichtbar: true, ausgewaehlt: true, features: fs });
   w.FFTEST.setzeDaten({ format: 'feldforst', version: 1, ebenen: [] });
-  t.wahr(el('spurenKarte').hidden, 'ohne Feld und Spurlinie kein Bereich');
+  t.gleich([el('spurenLeer').hidden, el('spurenInhalt').hidden], [false, true], 'ohne Feld und Spurlinie nur ein Hinweis');
   w.FFTEST.setzeDaten({ format: 'feldforst', version: 1, ebenen: [ebn('feld', 'schlag', [F({ type: 'Polygon', coordinates: [recht(0, 0, 200, 60)] }, { name: 'Testfeld', art: 'schlag', quelle: 'q' })]), ebn('linie', 'spurlinie', [F({ type: 'LineString', coordinates: [c(0, 1.5), c(200, 1.5)] }, { name: 'Spur 3 m', art: 'spurlinie', quelle: 'q' })])] });
-  t.gleich([el('spurenKarte').hidden, el('spurBreite').value], [false, '3'], 'Bereich erscheint, Breite ist vorbelegt');
+  t.gleich([el('spurenInhalt').hidden, el('spurBreite').value], [false, '3'], 'Bereich erscheint, Breite ist vorbelegt');
   el('spurWenden').click();
   el('spurRechnen').click();
   let e = w.FF.daten().ebenen;
@@ -294,7 +294,9 @@ gruppe('Referenzlinie aus einer Feldseite', async t => {
 
   // wie ein Antragsexport: nur eine Fläche, keine Linie
   w.FFTEST.setzeDaten({ format: 'feldforst', version: 1, ebenen: [{ id: 'antrag', name: 'antrag', quelle: 'antrag.shp', format: 'Shape', art: 'flaeche', farbe: '#2f6b3a', sichtbar: true, ausgewaehlt: true, features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [recht] }, properties: { name: 'Testfeld', art: 'flaeche', flaeche_ha: 1.8, quelle: 'antrag.shp' } }] }] });
-  t.gleich([el('spurenKarte').hidden, el('seitenBox').hidden, el('spurRechnen').hidden], [false, false, true], 'Bereich erscheint auch ohne Spurlinie');
+  t.gleich([el('spurenInhalt').hidden, el('seitenBox').hidden, el('spurRechnen').hidden], [false, false, true], 'Bereich erscheint auch ohne Spurlinie');
+  const mitArt = art => { const d = w.FF.daten(); d.ebenen[0].features[0].properties.art = art; w.FFTEST.setzeDaten(d); return !el('seitenBox').hidden; };
+  t.gleich(['teilflaeche', 'bestand', 'schlag', 'hindernis', 'flaeche'].map(mitArt), [true, true, true, false, true], 'jede Flächenart außer Hindernis zählt als Feld');
   el('spurBreite').value = ''; el('seitenVergleichen').click(); await warte(100);
   t.gleich(el('seitenListe').children.length, 0, 'ohne Arbeitsbreite wird nichts verglichen');
   el('spurBreite').value = '3'; el('spurRadius').value = '6'; el('spurUmfahrten').value = ''; if (!el('spurWenden').checked) el('spurWenden').click();

@@ -10,6 +10,7 @@ Lokale App zum Umwandeln und Zusammenführen von Agrar- und Forst-Geodaten. Es g
 - `js/schreiben.js` – `SCHREIBEN`: geojson, csv, shape, isoxml, antragPruefen.
 - `js/karte.js` – `KARTE`: eigene Karte auf Canvas mit Kacheln (BKG TopPlusOpen als Standard, OSM, Esri-Luftbild, ohne), Ziehen, Pinch, Mausrad, Antippen.
 - `js/spuren.js` – `SPUREN`: parallele Spuren aus einer Referenzlinie (`berechnen(linie, feld, breite)`), Arbeitsbreite aus dem Liniennamen.
+- Skripte sind in `index.html` mit `?v=…` eingebunden. Vor jedem Hochladen hochzählen, sonst mischt der Browser bis zu 10 Minuten alte und neue Dateien.
 - `js/tresor.js` – `TRESOR`: Verschlüsselung (Web Crypto), nur noch zum Öffnen alter Stände.
 - `tests.html` – Testseite. Lädt `index.html?test` mit eigener Datenbank „feldforst-test“. Bei jeder Änderung ergänzen, vor dem Commit müssen alle Tests grün sein.
 - `js/app.js` – Oberfläche, gemeinsames Datenformat, Speichern, Export/Import. `window.FF` nur zum Testen.

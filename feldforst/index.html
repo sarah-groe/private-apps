@@ -207,9 +207,11 @@
     <div id="info"></div>
   </section>
 
-  <section class="karte" id="spurenKarte" hidden>
+  <section class="karte" id="spurenKarte">
     <h2><span class="kachel klein f-4"><svg class="ic"><use href="#i-route"/></svg></span>Spuren über das Feld</h2>
     <div class="klein-text">Wiederholt die Referenzlinie im Abstand der Arbeitsbreite, bis das Feld gefüllt ist. Nur zur Ansicht, noch nicht für den Schlepper.</div>
+    <p id="spurenLeer" style="margin:12px 0 0">Zuerst oben ein Feld oder eine Spurlinie einlesen. Danach erscheinen hier die Knöpfe zum Berechnen.</p>
+    <div id="spurenInhalt" hidden>
     <label for="fahrzeug">Fahrzeug mit Gerät</label>
     <select id="fahrzeug" autocomplete="off"></select>
     <div class="zeile">
@@ -235,6 +237,7 @@
       <div id="seitenFeldBox"><label for="seitenFeld">Feld</label><select id="seitenFeld" autocomplete="off"></select></div>
       <div class="zeile"><button id="seitenVergleichen"><svg class="ic"><use href="#i-route"/></svg>Feldseiten vergleichen</button></div>
       <div id="seitenListe" role="status"></div>
+    </div>
     </div>
   </section>
 
@@ -335,13 +338,13 @@
 </dialog>
 <div class="toast" id="toast"></div>
 
-<script src="js/kbs.js"></script>
-<script src="js/zip.js"></script>
-<script src="js/lesen.js"></script>
-<script src="js/schreiben.js"></script>
-<script src="js/karte.js"></script>
-<script src="js/spuren.js"></script>
-<script src="js/tresor.js"></script>
-<script src="js/app.js"></script>
+<script src="js/kbs.js?v=20261228b"></script>
+<script src="js/zip.js?v=20261228b"></script>
+<script src="js/lesen.js?v=20261228b"></script>
+<script src="js/schreiben.js?v=20261228b"></script>
+<script src="js/karte.js?v=20261228b"></script>
+<script src="js/spuren.js?v=20261228b"></script>
+<script src="js/tresor.js?v=20261228b"></script>
+<script src="js/app.js?v=20261228b"></script>
 </body>
 </html>
