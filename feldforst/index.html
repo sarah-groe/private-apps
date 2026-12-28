@@ -179,7 +179,7 @@
     </div>
     <label for="kbsEin">Koordinatensystem, falls die Datei keines angibt</label>
     <select id="kbsEin"></select>
-    <div class="formate">ISO-XML (TASKDATA mit Applikationskarten und Aufzeichnungen), Shape, GeoJSON, KML/KMZ, GPX, GML, StanForD 2010 (HPR), ELDAT und andere XML mit Koordinaten, CSV mit Koordinaten oder WKT. ZIP-Dateien werden entpackt.</div>
+    <div class="formate">ISO-XML (TASKDATA mit Applikationskarten und Aufzeichnungen), Shape, GeoJSON, KML/KMZ (auch Feldexport von Fendt/AGCO mit .ini), GPX, GML, StanForD 2010 (HPR), ELDAT und andere XML mit Koordinaten, CSV mit Koordinaten oder WKT. ZIP-Dateien werden entpackt.</div>
     <div class="laden" id="laden"><span class="kreis"></span><span>Wird eingelesen …</span></div>
     <ul class="hinweise" id="meldungen"></ul>
   </section>
@@ -203,6 +203,24 @@
     </div>
     <div class="klein-text" style="margin-top:6px">Objekt antippen für Details. Die Hintergrundkarte kommt aus dem Internet, deine Dateien bleiben auf dem Gerät.</div>
     <div id="info"></div>
+  </section>
+
+  <section class="karte" id="spurenKarte" hidden>
+    <h2><span class="kachel klein f-4"><svg class="ic"><use href="#i-route"/></svg></span>Spuren über das Feld</h2>
+    <div class="klein-text">Wiederholt die Referenzlinie im Abstand der Arbeitsbreite, bis das Feld gefüllt ist. Nur zur Ansicht, noch nicht für den Schlepper.</div>
+    <div id="spurRefBox"><label for="spurRef">Referenzlinie</label><select id="spurRef"></select></div>
+    <label for="spurBreite">Arbeitsbreite in m</label>
+    <input type="text" inputmode="decimal" id="spurBreite" placeholder="z. B. 3">
+    <label class="haken"><input type="checkbox" id="spurWenden" checked>Mit Vorgewende und Wenden</label>
+    <div id="spurWendenBox">
+      <label for="spurRadius">Wenderadius in m</label>
+      <input type="text" inputmode="decimal" id="spurRadius" value="6">
+      <label for="spurUmfahrten">Umfahrten im Vorgewende (leer = automatisch)</label>
+      <input type="text" inputmode="numeric" id="spurUmfahrten" placeholder="automatisch">
+      <label class="haken"><input type="checkbox" id="spurSpringen" checked>Spuren überspringen, wenn die nächste für einen einfachen Bogen zu nah ist</label>
+    </div>
+    <div class="ergebnis" id="spurErgebnis" role="status" hidden></div>
+    <div class="zeile"><button class="primaer" id="spurRechnen"><svg class="ic"><use href="#i-route"/></svg>Spuren berechnen</button></div>
   </section>
 
   <section class="karte">
@@ -233,6 +251,13 @@
         <label for="dateiname">Dateiname</label>
         <input id="dateiname" placeholder="z. B. schlaege-2027">
       </div>
+    </div>
+    <div id="isoBox" hidden>
+      <label for="isoVersion">Version der TASKDATA</label>
+      <select id="isoVersion">
+        <option value="4">Version 4 (zuerst probieren)</option>
+        <option value="3">Version 3 (falls das Terminal Version 4 ablehnt)</option>
+      </select>
     </div>
     <div class="klein-text" id="zielHinweis" style="margin-top:8px"></div>
     <label style="display:flex;gap:10px;align-items:center;color:var(--text);margin-top:12px"><input type="checkbox" id="alsEbene">Zusätzlich als neue Ebene in der App behalten</label>
@@ -285,6 +310,7 @@
 <script src="js/lesen.js"></script>
 <script src="js/schreiben.js"></script>
 <script src="js/karte.js"></script>
+<script src="js/spuren.js"></script>
 <script src="js/tresor.js"></script>
 <script src="js/app.js"></script>
 </body>

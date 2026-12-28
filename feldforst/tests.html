@@ -129,6 +129,156 @@ gruppe('Fläche und Formate', async t => {
   }
 });
 
+gruppe('KML-Feldexport mit .ini', async t => {
+  // erfundenes Feld, Aufbau wie beim Fendt/AGCO-Export
+  const pm = (name, stil, daten, geo) => `<Placemark><name>${name}</name><styleUrl>${stil}</styleUrl>${daten ? `<ExtendedData><Data name="MapType"><value>${daten}</value></Data></ExtendedData>` : ''}${geo}</Placemark>`;
+  const linie = r => `<LineString><coordinates>${r.map(c => c.join(',') + ',0').join(' ')}</coordinates></LineString>`, punkt = c => `<Point><coordinates>${c.join(',')},0</coordinates></Point>`;
+  const A = [9.0001, 48.50002], B = [9.0029, 48.50002];
+  const kml = grenze => `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${pm('', 'BoundaryStyle', 5, linie(grenze))}${pm('Spur 3 m', 'WaylineStyle', 1, linie([A, B]))}${pm('', 'PaddleA', 0, punkt(A))}${pm('', '#PaddleB', 0, punkt(B))}</Document></kml>`;
+  const datei = (inhalt, name) => new w.File([inhalt], name), ini = datei('[General]\r\nNAME=Testfeld\r\nTYPE=1\r\n', 'Field_Test_Feld.ini');
+  const lies = d => w.LESEN.lesen(d, { kbs: 'auto' });
+  let r = await lies([ini, datei(kml(RING), 'Field_Test_Feld.kml')]);
+  t.gleich(r.fehler, [], '.ini mit passender .kml gibt keine Fehlermeldung');
+  t.gleich(r.ebenen.map(e => e.name), ['Testfeld', 'Testfeld – Spurlinien'], 'Feld und Spurlinien getrennt, Name aus der .ini');
+  t.gleich([r.ebenen[0].features[0].geometry.type, r.ebenen[0].features[0].properties.art], ['Polygon', 'schlag'], 'Feldgrenze wird Fläche');
+  t.gleich(r.ebenen[1].features.map(f => [f.geometry.type, f.properties.name, f.properties.art]), [['LineString', 'Spur 3 m', 'spurlinie'], ['Point', 'A', 'punkt'], ['Point', 'B', 'punkt']], 'Spurlinie mit Anfang A und Ende B');
+  r = await lies([datei(kml(RING.slice(0, -1)), 'Field_Test_Feld.kml')]);
+  t.gleich([r.ebenen[0].name, r.ebenen[0].features[0].geometry.coordinates[0].length], ['Test Feld', 5], 'ohne .ini: Name aus dem Dateinamen, offene Grenze wird geschlossen');
+  r = await lies([ini]);
+  t.wahr(r.fehler.length === 1 && /\.kml-Datei dazu/.test(r.fehler[0]), '.ini allein: Hinweis auf die .kml');
+  r = await lies([datei(`<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${pm('Weg', 'x', 0, linie([A, B]))}</Document></kml>`, 'weg.kml')]);
+  t.gleich(r.ebenen.map(e => [e.name, e.features[0].geometry.type]), [['weg', 'LineString']], 'andere KML-Dateien bleiben wie bisher');
+  w.FFTEST.setzeDaten({ format: 'feldforst', version: 1, ebenen: [] });
+  await w.FF.einlesen([ini, datei(kml(RING), 'Field_Test_Feld.kml')]);
+  const [feld, spuren] = w.FF.daten().ebenen;
+  t.gleich(feld.features[0].properties.flaeche_ha, 4.93, 'Feld bekommt eine Fläche', 0.01);
+  t.gleich([feld.art, spuren.art], ['schlag', 'spurlinie'], 'Ebenen haben die richtige Art');
+  t.wahr(feld.farbe !== spuren.farbe, 'Spurlinien haben eine andere Farbe als das Feld');
+  const kiste = w.document.querySelector('#kartenbox canvas'), bild = async () => { w.FFTEST.karte.sofort(); const c = kiste.getContext('2d').getImageData(0, 0, kiste.width, kiste.height).data; let n = 0; for (let i = 0; i < c.length; i += 4) if (c[i] === 0xd9 && c[i + 1] === 0x48 && c[i + 2] === 0x0f) n++; return n; };
+  t.wahr(await bild() > 200, 'Spurlinie ist auf der Karte gezeichnet');
+});
+
+gruppe('Parallele Spuren (SPUREN)', async t => {
+  const S = w.SPUREN, my = 111200, mx = 111320 * Math.cos(48.5 * Math.PI / 180) * 1.0019;
+  const c = (x, y) => [9 + x / mx, 48.5 + y / my], recht = (x0, y0, x1, y1) => [c(x0, y0), c(x1, y0), c(x1, y1), c(x0, y1), c(x0, y0)];
+  t.gleich(['Spursegmente 3 m', 'AB 7,5m', 'Spur 4', 'Breite 12 mm'].map(S.breiteAusName), [3, 7.5, null, null], 'Arbeitsbreite aus dem Namen');
+  const gerade = S.berechnen([c(0, 1.5), c(200, 1.5)], [recht(0, 0, 200, 60)], 3);
+  t.gleich(gerade.length, 20, '60 m Feld bei 3 m Breite: 20 Spuren');
+  t.wahr(gerade.every(s => Math.abs(s.laenge - 200) < 0.5), 'jede Spur geht über die ganze Feldlänge');
+  const y = gerade.map(s => (s.koord[0][1] - 48.5) * my).sort((a, b) => a - b);
+  t.wahr(y.every((v, i) => !i || Math.abs(v - y[i - 1] - 3) < 0.02), 'Abstand überall 3 m');
+  const loch = S.berechnen([c(0, 1.5), c(200, 1.5)], [recht(0, 0, 200, 60), recht(80, 20, 120, 40)], 3);
+  t.wahr(loch.filter(s => Math.abs(s.abstand - 27) < 0.1).length === 2, 'Hindernis im Feld teilt die Spur');
+  t.gleich(S.berechnen([c(90, 1.5), c(110, 1.5)], [recht(0, 0, 200, 60)], 3).length, 20, 'kurze Referenzlinie wird bis zum Feldrand verlängert');
+  const kurve = Array.from({ length: 41 }, (_, i) => c(i * 5, 30 + 12 * Math.sin(i * 5 / 25))), bogen = S.berechnen(kurve, [recht(0, 0, 200, 60)], 3);
+  const m = p => [(p[0] - 9) * mx, (p[1] - 48.5) * my], strecke = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], u = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy))); return Math.hypot(p[0] - a[0] - u * dx, p[1] - a[1] - u * dy); };
+  const km = kurve.map(m); let schlecht = 0;
+  for (const s of bogen) for (const p of s.koord.map(m)) { if (p[0] < 30 || p[0] > 170) continue; let d = Infinity; for (let i = 1; i < km.length; i++) d = Math.min(d, strecke(p, km[i - 1], km[i])); if (Math.abs(d - Math.abs(s.abstand)) > 0.15) schlecht++; }
+  t.gleich(schlecht, 0, 'Kurve: Spuren halten überall den Abstand, keine Schleifen');
+  t.wahr(/zu viele/.test(await wirft(() => S.berechnen([c(0, 0), c(200, 0)], [recht(0, 0, 200, 60)], 0.01))), 'unsinnig kleine Breite wird abgelehnt');
+
+  const F = (g, p) => ({ type: 'Feature', geometry: g, properties: p });
+  const ebn = (id, art, fs) => ({ id, name: id, quelle: 'q', format: 'Test', art, farbe: '#2f6b3a', sichtbar: true, ausgewaehlt: true, features: fs });
+  w.FFTEST.setzeDaten(beispiel());
+  t.wahr(el('spurenKarte').hidden, 'ohne Spurlinie kein Bereich');
+  w.FFTEST.setzeDaten({ format: 'feldforst', version: 1, ebenen: [ebn('feld', 'schlag', [F({ type: 'Polygon', coordinates: [recht(0, 0, 200, 60)] }, { name: 'Testfeld', art: 'schlag', quelle: 'q' })]), ebn('linie', 'spurlinie', [F({ type: 'LineString', coordinates: [c(0, 1.5), c(200, 1.5)] }, { name: 'Spur 3 m', art: 'spurlinie', quelle: 'q' })])] });
+  t.gleich([el('spurenKarte').hidden, el('spurBreite').value], [false, '3'], 'Bereich erscheint, Breite ist vorbelegt');
+  el('spurWenden').click();
+  el('spurRechnen').click();
+  let e = w.FF.daten().ebenen;
+  t.gleich([e.map(x => x.name), e[1].features.length, e[1].art, e[1].ausgewaehlt], [['feld', 'Testfeld – Spuren 3 m', 'linie'], 20, 'spur', false], 'Ebene mit 20 Spuren, nicht für die Ausgabe angehakt');
+  t.wahr(/^20 Spuren, zusammen 4 km/.test(el('spurErgebnis').textContent), 'Ergebnis nennt Anzahl und Strecke');
+  el('spurBreite').value = '6'; el('spurRechnen').click(); e = w.FF.daten().ebenen;
+  t.gleich([e.length, e[1].name], [3, 'Testfeld – Spuren 6 m'], 'neue Breite ersetzt die alten Spuren');
+  el('spurBreite').value = ''; el('spurRechnen').click();
+  t.gleich(w.FF.daten().ebenen.length, 3, 'ohne Breite passiert nichts');
+  await w.FFTEST.sofortSpeichern(); await neuLaden(() => w.location.reload());
+  el('spurWenden').click(); el('spurBreite').value = '3'; el('spurRechnen').click();
+  t.gleich(w.FF.daten().ebenen.length, 3, 'auch nach dem Neuladen wird ersetzt statt verdoppelt');
+});
+
+gruppe('Vorgewende und Wenden', async t => {
+  const S = w.SPUREN, my = 111200, mx = 111320 * Math.cos(48.5 * Math.PI / 180) * 1.0019;
+  const c = (x, y) => [9 + x / mx, 48.5 + y / my], m = p => [(p[0] - 9) * mx, (p[1] - 48.5) * my], recht = (x0, y0, x1, y1) => [c(x0, y0), c(x1, y0), c(x1, y1), c(x0, y1), c(x0, y0)];
+  let fehl = 0, eng = 0;
+  for (let i = 0; i < 300; i++) {
+    const z = k => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+    const ziel = [z(1) * 40 - 20, z(2) * 40 - 20, z(3) * 6.28], wege = S.wendewege([0, 0, z(4) * 6.28], ziel, 6);
+    if (!wege.length) { fehl++; continue; }
+    const k = wege[0].koord, a = k[k.length - 2], b = k[k.length - 1];
+    if (Math.hypot(b[0] - ziel[0], b[1] - ziel[1]) > 0.01 || Math.cos(Math.atan2(b[1] - a[1], b[0] - a[0]) - ziel[2]) < 0.98) eng++;
+  }
+  t.gleich([fehl, eng], [0, 0], '300 Wendewege: enden an der richtigen Stelle in der richtigen Richtung');
+  t.gleich(S.wendewege([0, 0, 0], [0, 12, Math.PI], 6)[0].laenge, 6 * Math.PI, 'Wende im passenden Abstand ist ein Halbkreis', 0.01);
+
+  const linie = [c(0, 1.5), c(200, 1.5)], feld = [recht(0, 0, 200, 90)];
+  const p = S.planen(linie, feld, { breite: 3, radius: 6, umfahrten: null, springen: true });
+  const drin = (l, x0, y0, x1, y1) => l.every(s => s.koord.map(m).every(q => q[0] >= x0 - .3 && q[0] <= x1 + .3 && q[1] >= y0 - .3 && q[1] <= y1 + .3));
+  const rand = p.umfahrten * 3;
+  t.gleich(p.spuren.length, 30 - 2 * p.umfahrten, 'Spuren füllen das Feld innerhalb des Vorgewendes');
+  t.wahr(drin(p.spuren, rand, rand, 200 - rand, 90 - rand), 'Spuren enden am Vorgewende');
+  t.gleich([p.wenden.length, p.ausserhalb, drin(p.wenden, 0, 0, 200, 90)], [p.spuren.length - 1, 0, true], 'zwischen allen Spuren eine Wende, alle im Feld');
+  t.gleich(new Set(p.spuren.map(s => s.nr)).size, p.spuren.length, 'jede Spur wird genau einmal gefahren');
+  let luecke = 0; p.wenden.forEach((x, i) => { const a = m(p.spuren[i].koord[p.spuren[i].koord.length - 1]), b = m(x.koord[0]), e = m(x.koord[x.koord.length - 1]), f = m(p.spuren[i + 1].koord[0]); if (Math.hypot(a[0] - b[0], a[1] - b[1]) > .1 || Math.hypot(e[0] - f[0], e[1] - f[1]) > .1) luecke++; });
+  t.gleich(luecke, 0, 'Spur und Wende schließen lückenlos an');
+  t.gleich(p.vorgewende.map(r => r.runde), Array.from({ length: p.umfahrten }, (_, i) => i + 1), 'eine Linie je Umfahrt');
+  t.gleich(p.vorgewende[0].laenge, 2 * (197 + 87), 'äußere Umfahrt läuft 1,50 m neben dem Rand', 2);
+  const flaeche = (p.spuren.reduce((s, x) => s + x.laenge, 0) + p.vorgewende.reduce((s, x) => s + x.laenge, 0)) * 3;
+  t.gleich(flaeche, 18000, 'Spuren und Umfahrten decken die Feldfläche ab', 180);
+  const nah = S.planen(linie, feld, { breite: 3, radius: 6, umfahrten: null, springen: false });
+  t.wahr(nah.spuren.every((s, i) => !i || Math.abs(s.nr - nah.spuren[i - 1].nr) === 1), 'ohne Überspringen: Spur an Spur');
+  t.gleich(S.planen(linie, feld, { breite: 3, radius: 6, umfahrten: 2, springen: true }).umfahrten, 2, 'eigene Zahl an Umfahrten gilt');
+  t.wahr(/keine Spur übrig/.test(await wirft(() => S.planen(linie, feld, { breite: 3, radius: 6, umfahrten: 20, springen: true }))), 'zu viel Vorgewende wird gemeldet');
+  // U-förmiges Feld: Wechsel zwischen den Armen darf nicht übers Nachbarfeld gehen
+  const u = S.planen([c(0, 1.5), c(200, 1.5)], [[c(0, 0), c(200, 0), c(200, 150), c(130, 150), c(130, 50), c(70, 50), c(70, 150), c(0, 150), c(0, 0)]], { breite: 3, radius: 4, umfahrten: null, springen: true });
+  t.wahr(u.wenden.filter(x => x.wechsel).length >= 1 && u.wenden.every(x => x.koord.map(m).every(q => !(q[0] > 70.5 && q[0] < 129.5 && q[1] > 50.5))), 'U-Feld: keine Fahrt über das Nachbarfeld');
+
+  const F = (g, q) => ({ type: 'Feature', geometry: g, properties: q }), ebn = (id, f) => ({ id, name: id, quelle: 'q', format: 'Test', art: f.properties.art, farbe: '#2f6b3a', sichtbar: true, ausgewaehlt: true, features: [f] });
+  w.FFTEST.setzeDaten({ format: 'feldforst', version: 1, ebenen: [ebn('feld', F({ type: 'Polygon', coordinates: feld }, { name: 'Testfeld', art: 'schlag', quelle: 'q' })), ebn('linie2', F({ type: 'LineString', coordinates: linie }, { name: 'Spur 3 m', art: 'spurlinie', quelle: 'q' }))] });
+  if (!el('spurWenden').checked) el('spurWenden').click();
+  el('spurRechnen').click();
+  t.gleich(w.FF.daten().ebenen.map(e => [e.name, e.art]), [['feld', 'schlag'], ['Testfeld – Vorgewende 3 m', 'vorgewende'], ['Testfeld – Spuren 3 m', 'spur'], ['Testfeld – Wenden', 'wende'], ['linie2', 'spurlinie']], 'drei eigene Ebenen');
+  t.wahr(/Wenden: .* km/.test(el('spurErgebnis').textContent) && /Fahrstrecke zusammen/.test(el('spurErgebnis').textContent), 'Ergebnis nennt Wenden und Fahrstrecke');
+  el('spurRechnen').click();
+  t.gleich(w.FF.daten().ebenen.length, 5, 'erneut berechnen ersetzt alle drei');
+  el('spurRadius').value = ''; el('spurRechnen').click();
+  t.gleich(w.FF.daten().ebenen.length, 5, 'ohne Radius passiert nichts');
+});
+
+gruppe('TASKDATA mit Leitlinien, Version 4 und 3', async t => {
+  const F = (typ, k, p) => ({ type: 'Feature', geometry: { type: typ, coordinates: k }, properties: p });
+  const kurve = [[9.0001, 48.50002], [9.0015, 48.50004], [9.0029, 48.50002]], ab = [[9.0001, 48.5001], [9.0029, 48.5001]];
+  const hindernis = LOCH.map(c => [c[0], c[1] + 0.0003]), vorg = [RING, [[9.0002, 48.5002], [9.0028, 48.5002], [9.0028, 48.5018], [9.0002, 48.5018], [9.0002, 48.5002]]];
+  const fs = [F('Polygon', [RING], { name: 'Ein sehr langer Feldname mit mehr als 32 Zeichen', art: 'schlag' }), F('LineString', kurve, { name: 'Kurve 3 m', art: 'spurlinie' }), F('LineString', ab, { name: 'Gerade', art: 'spurlinie' }),
+    F('Point', kurve[0], { name: 'A', art: 'punkt', spurlinie: 'Kurve 3 m' }), F('Polygon', [hindernis], { name: 'Mast', art: 'hindernis' }), F('Polygon', vorg, { name: 'Vorgewende', art: 'vorgewende' }), F('LineString', ab, { name: 'Spur 1', art: 'spur' }), F('Polygon', [RING], { name: 'Ein sehr langer Feldname mit mehr als 32 Zeichen', art: 'schlag' })];
+  const aus = async (liste, version) => {
+    const r = w.SCHREIBEN.isoxml(liste, { name: 'x', version }), text = new TextDecoder().decode(await r.blob.arrayBuffer()); // ZIP ohne Kompression
+    return { r, x: new DOMParser().parseFromString(text.slice(text.indexOf('<?xml'), text.indexOf('</ISO11783_TaskData>') + 20), 'text/xml') };
+  };
+  const wert = (x, sel, att) => [...x.querySelectorAll(sel)].map(e => e.getAttribute(att));
+  const v4 = await aus(fs, 4), v3 = await aus(fs, 3);
+  t.gleich([wert(v4.x, 'ISO11783_TaskData', 'VersionMajor'), wert(v3.x, 'ISO11783_TaskData', 'VersionMajor')], [['4'], ['3']], 'Versionsnummer');
+  t.gleich(wert(v4.x, 'PFD > GGP > GPN', 'C'), ['3', '1'], 'V4: Kurve und AB-Linie als Leitlinien im Schlag');
+  t.gleich([wert(v4.x, 'GPN > LSG', 'A'), wert(v4.x, 'GPN[C="3"] PNT', 'A'), wert(v4.x, 'GPN[C="1"] PNT', 'A')], [['5', '5'], ['6', '9', '7'], ['6', '7']], 'V4: Punkte als A, Leitpunkt und B');
+  t.gleich(wert(v4.x, 'PFD > PLN', 'A').sort(), ['1', '10', '6'], 'V4: Feldgrenze, Vorgewende und Hindernis im selben Schlag');
+  t.gleich([v3.x.querySelectorAll('GGP,GPN').length, wert(v3.x, 'PFD > LSG', 'B'), wert(v3.x, 'PFD > LSG', 'A')], [0, ['Kurve 3 m', 'Gerade'], ['5', '5']], 'V3: Leitlinien als einfache Linien Typ 5');
+  t.gleich(wert(v3.x, 'PFD > PLN', 'A').sort(), ['1', '6'], 'V3: kein Vorgewende, Hindernis bleibt');
+  t.gleich([v4.x.querySelectorAll('PFD').length, v4.x.querySelectorAll('PFD > PNT').length], [1, 0], 'doppeltes Feld nur einmal, berechnete Spuren und A/B-Punkte nicht');
+  t.wahr([...v4.x.querySelectorAll('[B],[C]')].every(e => ['PNT', 'PDV'].includes(e.tagName) || [e.getAttribute('B'), e.tagName === 'PFD' ? e.getAttribute('C') : ''].every(n => (n || '').length <= 32)), 'Namen höchstens 32 Zeichen');
+  t.wahr(/ohne passende Feldgrenze/.test((await aus([fs[1]], 4)).r.hinweise.join()), 'Hinweis, wenn die Feldgrenze fehlt');
+  for (const v of [4, 3]) {
+    const r = await w.LESEN.lesen([new w.File([w.SCHREIBEN.isoxml(fs, { name: 'x', version: v }).blob], 'x.zip')], { kbs: 'auto' });
+    const l = r.ebenen.flatMap(e => e.features).filter(f => f.properties.art === 'spurlinie');
+    t.gleich(l.map(f => [f.properties.name, f.geometry.coordinates]), [['Kurve 3 m', kurve], ['Gerade', ab]], 'Version ' + v + ': Leitlinien kommen beim Einlesen gleich zurück');
+  }
+  const plan = w.SPUREN.planen(ab, [RING], { breite: 3, radius: 6, umfahrten: null, springen: true }), fl = k => w.FFTEST.normalisieren({ quelle: 't', features: [F('Polygon', k, {})] }).features[0].properties.flaeche_ha;
+  t.gleich(fl(plan.vorgewendeFlaeche[0]), plan.vorgewende.reduce((s, x) => s + x.laenge, 0) * 3 / 10000, 'Vorgewendefläche passt zu den Umfahrten', 0.01);
+  el('ziel').value = 'isoxml'; el('ziel').onchange();
+  t.gleich([el('isoBox').hidden, el('isoVersion').value], [false, '4'], 'Versionsauswahl erscheint, Version 4 voreingestellt');
+  el('ziel').value = 'geojson'; el('ziel').onchange();
+  t.wahr(el('isoBox').hidden, 'bei anderen Formaten keine Versionsauswahl');
+});
+
 const tief = (a, b, eps) => typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= (eps || 1e-9) : JSON.stringify(a) === JSON.stringify(b);
 const sicher = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 async function lauf() {

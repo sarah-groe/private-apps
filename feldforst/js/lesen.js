@@ -292,22 +292,55 @@
     }
     return [];
   }
-  function kmlLesen(datei, doc) {
+  // Feldexport von Fendt/AGCO (Field_*.kml mit Field_*.ini): Feldgrenze, Spurlinien und Hindernisse liegen gemeinsam in einer Datei
+  // und die Grenze ist als Linie gespeichert. Daraus werden zwei Ebenen: das Feld als Fläche und die Spurlinien.
+  function feldexport(datei, features, stile, ini) {
+    const stil = f => stile.get(f.properties) || '';
+    if (!features.some(f => f.properties.MapType !== undefined && /^(Boundary|Wayline)Style$/.test(stil(f)))) return null;
+    const name = (ini && ini.name) || basis(datei.name).replace(/^Field_/i, '').replace(/_/g, ' ');
+    const feld = [], spuren = [];
+    let spur = '';
+    for (const f of features) {
+      const p = f.properties, s = stil(f), linie = f.geometry.type === 'LineString';
+      if (/^(Boundary|AreaObstacle|WorkedArea)Style$/.test(s) && linie && f.geometry.coordinates.length > 2) {
+        const r = f.geometry.coordinates, a = r[0], b = r[r.length - 1];
+        f.geometry = { type: 'Polygon', coordinates: [a[0] === b[0] && a[1] === b[1] ? r : [...r, a]] };
+      }
+      if (s === 'BoundaryStyle') { p.art = 'schlag'; p.name = p.name || name; feld.push(f); }
+      else if (s === 'WorkedAreaStyle') { p.art = 'flaeche'; p.name = p.name || 'Bearbeitete Fläche'; feld.push(f); }
+      else if (s === 'AreaObstacleStyle' || s === 'Caution') { p.art = 'hindernis'; feld.push(f); }
+      else if (s === 'WaylineStyle') { p.art = 'spurlinie'; spur = p.name = p.name || 'Spurlinie'; spuren.push(f); }
+      else if (/^Paddle[AB]$/.test(s)) { p.art = 'punkt'; p.name = p.name || s.slice(-1); if (spur) p.spurlinie = spur; spuren.push(f); }
+      else feld.push(f);
+    }
+    const n = spuren.filter(f => f.properties.art === 'spurlinie').length;
+    const ebenen = [];
+    if (feld.length) ebenen.push(ebene(name, datei.name, 'KML', feld));
+    if (spuren.length) ebenen.push(Object.assign(ebene(name + ' – Spurlinien', datei.name, 'KML', spuren, [n + (n === 1 ? ' Referenzlinie' : ' Referenzlinien') + ' aus der Datei. Die parallelen Spuren daneben stehen nicht in der Datei.']), { farbe: '#d9480f' }));
+    return ebenen;
+  }
+  // .ini neben der .kml: enthält nur Angaben wie den Feldnamen, keine Linien
+  function iniLesen(datei) {
+    const m = td.decode(datei.daten).match(/^\s*NAME\s*=\s*"?([^"\r\n]*)/im);
+    return { name: m ? m[1].trim() : '' };
+  }
+  function kmlLesen(datei, doc, ini) {
     doc = doc || xml(datei.daten);
-    const features = [];
+    const features = [], stile = new Map();
     for (const pm of alle(doc, 'Placemark')) {
       const p = {};
       const n = kind(pm, 'name'); if (n) p.name = n.textContent.trim();
       const d = kind(pm, 'description'); if (d && d.textContent.trim()) p.beschreibung = d.textContent.trim().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 500);
       for (const sd of alle(pm, 'SimpleData')) { const v = sd.textContent.trim(); p[sd.getAttribute('name')] = v !== '' && !isNaN(+v) ? +v : v; }
       for (const da of alle(pm, 'Data')) { const v = (kind(da, 'value') || {}).textContent || ''; p[da.getAttribute('name')] = v !== '' && !isNaN(+v) ? +v : v; }
+      const st = kind(pm, 'styleUrl'); if (st) stile.set(p, st.textContent.trim().replace(/^.*#/, ''));
       const geoms = [...pm.children].flatMap(kmlGeom).filter(g => g.coordinates && g.coordinates.length);
       if (!geoms.length) continue;
       const typ = geoms[0].type;
       if (geoms.length > 1 && geoms.every(g => g.type === typ)) features.push(feature({ type: 'Multi' + typ, coordinates: geoms.map(g => g.coordinates) }, p));
-      else geoms.forEach(g => features.push(feature(g, Object.assign({}, p))));
+      else geoms.forEach(g => { const q = Object.assign({}, p); stile.set(q, stile.get(p)); features.push(feature(g, q)); });
     }
-    return ebene(basis(datei.name), datei.name, 'KML', features);
+    return feldexport(datei, features, stile, ini) || ebene(basis(datei.name), datei.name, 'KML', features);
   }
   function gpxLesen(datei, doc) {
     doc = doc || xml(datei.daten);
@@ -375,9 +408,11 @@
         const art = PLN_ART[pln.getAttribute('A')] || 'flaeche';
         grenzen.push(feature(g, Object.assign({}, basisP, { art, name: pln.getAttribute('B') || basisP.name })));
       }
-      for (const l of [...kinder(pfd, 'LSG'), ...alle(pfd, 'GPN').flatMap(g => kinder(g, 'LSG'))]) {
+      const leitName = new Map();
+      alle(pfd, 'GPN').forEach(g => kinder(g, 'LSG').forEach(l => leitName.set(l, g.getAttribute('B') || '')));
+      for (const l of [...kinder(pfd, 'LSG'), ...leitName.keys()]) {
         const c = lsgPunkte(l); if (c.length < 2) continue;
-        linien.push(feature({ type: 'LineString', coordinates: c }, Object.assign({}, basisP, { art: LSG_ART[l.getAttribute('A')] || 'linie', name: l.getAttribute('B') || basisP.name })));
+        linien.push(feature({ type: 'LineString', coordinates: c }, Object.assign({}, basisP, { art: LSG_ART[l.getAttribute('A')] || 'linie', name: l.getAttribute('B') || leitName.get(l) || basisP.name })));
       }
       for (const p of kinder(pfd, 'PNT')) punkte.push(feature({ type: 'Point', coordinates: pnt(p) }, Object.assign({}, basisP, { art: 'punkt', name: p.getAttribute('B') || basisP.name })));
     }
@@ -645,6 +680,7 @@
     const dateien = await sammeln(fileList);
     const ergebnis = [], fehler = [];
     const verbraucht = new Set();
+    const stamm = n => n.replace(/\.[^.\/]+$/, '').toLowerCase();
     // ISO-XML: pro Ordner mit TASKDATA.XML
     const tasks = dateien.filter(f => /^taskdata\.xml$/i.test(f.name.replace(/^.*\//, '')));
     for (const t of tasks) {
@@ -673,9 +709,10 @@
       const e = endung(f.name);
       try {
         if (e === 'geojson' || e === 'json') ergebnis.push(geojsonLesen(f, opt));
-        else if (e === 'kml') ergebnis.push(kmlLesen(f));
+        else if (e === 'kml') { const i = dateien.find(x => endung(x.name) === 'ini' && stamm(x.name) === stamm(f.name)); ergebnis.push(...[].concat(kmlLesen(f, null, i && iniLesen(i)))); }
+        else if (e === 'ini') { if (!dateien.some(x => endung(x.name) === 'kml' && stamm(x.name) === stamm(f.name))) fehler.push(f.name + ': enthält nur Angaben wie den Feldnamen, keine Linien. Bitte die gleichnamige .kml-Datei dazu auswählen.'); }
         else if (e === 'gpx') ergebnis.push(gpxLesen(f));
-        else if (['xml', 'hpr', 'gml', 'eldat'].includes(e)) ergebnis.push(xmlLesen(f, opt));
+        else if (['xml', 'hpr', 'gml', 'eldat'].includes(e)) ergebnis.push(...[].concat(xmlLesen(f, opt)));
         else if (e === 'csv' || e === 'txt') ergebnis.push(csvLesen(f, opt));
         else if (!['bin', 'png', 'jpg', 'pdf', 'ds_store', 'qpj', 'shx'].includes(e) && f.name.replace(/^.*\//, '')[0] !== '.') fehler.push(f.name + ': Dateiformat wird nicht unterstützt');
       } catch (err) { fehler.push(f.name + ': ' + err.message); }

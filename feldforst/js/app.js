@@ -8,7 +8,7 @@
     schlag: ['Schlag', 'i-feld', 0], bestand: ['Waldbestand', 'i-baum', 3], teilflaeche: ['Teilfläche (Applikation)', 'i-tropfen', 2],
     flaeche: ['Fläche', 'i-feld', 0], messpunkt: ['Messpunkt', 'i-punkte', 1], stamm: ['Stamm', 'i-baum', 5], polter: ['Polter', 'i-polter', 5],
     punkt: ['Punkt', 'i-pin', 4], rueckegasse: ['Rückegasse', 'i-route', 5], fahrgasse: ['Fahrgasse', 'i-route', 4], weg: ['Weg', 'i-route', 1],
-    spurlinie: ['Spurlinie', 'i-route', 4], linie: ['Linie', 'i-route', 4], hindernis: ['Hindernis', 'i-info', 1], vorgewende: ['Vorgewende', 'i-feld', 2],
+    spurlinie: ['Spurlinie', 'i-route', 4], spur: ['Spur (berechnet)', 'i-route', 4], wende: ['Wende (berechnet)', 'i-route', 4], linie: ['Linie', 'i-route', 4], hindernis: ['Hindernis', 'i-info', 1], vorgewende: ['Vorgewende', 'i-feld', 2],
   };
   const artInfo = a => ARTEN[a] || [a ? a[0].toUpperCase() + a.slice(1) : 'Objekt', 'i-info', 1];
   const ZIELE_KBS = {
@@ -68,7 +68,7 @@
   }
   function sofortSpeichern() { clearTimeout(speicherTimer); speicherTimer = null; return geladen ? schreiben() : Promise.resolve(); }
   document.addEventListener('visibilitychange', () => { if (document.hidden && speicherTimer) sofortSpeichern().catch(speicherFehler); });
-  const sauber = e => ({ id: e.id, name: e.name, quelle: e.quelle, format: e.format, art: e.art, farbe: e.farbe, sichtbar: e.sichtbar, ausgewaehlt: e.ausgewaehlt, farbeNach: e.farbeNach || '', features: e.features });
+  const sauber = e => ({ id: e.id, name: e.name, quelle: e.quelle, format: e.format, art: e.art, farbe: e.farbe, sichtbar: e.sichtbar, ausgewaehlt: e.ausgewaehlt, farbeNach: e.farbeNach || '', spurVon: e.spurVon, features: e.features });
 
   // ---------- Hilfen ----------
   const zahlFormat = (z, nk = 2) => Number(z).toLocaleString('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: nk });
@@ -127,7 +127,7 @@
       for (const k of GEMEINSAM) if (n[k] !== undefined) sortiert[k] = n[k];
       f.properties = Object.assign(sortiert, rest);
     }
-    e.art = haeufigsteArt(e);
+    e.art = e.features.some(f => f.properties.art === 'spurlinie') && !e.features.some(f => /Polygon/.test(f.geometry && f.geometry.type)) ? 'spurlinie' : haeufigsteArt(e);
     if (!e.farbeNach && e.features.some(f => typeof f.properties.wert === 'number') && ['teilflaeche', 'messpunkt', 'stamm'].includes(e.art)) e.farbeNach = 'wert';
     return e;
   }
@@ -248,6 +248,7 @@
     karte.setzeEbenen(daten.ebenen);
     legende();
     anzeigen();
+    spurenAnzeigen();
     speichern();
   }
 
@@ -266,7 +267,7 @@
       for (const e of ebenen) {
         e.hinweise.forEach(h => m.push({ text: e.name + ': ' + h }));
         if (!e.features.length) continue;
-        Object.assign(e, { id: neueId(), farbe: FARBEN[daten.ebenen.length % FARBEN.length], sichtbar: true, ausgewaehlt: true });
+        Object.assign(e, { id: neueId(), farbe: e.farbe || FARBEN[daten.ebenen.length % FARBEN.length], sichtbar: true, ausgewaehlt: true });
         normalisieren(e, e.quelle);
         delete e.hinweise;
         daten.ebenen.push(e);
@@ -307,15 +308,16 @@
     $('kbsAus').innerHTML = ZIELE_KBS[z].map(k => option(k, KBS.LISTE[k].name + ' (EPSG ' + k + ')')).join('');
     if (ZIELE_KBS[z].includes(+alt)) $('kbsAus').value = alt;
     $('kbsAus').disabled = ZIELE_KBS[z].length === 1;
+    $('isoBox').hidden = z !== 'isoxml';
     $('zielHinweis').textContent = {
       geojson: 'Offenes Austauschformat. Standard ist WGS84; mit UTM wird das Koordinatensystem in der Datei angegeben.',
       antrag: 'Nur Flächen, als ZIP mit .shp, .shx, .dbf, .prj und .cpg. Felder: Name, Fläche, Kultur, Art. Die Antragsprogramme der Länder (z. B. DIANAweb, ELAN, Agrarantrag BB) lesen solche Dateien als „eigene Geometrien“ ein. Welches System dein Land erwartet: meist UTM 32N, in Sachsen, Brandenburg, Mecklenburg-Vorpommern und Berlin oft UTM 33N.',
       shape: 'Pro Geometrieart eine Shape-Datei (Flächen, Linien, Punkte) im ZIP. Feldnamen werden auf 10 Zeichen gekürzt.',
-      isoxml: 'TASKDATA-Ordner als ZIP: Flächen als Schläge, Teilflächen mit Menge (kg/ha, t/ha, l/ha, Körner/m²) als Applikationskarte, Linien und Punkte im Schlag „Linien und Punkte“. Auf einen USB-Stick entpacken.',
+      isoxml: 'TASKDATA-Ordner als ZIP: Flächen als Schläge, Teilflächen mit Menge (kg/ha, t/ha, l/ha, Körner/m²) als Applikationskarte, Spurlinien als Leitlinien im Schlag, in dem sie liegen. ' + ($('isoVersion').value === '3' ? 'Version 3 kennt die Art der Linie (AB, Kurve) und Vorgewendeflächen nicht. ' : '') + 'ZIP entpacken und den Ordner TASKDATA ganz oben auf den USB-Stick kopieren.',
       csv: 'Tabelle für Excel (Semikolon, Dezimalkomma). Geometrie als WKT-Text, bei Punkten zusätzlich als eigene Spalten.',
     }[z];
   }
-  $('ziel').onchange = zielGeaendert;
+  $('ziel').onchange = $('isoVersion').onchange = zielGeaendert;
   $('alleWaehlen').onclick = () => { const an = !daten.ebenen.every(e => e.ausgewaehlt); daten.ebenen.forEach(e => e.ausgewaehlt = an); anzeigen(); speichern(); };
 
   $('ausgeben').onclick = () => {
@@ -336,16 +338,17 @@
         features = p.features;
         herunterladen(SCHREIBEN.shape(features, { kbs, name, nurGrundfelder: true }), name + '.zip');
       } else if (z === 'isoxml') {
-        const r = SCHREIBEN.isoxml(features, { name });
+        const r = SCHREIBEN.isoxml(features, { name, version: +$('isoVersion').value });
+        if ($('isoVersion').value === '4' && daten.ebenen.some(e => e.art === 'vorgewende' && e.spurVon && !e.ausgewaehlt)) hinweise.push('Das berechnete Vorgewende ist nicht dabei. Zum Mitgeben die Ebene „Vorgewende“ anhaken.');
         hinweise.push(...r.hinweise);
-        herunterladen(r.blob, name + '_TASKDATA.zip');
+        herunterladen(r.blob, name + '_TASKDATA_V' + $('isoVersion').value + '.zip');
       }
       if ($('alsEbene').checked) {
         const e = normalisieren({ id: neueId(), name, quelle: 'Zusammengeführt', format: 'Zusammengeführt', features: features.map(f => ({ type: 'Feature', geometry: f.geometry, properties: Object.assign({}, f.properties) })), farbe: FARBEN[daten.ebenen.length % FARBEN.length], sichtbar: true, ausgewaehlt: false });
         daten.ebenen.push(e);
         aktualisieren();
       }
-      hinweise.unshift(features.length.toLocaleString('de-DE') + ' Objekte ausgegeben.');
+      hinweise.unshift(features.length.toLocaleString('de-DE') + (z === 'isoxml' ? ' Objekte verarbeitet.' : ' Objekte ausgegeben.'));
       $('ausgabeHinweise').innerHTML = hinweise.map((h, i) => '<li>' + esc(h) + '</li>').join('');
     } catch (err) {
       $('ausgabeHinweise').innerHTML = '<li class="fehler">' + esc(err.message) + '</li>';
@@ -357,6 +360,85 @@
   $('zoomRaus').onclick = () => karte.zoom(0.5);
   $('alles').onclick = () => karte.zeigeAlles();
   $('hintergrund').onchange = ev => { karte.hintergrund(ev.target.value); localStorage.setItem('feldforst-hintergrund', ev.target.value); };
+
+  // ---------- Parallele Spuren ----------
+  let spurGewaehlt = '';
+  function spurLinien() {
+    const l = [];
+    for (const e of daten.ebenen) e.features.forEach((f, i) => { if (f.properties.art === 'spurlinie' && f.geometry && f.geometry.type === 'LineString') l.push({ id: e.id + '/' + i, e, f }); });
+    return l;
+  }
+  function spurenAnzeigen() {
+    const l = spurLinien();
+    $('spurenKarte').hidden = !l.length;
+    if (!l.length) { spurGewaehlt = ''; return; }
+    const namen = l.map(x => (x.f.properties.name || 'Spurlinie') + ' · ' + x.e.name);
+    $('spurRef').innerHTML = l.map((x, i) => option(x.id, namen[i] + (namen.indexOf(namen[i]) !== i ? ' (' + (namen.slice(0, i).filter(n => n === namen[i]).length + 1) + ')' : ''))).join('');
+    $('spurRefBox').hidden = l.length < 2;
+    if (!l.some(x => x.id === spurGewaehlt)) { spurGewaehlt = l[l.length - 1].id; spurVorbelegen(); }
+    $('spurRef').value = spurGewaehlt;
+  }
+  function spurVorbelegen() {
+    const x = spurLinien().find(y => y.id === spurGewaehlt), b = x && SPUREN.breiteAusName(x.f.properties.name);
+    $('spurBreite').value = b ? zahlFormat(b, 2) : ''; $('spurErgebnis').hidden = true;
+  }
+  $('spurWenden').onchange = () => { $('spurWendenBox').hidden = !$('spurWenden').checked; };
+  $('spurRef').onchange = ev => { spurGewaehlt = ev.target.value; spurVorbelegen(); };
+  // Feld, durch das die Linie läuft, sonst das nächste (höchstens 50 m entfernt)
+  function feldZurLinie(ref) {
+    let best = null, bd = 50;
+    for (const e of daten.ebenen) for (const f of e.features) {
+      if (!f.geometry || !/Polygon/.test(f.geometry.type) || !['schlag', 'flaeche'].includes(f.properties.art)) continue;
+      for (const poly of f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates) {
+        // gleiche Datei gewinnt bei gleichem Abstand
+        const d = SPUREN.abstandZumFeld(ref.f.geometry.coordinates, poly) + (f.properties.quelle === ref.f.properties.quelle ? 0 : 0.01) + (f.properties.art === 'schlag' ? 0 : 0.02);
+        if (d < bd) { bd = d; best = { poly, f, e }; }
+      }
+    }
+    return best;
+  }
+  $('spurRechnen').onclick = () => {
+    const ref = spurLinien().find(x => x.id === spurGewaehlt), breite = LESEN.zahl($('spurBreite').value);
+    if (!ref) return;
+    if (!(breite >= 0.5 && breite <= 100)) { toast('Bitte die Arbeitsbreite eingeben (0,5 bis 100 m)'); $('spurBreite').focus(); return; }
+    const feld = feldZurLinie(ref);
+    if (!feld) { toast('Zu dieser Linie gibt es kein Feld. Bitte auch die Feldgrenze einlesen.'); return; }
+    const mitWenden = $('spurWenden').checked, radius = LESEN.zahl($('spurRadius').value), uText = $('spurUmfahrten').value.trim(), umfahrten = uText === '' ? null : Number(uText);
+    if (mitWenden && !(radius >= 1 && radius <= 50)) { toast('Bitte den Wenderadius eingeben (1 bis 50 m)'); $('spurRadius').focus(); return; }
+    if (mitWenden && uText !== '' && !(Number.isInteger(umfahrten) && umfahrten >= 0 && umfahrten <= 30)) { toast('Umfahrten: ganze Zahl von 0 bis 30 oder leer lassen'); $('spurUmfahrten').focus(); return; }
+    let plan;
+    try {
+      const k = ref.f.geometry.coordinates;
+      plan = mitWenden ? SPUREN.planen(k, feld.poly, { breite, radius, umfahrten, springen: $('spurSpringen').checked }) : { spuren: SPUREN.berechnen(k, feld.poly, breite), wenden: [], vorgewende: [] };
+    } catch (e) { toast(e.message); return; }
+    const sp = plan.spuren;
+    if (!sp.length) { toast('Keine Spur trifft das Feld'); return; }
+    const feldname = feld.f.properties.name || 'Feld', b = zahlFormat(breite, 2) + ' m', rund2 = z => Math.round(z * 100) / 100;
+    const erste = Math.min(...sp.map(s => s.nr));
+    const ebeneAus = (name, farbe, liste, props) => {
+      const e = { id: neueId(), name: feldname + ' – ' + name, quelle: ref.f.properties.quelle || '', format: 'berechnet', farbe, sichtbar: true, ausgewaehlt: false, spurVon: spurGewaehlt,
+        features: liste.map((s, i) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: s.koord }, properties: Object.assign(props(s, i), { laenge_m: rund2(s.laenge) }) })) };
+      return normalisieren(e, e.quelle);
+    };
+    const neu = [];
+    if (plan.vorgewende.length) neu.push(ebeneAus('Vorgewende ' + b, '#c99a00', plan.vorgewende, s => ({ name: 'Umfahrt ' + s.runde, art: 'vorgewende', arbeitsbreite_m: breite })));
+    if (neu.length) {
+      neu[0].features.unshift(...plan.vorgewendeFlaeche.map(k => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: k }, properties: { name: 'Vorgewende', art: 'vorgewende' } })));
+      normalisieren(neu[0], neu[0].quelle);
+    }
+    neu.push(ebeneAus('Spuren ' + b, '#d9480f', sp, (s, i) => Object.assign({ name: 'Spur ' + (s.nr - erste + 1), art: 'spur', arbeitsbreite_m: breite, abstand_m: rund2(s.abstand) }, mitWenden ? { reihenfolge: i + 1 } : {})));
+    if (plan.wenden.length) neu.push(ebeneAus('Wenden', '#1c6fd1', plan.wenden, (s, i) => ({ name: (s.wechsel ? 'Überfahrt ' : 'Wende ') + (i + 1), art: 'wende', wenderadius_m: radius })));
+    daten.ebenen = daten.ebenen.filter(x => x.spurVon !== spurGewaehlt); // Neuberechnung ersetzt die alte
+    daten.ebenen.splice(daten.ebenen.indexOf(ref.e), 0, ...neu); // unter die Referenzlinie
+    aktualisieren(); karte.zeigeAlles(feld.e);
+    const km = l => l.reduce((s, x) => s + x.laenge, 0) / 1000, kmText = z => zahlFormat(z, 2) + ' km', anzahl = zahlFormat(new Set(sp.map(s => s.nr)).size, 0) + ' Spuren';
+    $('spurErgebnis').innerHTML = (mitWenden
+      ? [anzahl + ': ' + kmText(km(sp)), plan.umfahrten + (plan.umfahrten === 1 ? ' Umfahrt' : ' Umfahrten') + ' im Vorgewende (' + zahlFormat(plan.umfahrten * breite, 2) + ' m breit): ' + kmText(km(plan.vorgewende)), plan.wenden.length + ' Wenden: ' + kmText(km(plan.wenden)), 'Fahrstrecke zusammen: ' + kmText(km(sp) + km(plan.vorgewende) + km(plan.wenden)),
+        ...(plan.ausserhalb ? [plan.ausserhalb + (plan.ausserhalb === 1 ? ' Wende ragt' : ' Wenden ragen') + ' über die Feldgrenze. Mehr Umfahrten oder ein kleinerer Radius helfen.'] : [])]
+      : [anzahl + ', zusammen ' + kmText(km(sp)) + ' (ohne Wenden)']).map(esc).join('<br>');
+    $('spurErgebnis').hidden = false;
+    $('kartenbox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
 
   // ---------- Sichern ----------
   $('export').onclick = () => herunterladen(new Blob([JSON.stringify(Object.assign(stand(), { exportiert: new Date().toISOString() }))], { type: 'application/json' }), 'feldforst-' + new Date().toISOString().slice(0, 10) + '.json');
@@ -439,7 +521,7 @@
   function zeigeStand(d) {
     if (d && Array.isArray(d.ebenen)) daten = d;
     geladen = true;
-    karte.setzeEbenen(daten.ebenen); legende(); anzeigen();
+    karte.setzeEbenen(daten.ebenen); legende(); anzeigen(); spurenAnzeigen();
     if (daten.ebenen.length) karte.zeigeAlles();
   }
   anzeigen();
@@ -451,5 +533,5 @@
     meldungen([{ text: 'Der gespeicherte Stand konnte nicht geladen werden (' + e.message + '). Damit nichts überschrieben wird, ist das Einlesen gesperrt. Bitte die Seite neu laden.', fehler: true }]);
   });
   window.FF = { daten: () => daten, einlesen };
-  if (TESTMODUS) window.FFTEST = { bereit, DB, sofortSpeichern, normalisieren, stand, geladen: () => geladen, setzeDaten: d => { daten = d; aktualisieren(); } };
+  if (TESTMODUS) window.FFTEST = { bereit, DB, sofortSpeichern, normalisieren, stand, karte, geladen: () => geladen, setzeDaten: d => { daten = d; aktualisieren(); } };
 })();

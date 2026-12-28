@@ -118,13 +118,22 @@
               const [x, y] = zuBild(c[0], c[1]);
               if (x < -10 || y < -10 || x > breite + 10 || y > hoehe + 10) continue;
               if (viele) ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
-              else { ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; ctx.stroke(); }
+              else if (/^[AB]$/.test((f.properties || {}).name)) { // Anfang und Ende einer Spurlinie
+                ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+                ctx.fillStyle = '#fff'; ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(f.properties.name, x, y + 0.5); ctx.fillStyle = fc || e.farbe;
+              } else { ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; ctx.stroke(); }
             }
           } else if (g.t === 'L') {
-            ctx.strokeStyle = fc || e.farbe; ctx.lineWidth = 3;
             ctx.beginPath();
             for (const l of g.k) l.forEach((c, j) => { const [x, y] = zuBild(c[0], c[1]); j ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-            ctx.stroke();
+            // heller Rand, damit die Linie auch direkt neben einer Feldgrenze und auf dem Luftbild zu sehen ist
+            ctx.lineJoin = ctx.lineCap = 'round';
+            if (['spur', 'wende', 'vorgewende'].includes((f.properties || {}).art)) { ctx.strokeStyle = fc || e.farbe; ctx.lineWidth = 1.3; ctx.stroke(); } // viele dicht nebeneinander: dünn
+            else {
+              ctx.strokeStyle = '#fff'; ctx.lineWidth = 7; ctx.stroke();
+              ctx.strokeStyle = fc || e.farbe; ctx.lineWidth = 4; ctx.stroke();
+            }
+            ctx.lineJoin = 'miter'; ctx.lineCap = 'butt';
           } else {
             ctx.beginPath();
             for (const p of g.k) for (const r of p) r.forEach((c, j) => { const [x, y] = zuBild(c[0], c[1]); j ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
@@ -261,6 +270,7 @@
       zoom(f) { zoomUm(f, breite / 2, hoehe / 2); },
       auswaehlen(a) { auswahl = a; planen(); },
       neu: planen,
+      sofort: zeichnen,
     };
   }
 

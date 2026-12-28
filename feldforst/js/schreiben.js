@@ -242,9 +242,20 @@
     if (/(stück|körner|koerner)\/ha/.test(e)) return { ddi: 11, f: 0.1 };
     return null;
   }
+  // opt.version: 4 (Leitlinien als GGP/GPN) oder 3 (Leitlinien als LSG Typ 5). Gegen die XSD V4-3 und V3-3 geprüft.
   function isoxml(features, opt) {
+    const v4 = +(opt.version || 4) !== 3;
     const hinweise = [];
-    const liste = multiZerlegen(features);
+    const bez = t => esc([...String(t)].slice(0, 32).join('')); // Bezeichnungen: höchstens 32 Zeichen
+    let liste = multiZerlegen(features);
+    // doppelt eingelesene Objekte nur einmal ausgeben
+    const schon = new Set(), vorher = liste.length;
+    liste = liste.filter(f => { const p = f.properties || {}, k = JSON.stringify([f.geometry, p.name, p.art, p.wert]); return !schon.has(k) && schon.add(k); });
+    if (liste.length < vorher) hinweise.push((vorher - liste.length) + ' doppelte Objekte weggelassen.');
+    // berechnete Spuren und Wenden rechnet das Terminal selbst; A/B-Punkte stecken schon in der Leitlinie
+    const berechnet = f => istLinie(f.geometry) && ['spur', 'wende', 'vorgewende'].includes((f.properties || {}).art);
+    if (liste.some(berechnet)) hinweise.push('Berechnete Spuren, Umfahrten und Wenden sind nicht enthalten. Das Terminal berechnet sie aus Referenzlinie und Arbeitsbreite.');
+    liste = liste.filter(f => !berechnet(f) && !(istPunkt(f.geometry) && (f.properties || {}).spurlinie));
     const zahl7 = z => (Math.round(z * 1e9) / 1e9).toFixed(9).replace(/0+$/, '').replace(/\.$/, '');
     const pnt = (c, a) => '<PNT A="' + (a || 2) + '" C="' + zahl7(c[1]) + '" D="' + zahl7(c[0]) + '"/>';
     const ring = (r, a) => { r = bereinigen(r); if (r.length > 1 && r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][1]) r = r.slice(0, -1); return '<LSG A="' + a + '">' + r.map(c => pnt(c)).join('') + '</LSG>'; };
@@ -258,26 +269,57 @@
     const zonen = fl.filter(f => hatMenge(f) && !['schlag', 'bestand'].includes(f.properties.art));
     const ohneEinheit = fl.filter(f => f.properties && f.properties.art === 'teilflaeche' && !hatMenge(f)).length;
     if (ohneEinheit) hinweise.push(ohneEinheit + ' Teilflächen ohne Menge in kg/ha, t/ha, l/ha oder Körner/m² wurden als einfache Flächen ausgegeben.');
-    const grenzen = fl.filter(f => !zonen.includes(f));
+    // Teile eines Felds (Hindernis, Vorgewende …) kommen in den Schlag, zu dem sie gehören
+    const TEIL = v4 ? { hindernis: 6, wasser: 3, gebaeude: 4, weg: 5, vorgewende: 10, pufferzone: 11, windschutz: 12 } : { hindernis: 6, wasser: 3, gebaeude: 4, weg: 5 };
+    const artVon = f => (f.properties || {}).art;
+    let grenzen = fl.filter(f => !zonen.includes(f));
+    if (!v4) {
+      const weg = grenzen.filter(f => ['vorgewende', 'pufferzone', 'windschutz'].includes(artVon(f)));
+      if (weg.length) { hinweise.push('Version 3 kennt keine Vorgewendeflächen, sie wurden weggelassen.'); grenzen = grenzen.filter(f => !weg.includes(f)); }
+    }
+    const felder = grenzen.filter(f => !(artVon(f) in TEIL));
+    const heimat = (koord, max) => { let b = -1, d = max; felder.forEach((f, i) => { const a = SPUREN.abstandZumFeld(koord, f.geometry.coordinates); if (a < d) { d = a; b = i; } }); return b; };
+    const inhalt = felder.map(() => []);
+    grenzen = grenzen.filter(f => { const i = artVon(f) in TEIL ? heimat(f.geometry.coordinates[0], 1) : -1; if (i >= 0) inhalt[i].push(f); return i < 0; });
     const linien = liste.filter(f => istLinie(f.geometry));
     const punkte = liste.filter(f => istPunkt(f.geometry));
-    const out = ['<?xml version="1.0" encoding="UTF-8"?>', '<ISO11783_TaskData VersionMajor="4" VersionMinor="2" ManagementSoftwareManufacturer="Feld und Forst" ManagementSoftwareVersion="1.0" DataTransferOrigin="1">'];
+    const out = ['<?xml version="1.0" encoding="UTF-8"?>', '<ISO11783_TaskData VersionMajor="' + (v4 ? 4 : 3) + '" VersionMinor="' + (v4 ? 2 : 3) + '" ManagementSoftwareManufacturer="Feld und Forst" ManagementSoftwareVersion="1.0"' + (v4 ? '' : ' TaskControllerManufacturer="" TaskControllerVersion=""') + ' DataTransferOrigin="1">'];
     const produkte = [];
     const pdtId = n => { let i = produkte.indexOf(n); if (i < 0) { produkte.push(n); i = produkte.length - 1; } return 'PDT' + (i + 1); };
     const pfd = [];
     const kulturen = [];
     const ctpId = n => { let i = kulturen.indexOf(n); if (i < 0) { kulturen.push(n); i = kulturen.length - 1; } return 'CTP' + (i + 1); };
-    grenzen.forEach((f, i) => {
-      const p = f.properties || {};
-      pfd.push('<PFD A="PFD' + (i + 1) + '" C="' + esc(p.name || 'Fläche ' + (i + 1)) + '" D="' + flaecheM2(f.geometry) + '"' + (p.kultur ? ' G="' + ctpId(String(p.kultur)) + '"' : '') + '>' + pln(f.geometry, p.art === 'hindernis' ? 6 : 1) + '</PFD>');
-    });
     const LSG = { fahrgasse: 3, rueckegasse: 3, probenahme: 4, spurlinie: 5, drainage: 6, zaun: 7 };
-    if (linien.length || punkte.length) {
-      const n = pfd.length + 1;
-      pfd.push('<PFD A="PFD' + n + '" C="Linien und Punkte" D="0">' +
-        linien.flatMap(f => (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates).map(c => '<LSG A="' + (LSG[(f.properties || {}).art] || 3) + '"' + ((f.properties || {}).name ? ' B="' + esc(f.properties.name) + '"' : '') + '>' + c.map(x => pnt(x)).join('') + '</LSG>')).join('') +
-        punkte.map(f => '<PNT A="2"' + ((f.properties || {}).name ? ' B="' + esc(f.properties.name) + '"' : '') + ' C="' + zahl7(f.geometry.coordinates[1]) + '" D="' + zahl7(f.geometry.coordinates[0]) + '"/>').join('') + '</PFD>');
+    let nLeit = 0, nLeitLose = 0;
+    // Leitlinie: AB bei zwei Punkten (oder als AB gekennzeichnet), sonst Kurve
+    const leitlinie = f => {
+      const p = f.properties || {}, name = p.name || 'Spurlinie';
+      let k = f.geometry.coordinates.filter((c, i, l) => !i || c[0] !== l[i - 1][0] || c[1] !== l[i - 1][1]);
+      if (k.length < 2) { hinweise.push('Spurlinie „' + name + '“ hat keine Länge und wurde weggelassen.'); return ''; }
+      if (p.WaylineType === 0) k = [k[0], k[k.length - 1]];
+      nLeit++;
+      if (!v4) return '<LSG A="5" B="' + bez(name) + '">' + k.map(c => pnt(c)).join('') + '</LSG>';
+      return '<GGP A="GGP' + nLeit + '" B="' + bez(name) + '"><GPN A="GPN' + nLeit + '" B="' + bez(name) + '" C="' + (k.length === 2 ? 1 : 3) + '" E="1" F="1"><LSG A="5">' +
+        k.map((c, i) => pnt(c, i === 0 ? 6 : i === k.length - 1 ? 7 : 9)).join('') + '</LSG></GPN></GGP>';
+    };
+    const linieXml = f => artVon(f) === 'spurlinie' ? leitlinie(f) : '<LSG A="' + (LSG[artVon(f)] || 3) + '"' + ((f.properties || {}).name ? ' B="' + bez(f.properties.name) + '"' : '') + '>' + f.geometry.coordinates.map(x => pnt(x)).join('') + '</LSG>';
+    const punktXml = f => '<PNT A="' + (v4 && artVon(f) === 'hindernis' ? 5 : 2) + '"' + ((f.properties || {}).name ? ' B="' + bez(f.properties.name) + '"' : '') + ' C="' + zahl7(f.geometry.coordinates[1]) + '" D="' + zahl7(f.geometry.coordinates[0]) + '"/>';
+    const lose = [];
+    for (const f of [...linien, ...punkte]) {
+      const i = istLinie(f.geometry) ? heimat(f.geometry.coordinates, artVon(f) === 'spurlinie' ? 50 : 1) : heimat([f.geometry.coordinates, f.geometry.coordinates], 1);
+      (i >= 0 ? inhalt[i] : lose).push(f);
+      if (i < 0 && artVon(f) === 'spurlinie') nLeitLose++;
     }
+    if (nLeitLose) hinweise.push(nLeitLose + ' Spurlinie(n) ohne passende Feldgrenze. Viele Terminals brauchen die Grenze, bitte die Ebene mit dem Feld auch anhaken.');
+    const teil = f => istFlaeche(f.geometry) ? pln(f.geometry, TEIL[artVon(f)]) : istLinie(f.geometry) ? linieXml(f) : punktXml(f);
+    const reihe = f => istFlaeche(f.geometry) ? 0 : istLinie(f.geometry) ? (artVon(f) === 'spurlinie' && v4 ? 3 : 1) : 2; // PLN, LSG, PNT, GGP
+    const teile = l => [...l].sort((x, y) => reihe(x) - reihe(y)).map(teil).join('');
+    grenzen.forEach((f, i) => {
+      const p = f.properties || {}, k = felder.indexOf(f);
+      pfd.push('<PFD A="PFD' + (i + 1) + '" C="' + bez(p.name || 'Fläche ' + (i + 1)) + '" D="' + flaecheM2(f.geometry) + '"' + (p.kultur ? ' G="' + ctpId(String(p.kultur)) + '"' : '') + '>' + pln(f.geometry, TEIL[p.art] || 1) + (k >= 0 ? teile(inhalt[k]) : '') + '</PFD>');
+    });
+    if (lose.length) pfd.push('<PFD A="PFD' + (pfd.length + 1) + '" C="Linien und Punkte" D="0">' + teile(lose) + '</PFD>');
+    if (nLeit) hinweise.push(nLeit + (nLeit === 1 ? ' Leitlinie' : ' Leitlinien') + ' in Version ' + (v4 ? 4 : 3) + ' ausgegeben. Die Arbeitsbreite stellst du am Terminal ein.');
     let tsk = '';
     if (zonen.length) {
       const gruppen = new Map();
@@ -291,11 +333,11 @@
       }
       const g = [...gruppen.values()];
       if (g.length > 254) { hinweise.push('Mehr als 254 verschiedene Mengen: nur die ersten 254 Zonen ausgegeben. Werte vorher runden.'); g.length = 254; }
-      tsk = '<TSK A="TSK1" B="' + esc(opt.name || 'Applikationskarte') + '"' + (grenzen.length === 1 ? ' E="PFD1"' : '') + ' G="1">' +
-        g.map((z, i) => '<TZN A="' + (i + 1) + '" B="' + esc(z.wert + ' ' + z.einheit) + '"><PDV A="' + z.d.ddi.toString(16).toUpperCase().padStart(4, '0') + '" B="' + z.roh + '" C="' + pdtId(z.produkt) + '"/>' + z.fs.map(f => pln(f.geometry, 2)).join('') + '</TZN>').join('') + '</TSK>';
+      tsk = '<TSK A="TSK1" B="' + bez(opt.name || 'Applikationskarte') + '"' + (grenzen.length === 1 ? ' E="PFD1"' : '') + ' G="1">' +
+        g.map((z, i) => '<TZN A="' + (i + 1) + '" B="' + bez(z.wert + ' ' + z.einheit) + '"><PDV A="' + z.d.ddi.toString(16).toUpperCase().padStart(4, '0') + '" B="' + z.roh + '" C="' + pdtId(z.produkt) + '"/>' + z.fs.map(f => pln(f.geometry, 2)).join('') + '</TZN>').join('') + '</TSK>';
     }
-    kulturen.forEach((n, i) => out.push('<CTP A="CTP' + (i + 1) + '" B="' + esc(n) + '"/>'));
-    produkte.forEach((n, i) => out.push('<PDT A="PDT' + (i + 1) + '" B="' + esc(n) + '"/>'));
+    kulturen.forEach((n, i) => out.push('<CTP A="CTP' + (i + 1) + '" B="' + bez(n) + '"/>'));
+    produkte.forEach((n, i) => out.push('<PDT A="PDT' + (i + 1) + '" B="' + bez(n) + '"/>'));
     out.push(...pfd);
     if (tsk) out.push(tsk);
     out.push('</ISO11783_TaskData>');

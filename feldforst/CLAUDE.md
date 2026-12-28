@@ -9,6 +9,7 @@ Lokale App zum Umwandeln und Zusammenführen von Agrar- und Forst-Geodaten. Es g
 - `js/lesen.js` – `LESEN.lesen(files, {kbs})` → `{ebenen, fehler}`. Formate: ISO-XML, Shape, GeoJSON, KML/KMZ, GPX, GML, StanForD 2010 HPR, ELDAT/allgemeines XML, CSV.
 - `js/schreiben.js` – `SCHREIBEN`: geojson, csv, shape, isoxml, antragPruefen.
 - `js/karte.js` – `KARTE`: eigene Karte auf Canvas mit Kacheln (BKG TopPlusOpen als Standard, OSM, Esri-Luftbild, ohne), Ziehen, Pinch, Mausrad, Antippen.
+- `js/spuren.js` – `SPUREN`: parallele Spuren aus einer Referenzlinie (`berechnen(linie, feld, breite)`), Arbeitsbreite aus dem Liniennamen.
 - `js/tresor.js` – `TRESOR`: Verschlüsselung (Web Crypto), nur noch zum Öffnen alter Stände.
 - `tests.html` – Testseite. Lädt `index.html?test` mit eigener Datenbank „feldforst-test“. Bei jeder Änderung ergänzen, vor dem Commit müssen alle Tests grün sein.
 - `js/app.js` – Oberfläche, gemeinsames Datenformat, Speichern, Export/Import. `window.FF` nur zum Testen.
@@ -30,13 +31,19 @@ Lokale App zum Umwandeln und Zusammenführen von Agrar- und Forst-Geodaten. Es g
 ## Gemeinsames Datenformat
 Intern GeoJSON in WGS84. Ebene: `{id, name, quelle, format, art, farbe, sichtbar, ausgewaehlt, farbeNach, features}`.
 Gemeinsame Felder vorne in jeder Feature-Property (`normalisieren`): `name, art, flaeche_ha, wert, einheit, groesse, kultur, datum, quelle`, danach die Originalfelder unverändert. Beim Einlesen werden passende Felder automatisch zugeordnet (`KANDIDATEN`), in den Ebenen-Details kann man Name, Kultur, Menge, Einheit und Art von Hand zuordnen. `flaeche_ha` wird immer neu berechnet. Beim Zusammenführen mehrerer Ebenen kommt das Feld `ebene` dazu.
-Arten: schlag, bestand, teilflaeche, flaeche, messpunkt, stamm, polter, punkt, rueckegasse, fahrgasse, weg, spurlinie, linie, hindernis, vorgewende.
+Arten: schlag, bestand, teilflaeche, flaeche, messpunkt, stamm, polter, punkt, rueckegasse, fahrgasse, weg, spurlinie, spur, wende, linie, hindernis, vorgewende.
 Export-Datei: `{format:"feldforst", version:1, exportiert, ebenen:[…]}`. Import erkennt sie (ersetzen oder hinzufügen) und nimmt auch GeoJSON an.
+
+## KML-Feldexport (Fendt/AGCO)
+`Field_*.kml` mit `Field_*.ini`: erkannt an `MapType` plus Stil `BoundaryStyle`/`WaylineStyle`. Grenze (als LineString gespeichert) → Fläche, Art Schlag; Spurlinien mit Punkten A/B → eigene Ebene, orange. Hindernis- und WorkedArea-Stile nach Namen zugeordnet, ohne echte Datei geprüft. Die .ini liefert nur den Feldnamen. Parallele Spuren stehen nicht in der Datei, die App berechnet sie auf Knopfdruck: eigene Ebene (Art `spur`, `spurVon` = Ebenen-ID/Index der Referenzlinie, Neuberechnung ersetzt), nur zur Ansicht und deshalb nicht für die Ausgabe angehakt.
+Mit Wenden (`SPUREN.planen`): Vorgewende = Umfahrten × Breite, Umfahrten als Höhenlinien des Randabstands auf einem Gitter; Spuren enden am Vorgewende; Wenden = kürzester Dubins-Weg (nur vorwärts, Mindestradius) innerhalb des Felds; „überspringen“ wählt die Reihenfolge so, dass 2 × Radius Platz ist; Blockwechsel bei Buchten notfalls durchs Vorgewende. Umfahrten automatisch: so viele, bis keine Wende über die Grenze ragt. Gerechnet wird die Schleppermitte, die Gerätebreite beim Wenden nicht. Ergebnis sind bis zu drei Ebenen (Arten `vorgewende`, `spur`, `wende`).
 
 ## ISO-XML im Detail
 - Lesen: XFR-Dateien werden eingehängt. PFD → Schläge (PLN-Typ → Art), LSG/GPN → Linien, PNT → Punkte, CTP/FRM/CTR-Namen. TSK: TZN mit PDV → Teilflächen, GRD Typ 1 und 2 → Rasterzellen, TLG (Kopf-XML + BIN) → Messpunkte, ab 100.000 Punkten ausgedünnt.
 - DDI-Tabelle nur mit sicher bekannten Einträgen (1/2 Volumen, 6/7 Masse, 11/12 Anzahl, 67 Arbeitsbreite, 116 Fläche, 141 Arbeitsstatus). Unbekannte heißen „DDI 0x…“ mit Rohwert. Ertrags-DDIs bei Bedarf mit Beispieldateien ergänzen.
-- Schreiben: TASKDATA 4.2 im ZIP. Flächen mit Menge in bekannter Einheit (kg/ha, t/ha, l/ha, Körner/m²) und nicht Art Schlag/Bestand → ein TSK mit TZN je Menge+Produkt (max. 254), sonst PFD mit Kultur (CTP). Linien/Punkte in PFD „Linien und Punkte“.
+- Schreiben: TASKDATA 4.2 oder 3.3 im ZIP (`version`). Flächen mit Menge in bekannter Einheit (kg/ha, t/ha, l/ha, Körner/m²) und nicht Art Schlag/Bestand → ein TSK mit TZN je Menge+Produkt (max. 254), sonst PFD mit Kultur (CTP). Linien, Punkte, Hindernisse und Vorgewende kommen in den Schlag, in dem sie liegen, sonst in PFD „Linien und Punkte“.
+- Leitlinien (Art `spurlinie`): V4 je Linie `GGP → GPN (C 1 = AB, 3 = Kurve; E 1, F 1) → LSG 5 → PNT 6/9/7`, V3 `LSG 5` direkt im PFD. Berechnete Spuren, Umfahrten und Wenden werden nie ausgegeben. V3 ohne Vorgewendefläche. Namen auf 32 Zeichen gekürzt, Doppeltes entfällt. Die Arbeitsbreite steht nur im Namen, weil die Bedeutung von LSG-C bei Leitlinien nicht belegt ist.
+- Geprüft mit xmllint gegen die XSD V4-3 und V3-3 (aus dev4Agriculture/isoxml-js, generation/xsd). Bei Änderungen an der Ausgabe wiederholen. An echten Terminals nicht getestet.
 
 ## Getestet (Dezember 2026, Testdateien im Scratchpad)
 Alle Leser mit selbst gebauten Dateien, Hin- und Rückweg aller Ausgaben (Shape in UTM 32 und GK3 auf ±1 cm, ISO-XML, GeoJSON 25833, CSV), Flächen mit Löchern, Karte, Antippen, Handy-Ansicht. Nicht getestet: echte Dateien von Terminals, Harvestern und Antragsprogrammen.

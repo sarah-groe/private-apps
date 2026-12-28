@@ -3,14 +3,15 @@
 Geodaten aus Landwirtschaft und Forst umwandeln und zusammenführen, direkt im Browser. Es wird nichts hochgeladen.
 
 ## Nutzen
-- **Einlesen:** ISO-XML (TASKDATA vom Terminal, mit Applikationskarten und Aufzeichnungen), Shape, GeoJSON, KML/KMZ, GPX, GML, StanForD 2010 (Harvester, .hpr), ELDAT und andere XML-Dateien mit Koordinaten sowie CSV mit Koordinaten. ZIP-Dateien werden entpackt. Bei Shape die .shp, .dbf und .prj zusammen wählen oder als ZIP. Einen TASKDATA-Ordner wählst du am einfachsten mit „Ordner wählen“ oder als ZIP.
+- **Einlesen:** ISO-XML (TASKDATA vom Terminal, mit Applikationskarten und Aufzeichnungen), Shape, GeoJSON, KML/KMZ (auch Feldexport von Fendt/AGCO mit .ini), GPX, GML, StanForD 2010 (Harvester, .hpr), ELDAT und andere XML-Dateien mit Koordinaten sowie CSV mit Koordinaten. ZIP-Dateien werden entpackt. Bei Shape die .shp, .dbf und .prj zusammen wählen oder als ZIP. Einen TASKDATA-Ordner wählst du am einfachsten mit „Ordner wählen“ oder als ZIP.
 - **Koordinatensystem:** wird aus der Datei gelesen oder erkannt (WGS84, UTM, Gauß-Krüger). Klappt das nicht, oben unter „Koordinatensystem“ wählen und noch einmal einlesen.
 - **Karte:** alle Ebenen auf Karte, OpenStreetMap oder Luftbild. Objekt antippen zeigt Fläche und alle Angaben. Mengen (z. B. Applikationskarten, Ertrag, Holzvolumen) werden farbig abgestuft.
+- **Spuren über das Feld:** erscheint unter der Karte, sobald eine Spurlinie eingelesen ist. Arbeitsbreite prüfen, „Spuren berechnen“ tippen. Die Linie wird parallel wiederholt, bis das Feld gefüllt ist. Mit „Vorgewende und Wenden“ kommen Umfahrten am Feldrand und Wendebögen dazu. Den Wenderadius (voreingestellt 6 m) bitte an Schlepper und Gerät anpassen. Neu berechnen ersetzt das alte Ergebnis. Nur zur Ansicht, nicht für den Schlepper.
 - **Ebenen bearbeiten:** Stift-Symbol: Name, Art (Schlag, Waldbestand, Teilfläche, Polter …), welches Feld der Name, die Kultur/Baumart oder die Menge ist, Einheit, Tabelle.
 - **Zusammenführen und ausgeben:** gewünschte Ebenen anhaken, Zielformat wählen, „Umwandeln und herunterladen“. Alles kommt in eine Datei mit einheitlichen Feldern (Name, Art, Fläche in ha, Menge, Einheit, Kultur/Baumart, Datum, Quelle).
   - **GeoJSON** – für QGIS und fast alle Programme
   - **Shape für den Agrarantrag** – nur Flächen, als ZIP in ETRS89/UTM 32N oder 33N, zum Einlesen als „eigene Geometrien“ im Antragsprogramm deines Landes. Welche Zone gilt, steht in der Anleitung des Landes (meist 32N, in Sachsen, Brandenburg, Mecklenburg-Vorpommern und Berlin oft 33N).
-  - **Shape (ZIP)**, **ISO-XML** (TASKDATA zum Entpacken auf einen USB-Stick fürs Terminal), **CSV** für Excel
+  - **Shape (ZIP)**, **ISO-XML** (TASKDATA fürs Terminal, siehe unten), **CSV** für Excel
 
 ## Aufs Handy
 1. Im Handy-Browser https://sarah-groe.github.io/private-apps/feldforst/ öffnen.
@@ -20,6 +21,14 @@ Geodaten aus Landwirtschaft und Forst umwandeln und zusammenführen, direkt im B
 - Eingelesene Ebenen bleiben nur in diesem Browser auf diesem Gerät, auch nach dem Schließen.
 - **Export (JSON)** sichert den ganzen Arbeitsstand in eine Datei, **Import (JSON)** holt ihn zurück oder auf ein anderes Gerät.
 - **Übersicht Excel/CSV** listet alle Ebenen mit Anzahl und Fläche.
+
+## Spurlinien auf das Terminal bringen
+1. Die Ebenen mit dem Feld und den Spurlinien anhaken, auf Wunsch auch „Vorgewende“.
+2. Zielformat „ISO-XML“, Version 4 wählen, „Umwandeln und herunterladen“.
+3. ZIP entpacken, den Ordner TASKDATA ganz oben auf den USB-Stick kopieren und am Terminal importieren.
+4. Lehnt das Terminal die Datei ab oder fehlt die Linie: dasselbe mit Version 3.
+
+Die Arbeitsbreite stellst du am Terminal ein, die parallelen Spuren berechnet es selbst. Vor der Arbeit Feldgrenze und Lage der Linie am Bildschirm prüfen. Nicht jedes Terminal nimmt Spurlinien aus TASKDATA an (John Deere, Trimble und Case IH Pro 700 brauchen laut Anleitungen eigene Formate). An echten Terminals noch nicht getestet.
 
 ## Früher ein Passwort eingerichtet?
 Den Passwortschutz gibt es nicht mehr. Ist auf einem Gerät noch ein verschlüsselter Stand, fragt die App einmal nach dem Passwort und speichert danach ohne. Verschlüsselte Sicherungen lassen sich weiter importieren, dafür brauchst du ihr Passwort.
