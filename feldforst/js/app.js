@@ -150,7 +150,7 @@
   }
 
   // ---------- Karte ----------
-  const karte = KARTE.erstellen($('kartenbox'), { onTipp: zeigeInfo });
+  const karte = KARTE.erstellen($('kartenbox'), { onTipp: a => { zeigeInfo(a); feldAntippen(a); }, onFeld: id => feldZeigen(id) });
   function zeigeInfo(a) {
     const box = $('info');
     if (!a) { box.style.display = 'none'; return; }
@@ -171,6 +171,296 @@
     box.style.display = 'block';
   }
 
+  // ---------- Feld zeichnen, amtliche Flächen holen ----------
+  const EIGENE = ['Gezeichnet', 'Amtlich'];
+  const imRing = (p, r) => { let d = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) d = !d; return d; };
+  // Hindernisse, die ganz im Feld liegen, werden für die Spuren zu Löchern
+  function mitHindernissen(poly) {
+    const neu = [...poly];
+    for (const e of daten.ebenen) for (const f of e.features) {
+      if (f.properties.art !== 'hindernis' || !f.geometry || !/Polygon/.test(f.geometry.type)) continue;
+      for (const p of f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates) {
+        const r = p[0];
+        if (r.every(c => imRing(c, poly[0])) && !neu.slice(1).some(l => r.some(c => imRing(c, l)) || l.some(c => imRing(c, r)))) neu.push(r);
+      }
+    }
+    return neu;
+  }
+  function schneidetSich(r) { // r ohne doppelten Endpunkt
+    const n = r.length, o = (a, b, c) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+    for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const a = r[i], b = r[i + 1], c = r[j], d = r[(j + 1) % n];
+      if (o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b)) return true;
+    }
+    return false;
+  }
+  let wz = null, hgVorher = null, amtLauf = 0;
+  const inM2 = ha => zahlFormat(Math.round(ha * 10000), 0) + ' m²';
+  function wzOeffnen(art, titel) {
+    if (!geladen) return false;
+    if (wz) wzSchliessen();
+    wz = { art };
+    // Zum Erkennen der Grenzen das Luftbild zeigen, danach wieder den vorigen Hintergrund
+    hgVorher = $('hintergrund').value; $('hintergrund').value = 'luftbild'; karte.hintergrund('luftbild');
+    document.body.classList.add('werkzeug-an');
+    $('werkzeug').hidden = false; $('wzTitel').textContent = titel;
+    const amt = art === 'amt';
+    $('wzAmt').hidden = $('wzSuchen').hidden = !amt; $('wzZeichnen').hidden = $('wzZurueck').hidden = amt;
+    $('info').style.display = 'none';
+    $('kartenKarte').scrollIntoView({ block: 'start' });
+    return true;
+  }
+  function wzSchliessen() {
+    if (!wz) return;
+    wz = null; amtLauf++;
+    document.body.classList.remove('werkzeug-an');
+    karte.werkzeugEnde(); $('werkzeug').hidden = true;
+    if ($('hintergrund').value === 'luftbild') { $('hintergrund').value = hgVorher; karte.hintergrund(hgVorher); }
+    quellenZeigen(); anzeigen();
+  }
+  function quellenZeigen() {
+    karte.zusatzQuelle([...new Set([...daten.ebenen.filter(e => e.format === 'Amtlich' && e.sichtbar).map(e => /^LGL/.test(e.quelle) ? 'LGL-BW' : 'MLR'), ...(wz && wz.art === 'amt' ? [$('wzQuelle').value === 'fiona' ? 'MLR' : 'LGL-BW'] : [])])].map(q => q + ', dl-de/by-2-0').join(' · '));
+  }
+  function zeichnenStart(art, vorhanden) {
+    const hin = art === 'hindernis';
+    if (!wzOeffnen(art, vorhanden ? 'Umriss ändern' : hin ? 'Hindernis zeichnen' : 'Feld zeichnen')) return;
+    wz.ebene = vorhanden || null;
+    $('wzNameLabel').textContent = hin ? 'Bezeichnung' : 'Name des Felds';
+    $('wzName').placeholder = hin ? 'z. B. Strommast' : 'z. B. Hinterm Haus';
+    $('wzName').value = vorhanden ? vorhanden.name : '';
+    karte.zeichnen(vorhanden ? vorhanden.features[0].geometry.coordinates[0].slice(0, -1) : [], zeichnenText);
+    if (vorhanden) karte.zeigeAlles(vorhanden);
+    zeichnenText();
+  }
+  function zeichnenText() {
+    const r = karte.ecken();
+    $('wzText').textContent = !r.length ? 'Karte an die richtige Stelle schieben und heranzoomen, dann die Ecken der Reihe nach antippen.'
+      : r.length < 3 ? r.length + (r.length === 1 ? ' Ecke' : ' Ecken') + ' gesetzt, mindestens 3 sind nötig.'
+      : r.length + ' Ecken · ' + (flaecheHa({ type: 'Polygon', coordinates: [[...r, r[0]]] }) >= 0.1 ? zahlFormat(flaecheHa({ type: 'Polygon', coordinates: [[...r, r[0]]] }), 2) + ' ha' : inM2(flaecheHa({ type: 'Polygon', coordinates: [[...r, r[0]]] }))) + '. Ecken lassen sich ziehen, die kleinen Punkte dazwischen auch.';
+    $('wzZurueck').disabled = !r.length; $('wzFertig').disabled = r.length < 3; $('wzFertig').textContent = 'Fertig';
+  }
+  function zeichnenFertig() {
+    const r = karte.ecken(), hin = wz.art === 'hindernis';
+    if (r.length < 3) return;
+    if (schneidetSich(r)) { toast('Der Umriss überschneidet sich. Bitte die Ecken zurechtziehen.'); return; }
+    const ring = [...r, r[0]], imFeld = spurFelder().some(x => r.every(c => imRing(c, x.poly[0])));
+    const zahl = daten.ebenen.filter(e => e.format === 'Gezeichnet' && (e.art === 'hindernis') === hin).length + 1;
+    const name = $('wzName').value.trim() || (hin ? 'Hindernis ' : 'Feld ') + zahl;
+    let e = wz.ebene && daten.ebenen.includes(wz.ebene) ? wz.ebene : null;
+    if (e) { e.name = name; e.features = [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: Object.assign({}, e.features[0].properties, { name }) }]; normalisieren(e, e.quelle); }
+    else { e = eigeneEbene(name, 'Gezeichnet', 'Auf der Karte gezeichnet', ring && [ring], { art: hin ? 'hindernis' : 'schlag' }); if (hin) e.farbe = '#9a3b2e'; daten.ebenen.push(e); }
+    wzSchliessen(); aktualisieren();
+    if (hin) toast(imFeld ? 'Hindernis gespeichert. Die Spuren bitte neu berechnen.' : 'Hindernis gespeichert. Es liegt nicht ganz in einem Feld und zählt deshalb nicht für die Spuren.');
+    else { ansichtWaehlen([e]); $('weiter').hidden = false; toast('Feld gespeichert'); }
+  }
+  function eigeneEbene(name, format, quelle, koord, eig) {
+    const e = { id: neueId(), name, quelle, format, farbe: FARBEN[daten.ebenen.length % FARBEN.length], sichtbar: true, ausgewaehlt: true, features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: koord }, properties: Object.assign({ name }, eig) }] };
+    return normalisieren(e, quelle);
+  }
+  // Amtliche Flächen: Ausschnitt abfragen, antippen, übernehmen
+  $('wzQuelle').innerHTML = Object.entries(AMT.QUELLEN).map(([k, q]) => option(k, q.name)).join('');
+  $('wzJahr').innerHTML = AMT.QUELLEN.fiona.jahre.map(j => option(j, j)).join('');
+  function amtStart() {
+    if (!wzOeffnen('amt', 'Amtliche Fläche holen')) return;
+    karte.waehlen([], amtText); amtText();
+    $('wzText').textContent = 'Karte an dein Feld schieben, heranzoomen und „Hier suchen“ tippen. Dabei geht der Kartenausschnitt an den Dienst des Landes, sonst nichts.';
+  }
+  function amtText() {
+    const g = karte.gewaehlt();
+    $('wzJahrBox').hidden = $('wzQuelle').value !== 'fiona';
+    $('wzFertig').disabled = !g.length; $('wzFertig').textContent = g.length ? g.length + ' übernehmen' : 'Übernehmen';
+    if (g.length) $('wzText').textContent = g.length + (g.length === 1 ? ' Fläche' : ' Flächen') + ' gewählt: ' + zahlFormat(g.reduce((s, f) => s + flaecheHa(f.geometry), 0), 2) + ' ha (' + [...new Set(g.map(f => f.properties.kurz))].slice(0, 4).join(', ') + ')';
+    else if (wz && wz.anzahl) $('wzText').textContent = wz.anzahl + (wz.mehr ? ' Flächen, es gibt noch mehr. Näher heranzoomen, wenn deine fehlt.' : ' Flächen gefunden.') + ' Deine Fläche antippen, mehrere sind möglich.';
+  }
+  async function amtSuchen() {
+    const lauf = ++amtLauf, art = $('wzQuelle').value, jahr = +$('wzJahr').value;
+    $('wzSuchen').disabled = true; $('wzText').textContent = 'Wird gesucht …';
+    try {
+      const { features, mehr } = await AMT.laden(art, jahr, karte.ausschnittGrad());
+      if (lauf !== amtLauf || !wz) return;
+      Object.assign(wz, { quelle: art, jahr, anzahl: features.length, mehr });
+      karte.waehlen(features, amtText); quellenZeigen(); amtText();
+      if (!features.length) $('wzText').textContent = 'Hier gibt es keine Flächen in dieser Quelle. ' + (art === 'fiona' ? 'Anderes Jahr oder Flurstücke probieren.' : 'Der Dienst deckt nur Baden-Württemberg ab.');
+    } catch (e) { if (lauf === amtLauf && wz) $('wzText').textContent = e.message; }
+    finally { $('wzSuchen').disabled = false; }
+  }
+  function amtFertig() {
+    const g = karte.gewaehlt(), q = AMT.QUELLEN[wz.quelle], quelle = q.quelle(wz.jahr, new Date().getFullYear());
+    if (!g.length) return;
+    const vorhanden = daten.ebenen.map(e => e.name), neu = [];
+    for (const f of g) {
+      const p = Object.assign({}, f.properties), kurz = p.kurz; delete p.kurz;
+      let name = kurz, n = 2; while (vorhanden.includes(name)) name = kurz + ' ' + n++;
+      vorhanden.push(name);
+      const e = eigeneEbene(name, 'Amtlich', quelle, f.geometry.coordinates, Object.assign({ art: 'schlag' }, p));
+      daten.ebenen.push(e); neu.push(e);
+    }
+    wzSchliessen(); aktualisieren(); ansichtWaehlen(neu); $('weiter').hidden = false;
+    toast(neu.length === 1 ? 'Fläche übernommen. Den Namen änderst du unter „Ebenen“ mit dem Stift.' : neu.length + ' Flächen übernommen. Namen änderst du unter „Ebenen“ mit dem Stift.');
+  }
+  document.querySelectorAll('[data-wz]').forEach(b => { b.onclick = () => b.dataset.wz === 'amt' ? amtStart() : zeichnenStart(b.dataset.wz); });
+  $('wzAbbrechen').onclick = wzSchliessen;
+  $('wzZurueck').onclick = () => karte.eckeZurueck();
+  $('wzSuchen').onclick = amtSuchen;
+  $('wzQuelle').onchange = $('wzJahr').onchange = () => { amtLauf++; $('wzSuchen').disabled = false; wz.anzahl = 0; karte.waehlen([], amtText); amtText(); $('wzText').textContent = '„Hier suchen“ tippen.'; };
+  $('wzFertig').onclick = () => wz && (wz.art === 'amt' ? amtFertig() : zeichnenFertig());
+  $('standort').onclick = () => {
+    if (!navigator.geolocation) { toast('Dieser Browser kennt keinen Standort'); return; }
+    navigator.geolocation.getCurrentPosition(p => { const { longitude: x, latitude: y } = p.coords; karte.zeigeBox([x - .002, y - .0012, x + .002, y + .0012]); }, () => toast('Standort nicht verfügbar. Bitte im Browser erlauben.'), { enableHighAccuracy: true, timeout: 10000 });
+  };
+
+  // ---------- Mehrere Felder zusammen berechnen ----------
+  const nichtMit = new Set(); // abgewählte Felder
+  const linienVonFeld = feld => spurLinien().filter(x => { const z = feldZurLinie(x); return z && feld.ids.some(id => id.startsWith(z.e.id + '/' + z.e.features.indexOf(z.f) + '/')); });
+  function umfangAnzeigen(felder) {
+    $('umfangBox').hidden = felder.length < 2;
+    const mehrere = felder.length > 1 && $('umfang').value === 'mehrere';
+    $('mehrereBox').hidden = !mehrere;
+    if (!mehrere) return false;
+    $('spurRechnen').hidden = $('seitenBox').hidden = $('spurRefBox').hidden = $('spurErgebnis').hidden = true;
+    $('mehrereListe').innerHTML = '';
+    for (const x of felder) {
+      const li = document.createElement('li');
+      li.innerHTML = '<label><input type="checkbox"' + (nichtMit.has(x.id) ? '' : ' checked') + '><span>' + esc(x.name) + '</span>' + zahlFormat(x.f.properties.flaeche_ha || 0, 2) + ' ha</label>';
+      li.querySelector('input').onchange = ev => { if (ev.target.checked) nichtMit.delete(x.id); else nichtMit.add(x.id); mehrereKnopf(felder); };
+      $('mehrereListe').append(li);
+    }
+    mehrereKnopf(felder);
+    return true;
+  }
+  function mehrereKnopf(felder) {
+    const w = felder.filter(x => !nichtMit.has(x.id));
+    $('mehrereRechnen').disabled = !w.length;
+    $('mehrereRechnen').lastChild.textContent = w.length + (w.length === 1 ? ' Feld' : ' Felder') + ' berechnen (' + zahlFormat(w.reduce((s, x) => s + (x.f.properties.flaeche_ha || 0), 0), 2) + ' ha)';
+    $('mehrereAlle').textContent = w.length === felder.length ? 'Keine auswählen' : 'Alle auswählen';
+  }
+  $('umfang').onchange = () => { $('mehrereErgebnis').innerHTML = ''; spurenAnzeigen(); };
+  $('mehrereAlle').onclick = () => { const l = feldListe(), alle = l.every(x => !nichtMit.has(x.id)); l.forEach(x => alle ? nichtMit.add(x.id) : nichtMit.delete(x.id)); umfangAnzeigen(l); };
+  $('mehrereRechnen').onclick = async () => {
+    const breite = spurBreite(), o = breite && spurEingaben();
+    if (!o) return;
+    const liste = feldListe().filter(x => !nichtMit.has(x.id)), art = $('mehrereArt').value, zeilen = [], aus = $('mehrereErgebnis');
+    const km = l => l.reduce((s, x) => s + x.laenge, 0) / 1000;
+    $('mehrereRechnen').disabled = true;
+    for (const [i, feld] of liste.entries()) {
+      aus.textContent = 'Feld ' + (i + 1) + ' von ' + liste.length + ' wird berechnet: ' + feld.name;
+      await new Promise(r => setTimeout(r, 20));
+      try {
+        let ref = art === 'behalten' ? linienVonFeld(feld).pop() : null;
+        if (!ref) {
+          const s = seitenVergleich(feld.poly, breite, o);
+          if (!s.length) throw new Error('keine passende Feldseite');
+          const alt = linienVonFeld(feld).map(x => x.id); // Spuren anderer Linien in diesem Feld ersetzen
+          daten.ebenen = daten.ebenen.filter(e => !alt.includes(e.spurVon));
+          const id = linieAnlegen(feld, (art === 'wenden' ? [...s].sort((a, b) => a.n - b.n || a.km - b.km) : s)[0].s, breite);
+          ref = spurLinien().find(x => x.id === id);
+        }
+        const p = spurenAnlegen(ref, feld, breite, o);
+        if (!p) throw new Error('keine Spur trifft das Feld');
+        zeilen.push({ name: feld.name, ha: feld.f.properties.flaeche_ha || 0, wenden: p.wenden.length, km: km(p.spuren) + km(p.vorgewende) + km(p.wenden), aussen: p.ausserhalb || 0 });
+      } catch (e) { zeilen.push({ name: feld.name, fehler: e.message }); }
+    }
+    feldMerken(''); aktualisieren();
+    const gut = zeilen.filter(z => !z.fehler), summe = k => gut.reduce((s, z) => s + z[k], 0), aussen = summe('aussen');
+    const zelle = z => '<tr><td>' + esc(z.name) + '</td>' + (z.fehler ? '<td colspan="3">' + esc('Nicht berechnet: ' + z.fehler) + '</td>' : '<td>' + zahlFormat(z.ha, 2) + '</td><td>' + z.wenden + '</td><td>' + zahlFormat(z.km, 2) + '</td>') + '</tr>';
+    aus.innerHTML = '<div class="ergebnis">' + esc(gut.length + (gut.length === 1 ? ' Feld' : ' Felder') + ' berechnet: ' + zahlFormat(summe('ha'), 2) + ' ha · ' + (o.mitWenden ? summe('wenden') + ' Wenden · ' : '') + zahlFormat(summe('km'), 2) + ' km') + '</div>' +
+      '<table><tr><th>Feld</th><th>ha</th><th>Wenden</th><th>km</th></tr>' + zeilen.map(zelle).join('') + '</table>' + (aussen ? '<div class="klein-text">' + aussen + (aussen === 1 ? ' Wende ragt' : ' Wenden ragen') + ' über eine Feldgrenze.</div>' : '');
+    $('feldAnsicht').value = 'alle'; ansichtFiltern(feldListe());
+    karte.zeigeBoxen(liste.map(x => x.box));
+  };
+
+  // ---------- Mehrere Felder ----------
+  // „Nur dieses anzeigen“: das aktive Feld mit seinen Linien, Spuren und Hindernissen
+  function ansichtFiltern(l) {
+    const a = l.find(x => x.id === feldAktiv);
+    $('feldAnsicht').disabled = !a;
+    if (!a || $('feldAnsicht').value !== 'eins') { karte.nurZeigen(null); return; }
+    const s = new Set(), refs = new Set(linienVonFeld(a).map(x => x.id));
+    for (const x of spurFelder()) if (a.ids.includes(x.id)) s.add(x.f);
+    const imKasten = c => c[0] >= a.box[0] - 1e-4 && c[0] <= a.box[2] + 1e-4 && c[1] >= a.box[1] - 1e-4 && c[1] <= a.box[3] + 1e-4;
+    for (const e of daten.ebenen) e.features.forEach((f, i) => {
+      if (e.spurVon) { if (refs.has(e.spurVon)) s.add(f); return; }
+      if (f.properties.art === 'spurlinie') { if (refs.has(e.id + '/' + i)) s.add(f); return; }
+      if (e.refVon) { if (a.ids.includes(e.refVon)) s.add(f); return; }
+      if (istFeld(f) || !f.geometry) return;
+      let c = f.geometry.coordinates; while (c && Array.isArray(c[0])) c = c[0];
+      if (c && imKasten(c)) s.add(f);
+    });
+    karte.nurZeigen(s);
+  }
+  $('feldAnsicht').onchange = () => ansichtFiltern(feldListe());
+  // Aktives Feld ('' = alle). Gleiche Flächen aus mehreren Dateien (z. B. Antrag und Schlepper) zählen als ein Feld.
+  let feldAktiv = '';
+  const FELD_KEY = DBNAME + '-feld';
+  function feldListe() {
+    const l = [];
+    for (const x of spurFelder()) {
+      const lon = x.poly[0].map(c => c[0]), lat = x.poly[0].map(c => c[1]);
+      const box = [lon.reduce((a, b) => Math.min(a, b)), lat.reduce((a, b) => Math.min(a, b)), lon.reduce((a, b) => Math.max(a, b)), lat.reduce((a, b) => Math.max(a, b))];
+      const gleich = l.find(y => box.every((v, i) => Math.abs(v - y.box[i]) < 0.0001));
+      if (gleich) { gleich.ebenen.push(x.e); gleich.ids.push(x.id); }
+      else l.push(Object.assign(x, { box, ebenen: [x.e], ids: [x.id], name: String(x.f.properties.name || 'Feld') }));
+    }
+    return l;
+  }
+  function felderAnzeigen() {
+    const l = feldListe(), a = l.find(x => x.ids.includes(feldAktiv));
+    feldAktiv = a && l.length > 1 ? a.id : '';
+    $('feldWahlBox').hidden = l.length < 2;
+    $('feldWahl').innerHTML = option('', 'Alle ' + l.length + ' Felder') + l.map(x => option(x.id, x.name + ' · ' + zahlFormat(x.f.properties.flaeche_ha || 0, 2) + ' ha')).join('');
+    $('feldWahl').value = feldAktiv;
+    ansichtFiltern(l);
+    karte.setzeFelder(l.length > 1 ? l.filter(x => x.ebenen.some(e => e.sichtbar)) : []);
+    return l;
+  }
+  function feldMerken(id) { feldAktiv = id; try { localStorage.setItem(FELD_KEY, id); } catch { /* nur Bequemlichkeit */ } }
+  // Feld auswählen und heranholen; ohne ID alle Felder zeigen
+  function feldZeigen(id) {
+    feldMerken(id || '');
+    spurenAnzeigen();
+    const x = feldListe().find(y => y.id === feldAktiv);
+    if (x) karte.zeigeBox(x.box); else karte.zeigeAlles();
+  }
+  // Angetipptes Feld wird das aktive, der Ausschnitt bleibt
+  function feldAntippen(a) {
+    if (!a) return;
+    const x = feldListe().find(y => y.ebenen.includes(a.ebene) && spurFelder().some(z => z.f === a.feature && y.ids.includes(z.id)));
+    if (x && x.id !== feldAktiv) { feldMerken(x.id); spurenAnzeigen(); }
+  }
+  // Nach dem Einlesen oder Öffnen: alle Felder zeigen, wenn sie dabei erkennbar bleiben, sonst das erste
+  function ansichtWaehlen(neue) {
+    const l = feldListe(), k = neue ? l.filter(x => x.ebenen.some(e => neue.includes(e))) : l;
+    if (!k.length || l.length < 2) { feldMerken(''); spurenAnzeigen(); karte.zeigeAlles(neue && l.length > 1 ? neue : undefined); }
+    else feldZeigen(k.length === 1 || !karte.passtAlles(l.map(x => x.box)) ? k[0].id : '');
+  }
+  $('feldWahl').onchange = ev => feldZeigen(ev.target.value);
+  const feldSchritt = d => { const l = feldListe(), i = l.findIndex(x => x.id === feldAktiv); feldZeigen(l[i < 0 ? (d > 0 ? 0 : l.length - 1) : (i + d + l.length) % l.length].id); };
+  $('feldZurueck').onclick = () => feldSchritt(-1);
+  $('feldWeiter').onclick = () => feldSchritt(1);
+
+  // ---------- Reiter ----------
+  const REITER = [...document.querySelectorAll('[data-reiter]')], REITER_KEY = DBNAME + '-reiter';
+  function reiterZeigen(k, merken) {
+    if (!REITER.some(b => b.dataset.reiter === k)) k = 'einlesen';
+    for (const b of REITER) { const an = b.dataset.reiter === k; b.setAttribute('aria-selected', an); b.tabIndex = an ? 0 : -1; }
+    document.querySelectorAll('[data-bereich]').forEach(x => { x.hidden = x.dataset.bereich !== k; });
+    if (!merken) return;
+    try { localStorage.setItem(REITER_KEY, k); } catch { /* nur Bequemlichkeit */ }
+    const box = $('bereiche');
+    box.scrollTop = 0;
+    // Handy: den Anfang des Bereichs ins Bild holen, wenn er verdeckt ist
+    const oben = box.getBoundingClientRect().top;
+    if (innerWidth < 900 && (oben < 0 || oben > innerHeight * 0.6)) box.scrollIntoView({ block: 'start' });
+  }
+  REITER.forEach((b, i) => {
+    b.onclick = () => reiterZeigen(b.dataset.reiter, true);
+    b.onkeydown = ev => { const d = { ArrowRight: 1, ArrowLeft: -1 }[ev.key]; if (!d) return; const n = REITER[(i + d + REITER.length) % REITER.length]; ev.preventDefault(); n.click(); n.focus(); };
+  });
+  document.querySelectorAll('[data-zu]').forEach(b => { b.onclick = () => reiterZeigen(b.dataset.zu, true); });
+  let startReiter = null; try { startReiter = localStorage.getItem(REITER_KEY); } catch { /* egal */ }
+  reiterZeigen(startReiter);
+
   // ---------- Ebenen-Liste ----------
   function anzeigen() {
     const ul = $('ebenen');
@@ -183,7 +473,7 @@
       li.innerHTML = '<div class="ebene-kopf">' +
         '<input type="checkbox" aria-label="Für Ausgabe auswählen" ' + (e.ausgewaehlt ? 'checked' : '') + '>' +
         '<span class="kachel klein f-' + artF + '">' + ic(artIc) + '</span>' +
-        '<div class="text"><b>' + esc(e.name) + '</b><span><span class="farbpunkt" style="background:' + e.farbe + '"></span>' + esc(e.format) + ' · ' + st.text + (st.flN ? ' · ' + zahlFormat(st.ha, 2) + ' ha' : '') + '</span></div>' +
+        '<div class="text"><b>' + esc(e.name) + '</b><span><span class="farbpunkt" style="background:' + karte.farbe(e) + '"></span>' + esc(e.format) + ' · ' + st.text + (st.flN ? ' · ' + zahlFormat(st.ha, 2) + ' ha' : '') + '</span></div>' +
         '<button class="nur-ic" data-a="sicht" aria-label="Ein-/ausblenden">' + ic(e.sichtbar ? 'i-auge' : 'i-auge-zu') + '</button>' +
         '<button class="nur-ic" data-a="bearb" aria-label="Bearbeiten">' + ic('i-edit') + '</button></div>';
       li.querySelector('input').onchange = ev => { e.ausgewaehlt = ev.target.checked; speichern(); auswahlAnzeigen(); };
@@ -195,6 +485,8 @@
     });
     const alle = daten.ebenen.reduce((s, e) => { const x = statistik(e.features); return { n: s.n + e.features.length, ha: s.ha + x.ha }; }, { n: 0, ha: 0 });
     $('summe').hidden = !daten.ebenen.length;
+    $('ebenenZahl').hidden = !daten.ebenen.length; $('ebenenZahl').textContent = daten.ebenen.length;
+    if (!daten.ebenen.length) $('weiter').hidden = true;
     $('summe').textContent = daten.ebenen.length + (daten.ebenen.length === 1 ? ' Ebene' : ' Ebenen') + ' · ' + zahlFormat(alle.n, 0) + ' Objekte · ' + zahlFormat(alle.ha, 2) + ' ha Fläche';
     $('alleWaehlen').textContent = daten.ebenen.length && daten.ebenen.every(e => e.ausgewaehlt) ? 'Keine auswählen' : 'Alle auswählen';
     auswahlAnzeigen();
@@ -204,7 +496,7 @@
     for (const f of e.features.slice(0, 2000)) for (const k of Object.keys(f.properties || {})) s.add(k);
     return [...s];
   }
-  const option = (v, t, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(t) + '</option>';
+  function option(v, t, sel) { return '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(t) + '</option>'; }
   function details(e) {
     const d = document.createElement('div');
     d.className = 'details';
@@ -222,9 +514,11 @@
       '<div><label>Einheit der Menge</label><input data-f="einheit" list="einheiten" value="' + esc(einheit) + '" placeholder="z. B. kg/ha"></div>' +
       '</div><datalist id="einheiten"><option>kg/ha</option><option>t/ha</option><option>l/ha</option><option>Körner/m²</option><option>Fm</option><option>Rm</option></datalist>' +
       '<div class="zeile"><button class="klein" data-a="zeigen">' + ic('i-fokus') + 'Auf Karte</button><button class="klein" data-a="tabelle">' + ic('i-table') + 'Tabelle</button><button class="klein" data-a="loeschen">' + ic('i-trash') + 'Löschen</button></div>' +
+      (e.format === 'Gezeichnet' ? '<div class="zeile"><button class="klein" data-a="umriss">' + ic('i-edit') + 'Umriss ändern</button></div>' : '') +
       '<div data-f="tab"></div>';
     const q = s => d.querySelector(s);
-    q('[data-f=name]').onchange = ev => { e.name = ev.target.value.trim() || e.name; aktualisieren(); };
+    if (e.format === 'Gezeichnet') q('[data-a=umriss]').onclick = () => zeichnenStart(e.art === 'hindernis' ? 'hindernis' : 'feld', e);
+    q('[data-f=name]').onchange = ev => { e.name = ev.target.value.trim() || e.name; if (EIGENE.includes(e.format) && e.features.length === 1) e.features[0].properties.name = e.name; aktualisieren(); };
     q('[data-f=art]').onchange = ev => { e.art = ev.target.value; e.features.forEach(f => f.properties.art = e.art); aktualisieren(); toast('Art für alle Objekte gesetzt'); };
     q('[data-f=farbeNach]').onchange = ev => { e.farbeNach = ev.target.value; aktualisieren(); };
     const uebernehmen = (ziel, quelle) => { e.features.forEach(f => { const v = f.properties[quelle]; if (v !== undefined && v !== null && v !== '') f.properties[ziel] = v; }); normalisieren(e); aktualisieren(); toast('„' + quelle + '“ als ' + ziel + ' übernommen'); };
@@ -249,6 +543,7 @@
     legende();
     anzeigen();
     spurenAnzeigen();
+    quellenZeigen();
     speichern();
   }
 
@@ -263,7 +558,7 @@
     try {
       const { ebenen, fehler } = await LESEN.lesen([...dateien], { kbs: $('kbsEin').value });
       const m = fehler.map(t => ({ text: t, fehler: true }));
-      let neu = 0;
+      let neu = 0; const vorher = daten.ebenen.length;
       for (const e of ebenen) {
         e.hinweise.forEach(h => m.push({ text: e.name + ': ' + h }));
         if (!e.features.length) continue;
@@ -276,7 +571,8 @@
       if (neu) m.unshift({ text: neu + (neu === 1 ? ' Ebene' : ' Ebenen') + ' eingelesen.' });
       meldungen(m);
       aktualisieren();
-      if (neu) karte.zeigeAlles();
+      $('weiter').hidden = !neu;
+      if (neu) ansichtWaehlen(daten.ebenen.slice(vorher));
     } catch (err) {
       meldungen([{ text: err.message, fehler: true }]);
     }
@@ -358,8 +654,8 @@
   // ---------- Karte-Knöpfe ----------
   $('zoomRein').onclick = () => karte.zoom(2);
   $('zoomRaus').onclick = () => karte.zoom(0.5);
-  $('alles').onclick = () => karte.zeigeAlles();
-  $('hintergrund').onchange = ev => { karte.hintergrund(ev.target.value); localStorage.setItem('feldforst-hintergrund', ev.target.value); };
+  $('alles').onclick = () => feldZeigen('');
+  $('hintergrund').onchange = ev => { karte.hintergrund(ev.target.value); localStorage.setItem('feldforst-hintergrund', ev.target.value); anzeigen(); };
 
   // ---------- Fahrzeuge ----------
   // {id, name, breite, radius, version ('' | 3 | 4)}; liegen im Arbeitsstand und damit auch im Export (JSON)
@@ -415,21 +711,26 @@
     for (const e of daten.ebenen) e.features.forEach((f, i) => { if (f.properties.art === 'spurlinie' && f.geometry && f.geometry.type === 'LineString') l.push({ id: e.id + '/' + i, e, f }); });
     return l;
   }
-  function spurenAnzeigen() {
+  function spurenAnzeigen() { umfangAnzeigen(spurenAnzeigenEins()); }
+  function spurenAnzeigenEins() {
     fahrzeugeAnzeigen();
-    const l = spurLinien(), felder = spurFelder();
+    const felder = felderAnzeigen(), aktiv = felder.find(x => x.id === feldAktiv);
+    // Bei gewähltem Feld nur dessen Linien anbieten
+    const l = aktiv ? linienVonFeld(aktiv) : spurLinien();
     $('spurenLeer').hidden = !!(l.length || felder.length); $('spurenInhalt').hidden = !(l.length || felder.length);
     $('spurRechnen').hidden = !l.length; $('seitenBox').hidden = !felder.length;
-    const alt = $('seitenFeld').value;
+    const alt = feldAktiv || $('seitenFeld').value, davor = $('seitenFeld').value;
     $('seitenFeld').innerHTML = felder.map(x => option(x.id, (x.f.properties.name || 'Feld') + ' · ' + zahlFormat(x.f.properties.flaeche_ha || 0, 2) + ' ha · ' + x.e.name)).join('');
-    if (felder.some(x => x.id === alt)) $('seitenFeld').value = alt; else $('seitenListe').innerHTML = '';
+    if (felder.some(x => x.id === alt)) $('seitenFeld').value = alt;
+    if ($('seitenFeld').value !== davor) $('seitenListe').innerHTML = '';
     $('seitenFeldBox').hidden = felder.length < 2;
-    if (!l.length) { spurGewaehlt = ''; $('spurRefBox').hidden = true; $('spurErgebnis').hidden = true; return; }
+    if (!l.length) { spurGewaehlt = ''; $('spurRefBox').hidden = true; $('spurErgebnis').hidden = true; return felder; }
     const namen = l.map(x => (x.f.properties.name || 'Spurlinie') + ' · ' + x.e.name);
     $('spurRef').innerHTML = l.map((x, i) => option(x.id, namen[i] + (namen.indexOf(namen[i]) !== i ? ' (' + (namen.slice(0, i).filter(n => n === namen[i]).length + 1) + ')' : ''))).join('');
     $('spurRefBox').hidden = l.length < 2;
     if (!l.some(x => x.id === spurGewaehlt)) { spurGewaehlt = l[l.length - 1].id; spurVorbelegen(); }
     $('spurRef').value = spurGewaehlt;
+    return felder;
   }
   function spurVorbelegen() {
     // Das gewählte Fahrzeug geht vor, sonst die Breite aus dem Namen der Linie
@@ -475,21 +776,25 @@
     });
     return l;
   }
-  $('seitenFeld').onchange = () => { $('seitenListe').innerHTML = ''; };
+  $('seitenFeld').onchange = ev => { $('seitenListe').innerHTML = ''; feldZeigen(ev.target.value); };
+  // Feldseiten durchrechnen, kürzeste Fahrstrecke zuerst: [{s: Seite, n: Wenden bzw. Spuren, km, text}]
+  function seitenVergleich(feldPoly, breite, o) {
+    const km = l => l.reduce((s, x) => s + x.laenge, 0) / 1000, poly = mitHindernissen(feldPoly);
+    return SPUREN.seiten(feldPoly, breite).map(s => {
+      try {
+        if (!o.mitWenden) { const sp = SPUREN.berechnen(s.koord, poly, breite); return { s, n: sp.length, km: km(sp), text: sp.length + ' Spuren' }; }
+        const p = SPUREN.planen(s.koord, poly, Object.assign({ breite }, o));
+        return { s, n: p.wenden.length, km: km(p.spuren) + km(p.vorgewende) + km(p.wenden), text: p.wenden.length + ' Wenden' + (p.ausserhalb ? ', davon ' + p.ausserhalb + ' über die Grenze' : '') };
+      } catch { return null; }
+    }).filter(Boolean).sort((a, b) => a.km - b.km);
+  }
   $('seitenVergleichen').onclick = async () => {
     const breite = spurBreite(), o = breite && spurEingaben(), feld = spurFelder().find(x => x.id === $('seitenFeld').value);
     if (!o || !feld) return;
     $('seitenVergleichen').disabled = true; $('seitenListe').textContent = 'Wird berechnet …';
     await new Promise(r => setTimeout(r, 30));
     try {
-      const km = l => l.reduce((s, x) => s + x.laenge, 0) / 1000;
-      const liste = SPUREN.seiten(feld.poly, breite).map(s => {
-        try {
-          if (!o.mitWenden) { const sp = SPUREN.berechnen(s.koord, feld.poly, breite); return { s, n: sp.length, km: km(sp), text: sp.length + ' Spuren' }; }
-          const p = SPUREN.planen(s.koord, feld.poly, Object.assign({ breite }, o));
-          return { s, n: p.wenden.length, km: km(p.spuren) + km(p.vorgewende) + km(p.wenden), text: p.wenden.length + ' Wenden' + (p.ausserhalb ? ', davon ' + p.ausserhalb + ' über die Grenze' : '') };
-        } catch { return null; }
-      }).filter(Boolean).sort((a, b) => a.km - b.km);
+      const liste = seitenVergleich(feld.poly, breite, o);
       const wenig = Math.min(...liste.map(x => x.n));
       $('seitenListe').innerHTML = liste.length ? '' : '<div class="klein-text" style="margin-top:8px">Keine passende Feldseite gefunden. Bitte Arbeitsbreite, Radius und Umfahrten prüfen.</div>';
       liste.forEach((x, i) => {
@@ -505,6 +810,14 @@
   function seiteNehmen(feldId, s, breite) {
     const feld = spurFelder().find(x => x.id === feldId);
     if (!feld) { toast('Das Feld gibt es nicht mehr'); return; }
+    spurGewaehlt = linieAnlegen(feld, s, breite);
+    $('spurRechnen').hidden = false;
+    $('spurRechnen').onclick(null, feld);
+    if (!daten.ebenen.some(x => x.spurVon === spurGewaehlt)) aktualisieren();
+  }
+  // Referenzlinie aus einer Feldseite als Ebene anlegen, gibt ihre ID zurück
+  function linieAnlegen(feld, s, breite) {
+    const feldId = feld.id;
     const name = s.lage + 'seite ' + zahlFormat(breite, 2) + ' m', quelle = feld.f.properties.quelle || '', k = s.koord;
     // frühere erzeugte Linie dieses Felds samt ihren Spuren ersetzen
     const alt = daten.ebenen.filter(e => e.refVon === feldId).map(e => e.id);
@@ -514,31 +827,21 @@
       features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: k }, properties: { name, art: 'spurlinie', arbeitsbreite_m: breite } }, punkt(k[0], 'A'), punkt(k[k.length - 1], 'B')] };
     normalisieren(e, quelle);
     daten.ebenen.push(e);
-    spurGewaehlt = e.id + '/0';
-    $('spurRechnen').hidden = false;
-    $('spurRechnen').onclick(null, feld);
-    if (!daten.ebenen.some(x => x.spurVon === spurGewaehlt)) aktualisieren();
+    return e.id + '/0';
   }
 
-  $('spurRechnen').onclick = (ev, festesFeld) => {
-    const ref = spurLinien().find(x => x.id === spurGewaehlt), breite = spurBreite();
-    if (!ref || !breite) return;
-    const feld = festesFeld || feldZurLinie(ref);
-    if (!feld) { toast('Zu dieser Linie gibt es kein Feld. Bitte auch die Feldgrenze einlesen.'); return; }
-    const o = spurEingaben(); if (!o) return;
-    const { mitWenden, radius } = o;
-    let plan;
-    try {
-      const k = ref.f.geometry.coordinates;
-      plan = mitWenden ? SPUREN.planen(k, feld.poly, Object.assign({ breite }, o)) : { spuren: SPUREN.berechnen(k, feld.poly, breite), wenden: [], vorgewende: [] };
-    } catch (e) { toast(e.message); return; }
+  // Spuren zu einer Linie rechnen und als Ebenen ablegen; ersetzt frühere dieser Linie. Gibt den Plan zurück, null ohne Treffer
+  function spurenAnlegen(ref, feld, breite, o) {
+    const { mitWenden, radius } = o, k = ref.f.geometry.coordinates;
+    const poly = mitHindernissen(feld.poly);
+    const plan = mitWenden ? SPUREN.planen(k, poly, Object.assign({ breite }, o)) : { spuren: SPUREN.berechnen(k, poly, breite), wenden: [], vorgewende: [] };
     const sp = plan.spuren;
-    if (!sp.length) { toast('Keine Spur trifft das Feld'); return; }
+    if (!sp.length) return null;
     const feldname = feld.f.properties.name || 'Feld', b = zahlFormat(breite, 2) + ' m', rund2 = z => Math.round(z * 100) / 100;
     const erste = Math.min(...sp.map(s => s.nr)), fz = fahrzeugGewaehlt();
     const fzName = fz && fz.breite === breite && (!mitWenden || fz.radius === radius) ? fz.name : ''; // nur, wenn die Werte noch die des Fahrzeugs sind
     const ebeneAus = (name, farbe, liste, props) => {
-      const e = { id: neueId(), name: feldname + ' – ' + name, quelle: ref.f.properties.quelle || '', format: 'berechnet', farbe, sichtbar: true, ausgewaehlt: false, spurVon: spurGewaehlt,
+      const e = { id: neueId(), name: feldname + ' – ' + name, quelle: ref.f.properties.quelle || '', format: 'berechnet', farbe, sichtbar: true, ausgewaehlt: false, spurVon: ref.id,
         features: liste.map((s, i) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: s.koord }, properties: Object.assign(props(s, i), { laenge_m: rund2(s.laenge) }, fzName ? { fahrzeug: fzName } : {}) })) };
       return normalisieren(e, e.quelle);
     };
@@ -550,9 +853,25 @@
     }
     neu.push(ebeneAus('Spuren ' + b, '#d9480f', sp, (s, i) => Object.assign({ name: 'Spur ' + (s.nr - erste + 1), art: 'spur', arbeitsbreite_m: breite, abstand_m: rund2(s.abstand) }, mitWenden ? { reihenfolge: i + 1 } : {})));
     if (plan.wenden.length) neu.push(ebeneAus('Wenden', '#1c6fd1', plan.wenden, (s, i) => ({ name: (s.wechsel ? 'Überfahrt ' : 'Wende ') + (i + 1), art: 'wende', wenderadius_m: radius })));
-    daten.ebenen = daten.ebenen.filter(x => x.spurVon !== spurGewaehlt); // Neuberechnung ersetzt die alte
+    daten.ebenen = daten.ebenen.filter(x => x.spurVon !== ref.id); // Neuberechnung ersetzt die alte
     daten.ebenen.splice(daten.ebenen.indexOf(ref.e), 0, ...neu); // unter die Referenzlinie
-    aktualisieren(); karte.zeigeAlles(feld.e);
+    return plan;
+  }
+  $('spurRechnen').onclick = (ev, festesFeld) => {
+    const ref = spurLinien().find(x => x.id === spurGewaehlt), breite = spurBreite();
+    if (!ref || !breite) return;
+    const feld = festesFeld || feldZurLinie(ref);
+    if (!feld) { toast('Zu dieser Linie gibt es kein Feld. Bitte auch die Feldgrenze einlesen.'); return; }
+    const o = spurEingaben(); if (!o) return;
+    const { mitWenden } = o;
+    let plan;
+    try { plan = spurenAnlegen(ref, feld, breite, o); } catch (e) { toast(e.message); return; }
+    if (!plan) { toast('Keine Spur trifft das Feld'); return; }
+    const sp = plan.spuren;
+    const ziel = feldListe().find(x => x.poly === feld.poly || x.ids.some(id => spurFelder().some(z => z.id === id && z.poly === feld.poly)));
+    feldMerken(ziel ? ziel.id : '');
+    aktualisieren();
+    if (ziel) karte.zeigeBox(ziel.box); else karte.zeigeAlles(feld.e);
     const km = l => l.reduce((s, x) => s + x.laenge, 0) / 1000, kmText = z => zahlFormat(z, 2) + ' km', anzahl = zahlFormat(new Set(sp.map(s => s.nr)).size, 0) + ' Spuren';
     $('spurErgebnis').innerHTML = (mitWenden
       ? [anzahl + ': ' + kmText(km(sp)), plan.umfahrten + (plan.umfahrten === 1 ? ' Umfahrt' : ' Umfahrten') + ' im Vorgewende (' + zahlFormat(plan.umfahrten * breite, 2) + ' m breit): ' + kmText(km(plan.vorgewende)), plan.wenden.length + ' Wenden: ' + kmText(km(plan.wenden)), 'Fahrstrecke zusammen: ' + kmText(km(sp) + km(plan.vorgewende) + km(plan.wenden)),
@@ -581,7 +900,7 @@
       for (const f of fahrzeugePruefen(j.fahrzeuge)) if (!fahrzeuge().some(x => x.id === f.id)) fahrzeuge().push(f);
       if (daten.ebenen.length && !confirm('Den aktuellen Arbeitsstand durch die Datei ersetzen? (Abbrechen = Ebenen hinzufügen)')) daten.ebenen.push(...j.ebenen.map(e => Object.assign(e, { id: neueId() })));
       else daten.ebenen = j.ebenen;
-      aktualisieren(); karte.zeigeAlles();
+      aktualisieren(); ansichtWaehlen();
       toast('Arbeitsstand importiert');
     } catch { toast('Import fehlgeschlagen – keine gültige Feld-&-Forst-Datei'); }
   };
@@ -615,7 +934,7 @@
   $('pwAbbrechen').onclick = () => $('pwDialog').close();
 
   function sperreZeigen(paket) {
-    const gesperrt = an => { document.body.classList.toggle('gesperrt', an); document.querySelector('main').inert = document.querySelector('footer').inert = an; $('sperre').hidden = !an; };
+    const gesperrt = an => { document.body.classList.toggle('gesperrt', an); document.querySelector('main').inert = an; $('sperre').hidden = !an; };
     gesperrt(true); $('sperrePw').focus();
     if (!TRESOR.verfuegbar()) $('sperreFehler').textContent = 'Hier ist keine Entschlüsselung möglich. Öffne die App über eine https-Adresse.';
     $('sperreForm').onsubmit = async ev => {
@@ -646,8 +965,10 @@
     if (d && Array.isArray(d.ebenen)) daten = d;
     geladen = true;
     fahrzeugAnwenden();
-    karte.setzeEbenen(daten.ebenen); legende(); anzeigen(); spurenAnzeigen();
-    if (daten.ebenen.length) karte.zeigeAlles();
+    karte.setzeEbenen(daten.ebenen); legende(); anzeigen(); spurenAnzeigen(); quellenZeigen();
+    let f = ''; try { f = localStorage.getItem(FELD_KEY) || ''; } catch { /* egal */ }
+    if (f && feldListe().length > 1 && feldListe().some(x => x.id === f)) feldZeigen(f);
+    else if (daten.ebenen.length) ansichtWaehlen();
   }
   anzeigen();
   const bereit = DB.holen('daten').then(d => {

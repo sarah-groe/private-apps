@@ -39,6 +39,21 @@ Export-Datei: `{format:"feldforst", version:1, exportiert, ebenen:[…]}`. Impor
 `Field_*.kml` mit `Field_*.ini`: erkannt an `MapType` plus Stil `BoundaryStyle`/`WaylineStyle`. Grenze (als LineString gespeichert) → Fläche, Art Schlag; Spurlinien mit Punkten A/B → eigene Ebene, orange. Hindernis- und WorkedArea-Stile nach Namen zugeordnet, ohne echte Datei geprüft. Die .ini liefert nur den Feldnamen. Parallele Spuren stehen nicht in der Datei, die App berechnet sie auf Knopfdruck: eigene Ebene (Art `spur`, `spurVon` = Ebenen-ID/Index der Referenzlinie, Neuberechnung ersetzt), nur zur Ansicht und deshalb nicht für die Ausgabe angehakt.
 Mit Wenden (`SPUREN.planen`): Vorgewende = Umfahrten × Breite, Umfahrten als Höhenlinien des Randabstands auf einem Gitter; Spuren enden am Vorgewende; Wenden = kürzester Dubins-Weg (nur vorwärts, Mindestradius) innerhalb des Felds; „überspringen“ wählt die Reihenfolge so, dass 2 × Radius Platz ist; Blockwechsel bei Buchten notfalls durchs Vorgewende. Umfahrten automatisch: so viele, bis keine Wende über die Grenze ragt. Gerechnet wird die Schleppermitte, die Gerätebreite beim Wenden nicht. Ergebnis sind bis zu drei Ebenen (Arten `vorgewende`, `spur`, `wende`).
 
+## Ansicht
+- Bereiche sind Reiter (`data-reiter`/`data-bereich`, `reiterZeigen`): am Handy Leiste unten, ab 900 px zwei Spalten (links Bereiche, rechts Karte über die volle Höhe). Der letzte Reiter steht in localStorage „feldforst-reiter“.
+- Mehrere Felder: `feldListe()` (gleiche Umrisse aus mehreren Dateien = ein Feld), `feldAktiv` ('' = alle, in localStorage „feldforst-feld“), `feldZeigen(id)`. Nie nach einer Aktion auf die ganze Ebene zoomen, immer auf das Feld. `ansichtWaehlen` zeigt alle nur, wenn sie erkennbar bleiben. In der Übersicht zeichnet `karte.js` Marken mit Namen für Felder unter 28 px.
+- Auf dem Luftbild zeichnet `karte.js` in hellen Farben mit dunklem Saum (`LUFT` je Ebenenfarbe, `LUFT_ART` für berechnete Ebenen). Gespeichert bleibt immer die Ebenenfarbe; `karte.farbe(ebene)` liefert die gezeigte.
+
+## Felder zeichnen und amtliche Flächen
+- `js/amt.js` – `AMT`: WFS des Landes BW als GeoJSON, CORS offen, Lizenz dl-de/by-2-0 (Quellenvermerk Pflicht, steht in `quelle` und unter der Karte). FIONA-Schläge 2023–2025 (neues Jahr in `jahre` ergänzen, Layer `lw:v_fiona_flaecheninformation_JJJJ`), Flurstücke `nora:v_al_flurstueck`. Abfrage immer in EPSG 25832, weil der FIONA-Dienst Grad auf 4 Stellen rundet. Abfrage nur auf Knopfdruck, übertragen wird nur der Ausschnitt.
+- OGC API Features gibt es beim LGL nur als Beta und ohne FIONA-Flächen (geprüft 28.12.2026).
+- Eigene Ebenen: `format` „Gezeichnet“ oder „Amtlich“, je Feld eine Ebene. Umbenennen der Ebene ändert auch den Feldnamen.
+- Hindernisse werden erst beim Rechnen zu Löchern (`mitHindernissen`), die Feldfläche bleibt unverändert.
+- `karte.js` kennt zwei Werkzeuge (`wz`): `zeichnen` und `wahl`.
+
+## Mehrere Felder berechnen
+- `umfang` = eins/mehrere; `spurenAnlegen(ref, feld, breite, o)` rechnet ein Feld ohne Anzeige, `seitenVergleich` liefert die Feldseiten, `linieAnlegen` die Referenzlinie. `ansichtFiltern` blendet andere Felder nur in der Karte aus (`karte.nurZeigen`), die Sichtbarkeit der Ebenen bleibt.
+
 ## Feldseiten und Fahrzeuge
 - `SPUREN.seiten(feld, breite)`: Außenring vereinfacht, an Ecken ab 30° geteilt, um die halbe Breite nach innen versetzt; Seiten ab 15 m, höchstens 6. Gerade → 2 Punkte (AB), sonst Kurve. Die Auswahl legt eine Ebene mit `refVon` = Ebenen-ID/Feature/Polygon an und ersetzt die frühere samt Spuren.
 - Fahrzeuge stehen im Arbeitsstand: `fahrzeuge: [{id, name, breite, radius, version}]`, `fahrzeug` = gewählte ID. Das Fahrzeug geht vor der Breite im Liniennamen. Import ergänzt fehlende Fahrzeuge und verwirft ungültige.

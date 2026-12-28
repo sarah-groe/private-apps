@@ -154,8 +154,10 @@ gruppe('KML-Feldexport mit .ini', async t => {
   t.gleich(feld.features[0].properties.flaeche_ha, 4.93, 'Feld bekommt eine Fläche', 0.01);
   t.gleich([feld.art, spuren.art], ['schlag', 'spurlinie'], 'Ebenen haben die richtige Art');
   t.wahr(feld.farbe !== spuren.farbe, 'Spurlinien haben eine andere Farbe als das Feld');
-  const kiste = w.document.querySelector('#kartenbox canvas'), bild = async () => { w.FFTEST.karte.sofort(); const c = kiste.getContext('2d').getImageData(0, 0, kiste.width, kiste.height).data; let n = 0; for (let i = 0; i < c.length; i += 4) if (c[i] === 0xd9 && c[i + 1] === 0x48 && c[i + 2] === 0x0f) n++; return n; };
-  t.wahr(await bild() > 200, 'Spurlinie ist auf der Karte gezeichnet');
+  const kiste = w.document.querySelector('#kartenbox canvas'), bild = async (hg, r, g, b) => { w.FFTEST.karte.hintergrund(hg); w.FFTEST.karte.sofort(); const c = kiste.getContext('2d').getImageData(0, 0, kiste.width, kiste.height).data; let n = 0; for (let i = 0; i < c.length; i += 4) if (c[i] === r && c[i + 1] === g && c[i + 2] === b) n++; return n; };
+  t.wahr(await bild('ohne', 0xd9, 0x48, 0x0f) > 200, 'Spurlinie ist auf der Karte gezeichnet');
+  t.wahr(await bild('luftbild', 0xff, 0x8a, 0x1f) > 200, 'Spurlinie ist auf dem Luftbild hell gezeichnet');
+  w.FFTEST.karte.hintergrund(el('hintergrund').value);
 });
 
 gruppe('Parallele Spuren (SPUREN)', async t => {
@@ -346,6 +348,149 @@ gruppe('Fahrzeuge', async t => {
   ex.fahrzeuge.push({ id: 'kaputt', name: 'x', breite: 'abc', radius: 6 }); importieren(ex);
   await bis(() => w.FFTEST.stand().fahrzeuge.length === 2, 'Import');
   t.gleich(w.FFTEST.stand().fahrzeuge.map(f => f.name).sort(), ['Drille', 'Spritze <b>'], 'Import bringt Fahrzeuge mit, nichts doppelt, Ungültiges fällt weg');
+});
+
+gruppe('Reiter und Luftbildfarben', async t => {
+  await appStarten();
+  w.FFTEST.setzeDaten({ format: 'feldforst', version: 1, ebenen: [] });
+  const offen = () => [...w.document.querySelectorAll('[data-bereich]')].filter(x => !x.hidden).map(x => x.dataset.bereich);
+  const reiter = [...w.document.querySelectorAll('[data-reiter]')];
+  t.gleich(reiter.map(b => { b.click(); return offen().join(); }), ['einlesen', 'ebenen', 'spuren', 'ausgeben', 'sichern'], 'jeder Reiter zeigt genau seinen Bereich');
+  t.gleich(reiter.map(b => b.getAttribute('aria-selected')), ['false', 'false', 'false', 'false', 'true'], 'aktiver Reiter ist markiert');
+  t.wahr(el('ebenenZahl').hidden, 'ohne Ebenen keine Zahl am Reiter');
+  reiter[2].click(); await neuLaden(() => w.location.reload());
+  t.gleich(offen(), ['spuren'], 'der zuletzt benutzte Reiter bleibt');
+  w.FFTEST.setzeDaten(beispiel());
+  t.gleich([el('ebenenZahl').hidden, el('ebenenZahl').textContent], [false, String(w.FF.daten().ebenen.length)], 'Reiter zeigt die Zahl der Ebenen');
+  const k = w.FFTEST.karte, hgAlt = el('hintergrund').value, f = (farbe, art) => k.farbe({ farbe, art });
+  const hell = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16)); return 0.299 * r + 0.587 * g + 0.114 * b; };
+  k.hintergrund('topplus'); t.gleich(f('#2f6b3a', 'schlag'), '#2f6b3a', 'auf der Karte bleibt die Ebenenfarbe');
+  k.hintergrund('luftbild');
+  const bunt = ['#2f6b3a', '#b5651d', '#3f6fa0', '#8a6d1d', '#6b4a8a', '#1f7a72', '#9a3b2e', '#4f5d2f', '#123456', '#000000'].map(c => f(c, 'flaeche'));
+  t.wahr(bunt.every(c => /^#[0-9a-f]{6}$/.test(c) && hell(c) > 130) && new Set(bunt).size === bunt.length, 'auf dem Luftbild sind alle Farben hell und verschieden');
+  t.gleich(new Set(['spurlinie', 'spur', 'wende', 'vorgewende'].map(a => f('#d9480f', a))).size, 4, 'Referenzlinie, Spuren, Wenden und Vorgewende unterscheiden sich');
+  k.hintergrund(hgAlt); reiter[0].click();
+});
+
+gruppe('Mehrere Felder', async t => {
+  await appStarten();
+  const F = (id, name, x, y, zus) => ({ id, name: id, quelle: id + '.shp', format: 'Shape', art: 'flaeche', farbe: '#2f6b3a', sichtbar: true, ausgewaehlt: true, features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[x, y], [x + .0027, y], [x + .0027, y + .0008], [x, y + .0008], [x, y]]] }, properties: { name, art: 'flaeche', flaeche_ha: 1.8 } }, ...(zus || [])] });
+  const stand = l => ({ format: 'feldforst', version: 1, ebenen: l }), k = w.FFTEST.karte;
+  const drin = (x, y) => { const m = k.ausschnitt().m, p = w.KBS.mercVor(x, y); return p[0] > m[0] && p[0] < m[2] && p[1] > m[1] && p[1] < m[3]; };
+  const nah = () => k.ausschnitt().res < 3;
+  w.FFTEST.setzeDaten(stand([F('a', 'Eins', 9, 48.5)]));
+  t.wahr(el('feldWahlBox').hidden, 'bei einem Feld keine Auswahl');
+  // zwei Felder in EINER Ebene, 20 km auseinander, dazu Feld Eins noch einmal aus einer anderen Datei
+  w.FFTEST.setzeDaten(stand([F('a', 'Eins', 9, 48.5, F('x', 'Zwei', 9.2, 48.6).features), F('b', 'Eins Kopie', 9, 48.5)]));
+  t.gleich([...el('feldWahl').options].map(o => o.textContent), ['Alle 2 Felder', 'Eins · 1,8 ha', 'Zwei · 1,8 ha'], 'Auswahl nennt jedes Feld einmal');
+  const waehle = v => { el('feldWahl').value = v; el('feldWahl').onchange({ target: el('feldWahl') }); };
+  waehle('a/1/0'); t.wahr(nah() && drin(9.2013, 48.6004) && !drin(9.0013, 48.5004), 'Auswahl holt genau dieses Feld heran');
+  t.gleich(el('seitenFeld').value, 'a/1/0', 'Spurenberechnung nimmt das gewählte Feld');
+  el('feldWeiter').click(); t.wahr(nah() && drin(9.0013, 48.5004), 'Pfeil geht zum nächsten Feld');
+  el('alles').click(); t.gleich([el('feldWahl').value, drin(9.0013, 48.5004), drin(9.2013, 48.6004)], ['', true, true], 'Alles zeigen: alle Felder im Bild');
+  waehle('a/1/0');
+  el('spurBreite').value = '3'; el('spurRadius').value = '6'; el('spurUmfahrten').value = ''; if (!el('spurWenden').checked) el('spurWenden').click();
+  const rechne = async () => { el('seitenVergleichen').click(); await bis(() => !el('seitenVergleichen').disabled && el('seitenListe').querySelector('button'), 'Vergleich'); el('seitenListe').querySelector('button').click(); };
+  await rechne();
+  t.wahr(nah() && drin(9.2013, 48.6004), 'nach dem Berechnen bleibt die Karte beim Feld');
+  t.wahr(w.FF.daten().ebenen.filter(e => e.spurVon).every(e => e.name.startsWith('Zwei')), 'gerechnet wird das gewählte Feld');
+  waehle('a/0/0'); t.wahr(el('spurRechnen').hidden, 'Linie des anderen Felds wird hier nicht angeboten');
+  el('spurBreite').value = '3'; await rechne();
+  const namen = w.FF.daten().ebenen.filter(e => e.spurVon).map(e => e.name.split(' ')[0]);
+  t.gleich([namen.filter(n => n === 'Eins').length, namen.filter(n => n === 'Zwei').length], [3, 3], 'Spuren beider Felder bleiben nebeneinander');
+  await w.FFTEST.sofortSpeichern(); await neuLaden(() => w.location.reload());
+  t.wahr(el('feldWahl').value === 'a/0/0' && w.FFTEST.karte.ausschnitt().res < 3, 'gewähltes Feld bleibt nach dem Neuladen');
+  w.FFTEST.setzeDaten(stand([F('a', 'Eins', 9, 48.5)]));
+  await w.FF.einlesen([new w.File([JSON.stringify({ type: 'FeatureCollection', features: F('n', 'Neu', 9.4, 48.7).features })], 'neu.geojson')]);
+  t.wahr(/^Neu · /.test(el('feldWahl').selectedOptions[0].textContent) && w.FFTEST.karte.ausschnitt().res < 3, 'neu eingelesenes Feld wird herangeholt');
+});
+
+gruppe('Feld zeichnen und amtliche Flächen', async t => {
+  await appStarten();
+  const leer = () => w.FFTEST.setzeDaten({ format: 'feldforst', version: 1, ebenen: [] }); leer();
+  const k = w.FFTEST.karte, cv = w.document.querySelector('#kartenbox canvas'), wz = a => w.document.querySelector(`[data-wz=${a}]`).click();
+  cv.setPointerCapture = () => {};
+  const px = (x, y) => { const m = k.ausschnitt(), p = w.KBS.mercVor(x, y); return [(p[0] - m.m[0]) / m.res, (m.m[3] - p[1]) / m.res]; };
+  const maus = (typ, x, y) => { const ev = new w.PointerEvent(typ, { pointerId: 1, pointerType: 'mouse', bubbles: true }); Object.defineProperties(ev, { offsetX: { value: x }, offsetY: { value: y } }); cv.dispatchEvent(ev); };
+  const tipp = (x, y) => { const [a, b] = px(x, y); maus('pointerdown', a, b); maus('pointerup', a, b); };
+  const hg = el('hintergrund').value, zeige = () => k.zeigeBox([9, 48.5, 9.004, 48.5022]);
+  wz('feld'); zeige();
+  t.gleich([el('werkzeug').hidden, el('hintergrund').value, el('wzFertig').disabled], [false, 'luftbild', true], 'Zeichnen zeigt das Luftbild, Fertig erst ab 3 Ecken');
+  const E = [[9.0005, 48.5004], [9.0032, 48.5004], [9.0032, 48.5018], [9.0005, 48.5018]];
+  tipp(...E[0]); tipp(...E[1]); tipp(...E[2]); tipp(9.001, 48.5012);
+  t.gleich(k.ecken().length, 4, 'Antippen setzt Ecken');
+  { const [a, b] = px(9.001, 48.5012), [c, d] = px(...E[3]); maus('pointerdown', a, b); maus('pointermove', (a + c) / 2, (b + d) / 2 + 5); maus('pointermove', c, d); maus('pointerup', c, d); }
+  t.wahr(k.ecken().length === 4 && Math.abs(k.ecken()[3][0] - E[3][0]) < 4e-5 && Math.abs(k.ecken()[3][1] - E[3][1]) < 4e-5, 'Ecke lässt sich ziehen');
+  { const [a, b] = px((E[0][0] + E[1][0]) / 2, E[0][1]); maus('pointerdown', a, b); maus('pointermove', a, b + 8); maus('pointerup', a, b + 8); }
+  t.gleich(k.ecken().length, 5, 'Punkt zwischen zwei Ecken wird durch Ziehen zur Ecke');
+  t.wahr(/5 Ecken · .* ha/.test(el('wzText').textContent), 'Fläche wird mitgerechnet');
+  el('wzName').value = 'Hausacker'; el('wzFertig').click();
+  let e = w.FF.daten().ebenen;
+  t.gleich([e.length, e[0].features[0].properties.name, e[0].art, el('werkzeug').hidden, el('hintergrund').value], [1, 'Hausacker', 'schlag', true, hg], 'Feld gespeichert, voriger Hintergrund ist zurück');
+  t.wahr(!el('seitenBox').hidden && e[0].features[0].properties.flaeche_ha > 2.7 && e[0].features[0].properties.flaeche_ha < 3.7, 'gezeichnetes Feld hat Fläche und lässt sich berechnen');
+
+  const spuren = async () => { el('spurBreite').value = '3'; el('spurRadius').value = '6'; el('spurUmfahrten').value = ''; if (!el('spurWenden').checked) el('spurWenden').click(); el('seitenVergleichen').click(); await bis(() => !el('seitenVergleichen').disabled && el('seitenListe').querySelector('button'), 'Vergleich'); el('seitenListe').querySelector('button').click(); return w.FF.daten().ebenen.find(x => x.art === 'spur').features; };
+  const vorher = (await spuren()).length;
+  wz('hindernis'); k.zeigeBox([9.0012, 48.5007, 9.0022, 48.5014]);
+  [[9.0015, 48.5009], [9.0019, 48.5009], [9.0019, 48.5012], [9.0015, 48.5012]].forEach(c => tipp(...c)); el('wzFertig').click();
+  t.gleich(w.FF.daten().ebenen.find(x => x.art === 'hindernis').name, 'Hindernis 1', 'Hindernis ohne Namen bekommt einen');
+  const mit = await spuren();
+  t.wahr(mit.length > vorher && !mit.some(f => f.geometry.coordinates.some(c => c[0] > 9.00151 && c[0] < 9.00189 && c[1] > 48.50091 && c[1] < 48.50119)), 'Spuren sparen das Hindernis aus');
+  wz('feld'); zeige(); [E[0], E[2], E[1], E[3]].forEach(c => tipp(...c)); el('wzFertig').click();
+  t.wahr(!el('werkzeug').hidden, 'überkreuzter Umriss wird nicht gespeichert');
+  el('wzAbbrechen').click(); t.wahr(el('werkzeug').hidden, 'Abbrechen beendet das Zeichnen');
+
+  // Dienst des Landes nachgestellt
+  leer(); let url = ''; const echt = w.fetch, u = (x, y) => w.KBS.vonWgs(x, y, 25832), R = (x0, y0, x1, y1) => [[u(x0, y0), u(x1, y0), u(x1, y1), u(x0, y1), u(x0, y0)]];
+  const flaeche = (g, p) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: g }, properties: p });
+  w.fetch = async a => { url = String(a); return new w.Response(JSON.stringify({ type: 'FeatureCollection', numberMatched: 2, features: [flaeche(R(9.0005, 48.5004, 9.0015, 48.5018), { NC: '311', Bezeichnung: 'Winterraps', Antragsjahr: 2025, geo_id: 'g1' }), flaeche(R(9.002, 48.5004, 9.003, 48.5018), { NC: '143', Bezeichnung: 'Sommerhafer', Antragsjahr: 2025, geo_id: 'g2' })] }), { status: 200 }); };
+  try {
+    wz('amt'); t.gleich(url, '', 'ohne „Hier suchen“ geht nichts ans Amt');
+    k.zeigeBox([8, 48, 10, 49]); el('wzSuchen').click(); await bis(() => !el('wzSuchen').disabled, 'Suche');
+    t.wahr(url === '' && /zu groß/.test(el('wzText').textContent), 'zu großer Ausschnitt wird nicht abgefragt');
+    zeige(); el('wzSuchen').click(); await bis(() => !el('wzSuchen').disabled, 'Suche');
+    t.wahr(/flaecheninformation_2025/.test(url) && /EPSG%3A25832/.test(url) && /2 Flächen gefunden/.test(el('wzText').textContent), 'Abfrage in Metern, Treffer werden gezählt');
+    tipp(9.001, 48.501); tipp(9.0025, 48.501); tipp(9.001, 48.501);
+    t.gleich(k.gewaehlt().map(f => f.properties.kultur), ['Sommerhafer'], 'Antippen wählt an und wieder ab');
+    el('wzFertig').click(); e = w.FF.daten().ebenen; const p = e[0].features[0].properties;
+    t.gleich([e.length, p.name, p.kultur, p.nutz_code, p.geo_id, p.art], [1, 'Sommerhafer', 'Sommerhafer', '143', 'g2', 'schlag'], 'Fläche übernommen, mit Kultur und Kennung');
+    t.wahr(/Datenlizenz Deutschland/.test(p.quelle) && Math.abs(e[0].features[0].geometry.coordinates[0][0][0] - 9.002) < 1e-6, 'Quelle steht dabei, Lage stimmt auf wenige Zentimeter');
+    w.fetch = async () => new w.Response('', { status: 503 });
+    wz('amt'); zeige(); el('wzSuchen').click(); await bis(() => !el('wzSuchen').disabled, 'Suche');
+    t.wahr(/antwortet gerade nicht/.test(el('wzText').textContent) && w.FF.daten().ebenen.length === 1, 'Ausfall des Dienstes wird gemeldet');
+    el('wzAbbrechen').click();
+  } finally { w.fetch = echt; }
+});
+
+gruppe('Mehrere Felder zusammen berechnen', async t => {
+  await appStarten();
+  const F = (name, x, y) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[x, y], [x + .0027, y], [x + .0027, y + .0008], [x, y + .0008], [x, y]]] }, properties: { name, art: 'flaeche', flaeche_ha: 1.77 } });
+  w.FFTEST.setzeDaten({ format: 'feldforst', version: 1, ebenen: [{ id: 'a', name: 'antrag', quelle: 'a', format: 'Shape', art: 'flaeche', farbe: '#2f6b3a', sichtbar: true, ausgewaehlt: true, features: [F('Eins', 9, 48.5), F('Zwei', 9.005, 48.5), F('Drei', 9.01, 48.5)] }] });
+  const setze = (id, v) => { el(id).value = v; el(id).onchange({ target: el(id) }); };
+  t.gleich([el('umfangBox').hidden, el('mehrereBox').hidden], [false, true], 'Dropdown erscheint bei mehreren Feldern');
+  setze('umfang', 'mehrere');
+  t.gleich([el('mehrereBox').hidden, el('seitenBox').hidden, el('mehrereListe').children.length], [false, true, 3], 'Liste nennt alle Felder');
+  el('mehrereListe').querySelectorAll('input')[2].click();
+  t.wahr(/^2 Felder berechnen \(3,54 ha\)/.test(el('mehrereRechnen').textContent.trim()), 'Knopf zählt nur die angehakten');
+  el('spurBreite').value = '3'; el('spurRadius').value = '6'; el('spurUmfahrten').value = ''; if (!el('spurWenden').checked) el('spurWenden').click();
+  const rechne = async () => { el('mehrereRechnen').click(); await bis(() => el('mehrereErgebnis').querySelector('.ergebnis'), 'Berechnung'); };
+  await rechne();
+  const e = () => w.FF.daten().ebenen, spuren = () => e().filter(x => x.art === 'spur').map(x => x.name.split(' ')[0]).sort();
+  t.gleich([spuren(), e().filter(x => x.refVon).length], [['Eins', 'Zwei'], 2], 'beide Felder haben Linie und Spuren, das dritte nicht');
+  t.wahr(/2 Felder berechnet: 3,54 ha · \d+ Wenden · [\d,]+ km/.test(el('mehrereErgebnis').textContent) && el('mehrereErgebnis').querySelectorAll('tr').length === 3, 'Ergebnis mit Summe und Zeile je Feld');
+  const ids = e().filter(x => x.refVon).map(x => x.id).join();
+  el('mehrereErgebnis').innerHTML = ''; await rechne();
+  t.gleich([spuren(), e().filter(x => x.refVon).map(x => x.id).join() === ids], [['Eins', 'Zwei'], true], 'noch einmal rechnen behält die Linien und verdoppelt nichts');
+  // Anzeige: nur das gewählte Feld
+  const k = w.FFTEST.karte, cv = w.document.querySelector('#kartenbox canvas'); k.hintergrund('ohne');
+  const zaehle = () => { k.sofort(); const c = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < c.length; i += 4) if (c[i] === 0xd9 && c[i + 1] === 0x48 && c[i + 2] === 0x0f) n++; return n; };
+  setze('feldWahl', 'a/1/0'); k.zeigeBox([9, 48.5, 9.0127, 48.5008]);
+  const alle = zaehle(); setze('feldAnsicht', 'eins'); k.zeigeBox([9, 48.5, 9.0127, 48.5008]); const eins = zaehle();
+  t.wahr(eins > 0 && eins < alle * 0.75, 'nur dieses anzeigen blendet die anderen Felder aus');
+  setze('feldWahl', 'a/2/0'); k.zeigeBox([9, 48.5, 9.0127, 48.5008]); t.gleich(zaehle(), 0, 'Feld ohne Spuren zeigt keine fremden');
+  setze('feldWahl', ''); t.wahr(el('feldAnsicht').disabled && zaehle() > eins, 'alle Felder zeigt wieder alles');
+  k.hintergrund(el('hintergrund').value); el('feldAnsicht').value = 'alle'; setze('umfang', 'eins');
+  t.wahr(!el('seitenBox').hidden && el('mehrereBox').hidden, 'zurück zum einzelnen Feld');
 });
 
 const tief = (a, b, eps) => typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= (eps || 1e-9) : JSON.stringify(a) === JSON.stringify(b);

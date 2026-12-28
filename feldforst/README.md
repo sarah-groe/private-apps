@@ -3,11 +3,18 @@
 Geodaten aus Landwirtschaft und Forst umwandeln und zusammenführen, direkt im Browser. Es wird nichts hochgeladen.
 
 ## Nutzen
+- **Aufbau:** fünf Reiter (Einlesen, Ebenen, Spuren, Ausgeben, Sichern). Am Handy liegen sie unten, am Computer links neben der Karte.
 - **Einlesen:** ISO-XML (TASKDATA vom Terminal, mit Applikationskarten und Aufzeichnungen), Shape, GeoJSON, KML/KMZ (auch Feldexport von Fendt/AGCO mit .ini), GPX, GML, StanForD 2010 (Harvester, .hpr), ELDAT und andere XML-Dateien mit Koordinaten sowie CSV mit Koordinaten. ZIP-Dateien werden entpackt. Bei Shape die .shp, .dbf und .prj zusammen wählen oder als ZIP. Einen TASKDATA-Ordner wählst du am einfachsten mit „Ordner wählen“ oder als ZIP.
+- **Feld ohne Datei anlegen:** unter „Einlesen“.
+  - **Feld zeichnen:** Ecken auf dem Luftbild antippen. Ecken und die kleinen Punkte dazwischen lassen sich ziehen. Später ändern: „Ebenen“, Stift, „Umriss ändern“.
+  - **Amtliche Fläche holen** (nur Baden-Württemberg): heranzoomen, „Hier suchen“, eigene Flächen antippen, übernehmen. Quellen: Schläge aus dem Gemeinsamen Antrag 2023 bis 2025 mit Kultur, oder Flurstücke. Beim Suchen geht der Kartenausschnitt an den Dienst des Landes, sonst nichts.
+  - **Hindernis zeichnen:** zum Beispiel Mast oder Baumgruppe. Die Spuren sparen es aus, wenn es ganz im Feld liegt.
 - **Koordinatensystem:** wird aus der Datei gelesen oder erkannt (WGS84, UTM, Gauß-Krüger). Klappt das nicht, oben unter „Koordinatensystem“ wählen und noch einmal einlesen.
+- **Mehrere Felder:** über der Karte ein Feld wählen oder mit den Pfeilen blättern. „Alle Felder“ zeigt die Übersicht mit Namen, Antippen einer Marke holt das Feld heran.
 - **Karte:** alle Ebenen auf Karte, OpenStreetMap oder Luftbild. Objekt antippen zeigt Fläche und alle Angaben. Mengen (z. B. Applikationskarten, Ertrag, Holzvolumen) werden farbig abgestuft.
-- **Spuren über das Feld:** erscheint unter der Karte, sobald ein Feld oder eine Spurlinie eingelesen ist. Arbeitsbreite prüfen, „Spuren berechnen“ tippen. Die Linie wird parallel wiederholt, bis das Feld gefüllt ist. Mit „Vorgewende und Wenden“ kommen Umfahrten am Feldrand und Wendebögen dazu. Den Wenderadius (voreingestellt 6 m) bitte an Schlepper und Gerät anpassen. Neu berechnen ersetzt das alte Ergebnis. Nur zur Ansicht, nicht für den Schlepper.
+- **Spuren über das Feld:** im Reiter „Spuren“, sobald ein Feld oder eine Spurlinie eingelesen ist. Arbeitsbreite prüfen, „Spuren berechnen“ tippen. Die Linie wird parallel wiederholt, bis das Feld gefüllt ist. Mit „Vorgewende und Wenden“ kommen Umfahrten am Feldrand und Wendebögen dazu. Den Wenderadius (voreingestellt 6 m) bitte an Schlepper und Gerät anpassen. Neu berechnen ersetzt das alte Ergebnis. Nur zur Ansicht, nicht für den Schlepper.
 - **Referenzlinie aus einer Feldseite:** für Felder ohne Spurlinie, zum Beispiel aus dem Agrarantrag. „Feldseiten vergleichen“ zeigt je Seite Wenden und Fahrstrecke. Seite antippen, dann entstehen Linie, Vorgewende, Spuren und Wenden. Eine andere Seite ersetzt das Ergebnis.
+- **Mehrere Felder zusammen berechnen:** im Reiter „Spuren“ bei „Berechnen für“ umschalten, Felder anhaken, berechnen. Das Ergebnis nennt Wenden und Strecke je Feld und als Summe. „Nur dieses anzeigen“ über der Karte blendet die übrigen Felder aus.
 - **Fahrzeug:** mit „Neu anlegen“ Name, Arbeitsbreite, Wenderadius und auf Wunsch die TASKDATA-Version speichern. Beim Auswählen werden die Felder ausgefüllt. Fahrzeuge sind im Export (JSON) enthalten.
 - **Ebenen bearbeiten:** Stift-Symbol: Name, Art (Schlag, Waldbestand, Teilfläche, Polter …), welches Feld der Name, die Kultur/Baumart oder die Menge ist, Einheit, Tabelle.
 - **Zusammenführen und ausgeben:** gewünschte Ebenen anhaken, Zielformat wählen, „Umwandeln und herunterladen“. Alles kommt in eine Datei mit einheitlichen Feldern (Name, Art, Fläche in ha, Menge, Einheit, Kultur/Baumart, Datum, Quelle).
