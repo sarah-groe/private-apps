@@ -54,6 +54,8 @@ Mit Wenden (`SPUREN.planen`): Vorgewende = Umfahrten × Breite, Umfahrten als H�
 ## Mehrere Felder berechnen
 - `umfang` = eins/mehrere; `spurenAnlegen(ref, feld, breite, o)` rechnet ein Feld ohne Anzeige, `seitenVergleich` liefert die Feldseiten, `linieAnlegen` die Referenzlinie. `ansichtFiltern` blendet andere Felder nur in der Karte aus (`karte.nurZeigen`), die Sichtbarkeit der Ebenen bleibt.
 
+- Reihenfolge und Gruppen kommen aus `feldOrdnen`/`feldGruppen` (Einstellung in localStorage „feldforst-ordnung“) und gelten für alle Feldauswahlen. Die Reihenfolge in `daten.ebenen` ist die Zeichenreihenfolge und bleibt unberührt.
+
 ## Feldseiten und Fahrzeuge
 - `SPUREN.seiten(feld, breite)`: Außenring vereinfacht, an Ecken ab 30° geteilt, um die halbe Breite nach innen versetzt; Seiten ab 15 m, höchstens 6. Gerade → 2 Punkte (AB), sonst Kurve. Die Auswahl legt eine Ebene mit `refVon` = Ebenen-ID/Feature/Polygon an und ersetzt die frühere samt Spuren.
 - Fahrzeuge stehen im Arbeitsstand: `fahrzeuge: [{id, name, breite, radius, version}]`, `fahrzeug` = gewählte ID. Das Fahrzeug geht vor der Breite im Liniennamen. Import ergänzt fehlende Fahrzeuge und verwirft ungültige.

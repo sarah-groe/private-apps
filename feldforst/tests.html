@@ -29,8 +29,17 @@ async function bis(fn, was) { for (let i = 0; i < 200; i++) { try { if (fn()) re
 
 let rahmen, w;
 const el = id => w.document.getElementById(id);
-async function appBereit() { await bis(() => rahmen.contentWindow.FFTEST && rahmen.contentDocument.readyState === 'complete', 'App startet'); w = rahmen.contentWindow; await w.FFTEST.bereit; w.confirm = () => true; }
-async function neuLaden(aktion) { const alt = w.FFTEST; aktion(); await bis(() => rahmen.contentWindow.FFTEST && rahmen.contentWindow.FFTEST !== alt, 'App lädt neu'); await appBereit(); }
+// Der lokale Testserver bricht ab und zu eine Verbindung ab, dann fehlt ein Skript: bis zu dreimal neu laden
+async function startet(alt, was) {
+  const da = () => { try { return rahmen.contentWindow.FFTEST && rahmen.contentWindow.FFTEST !== alt && rahmen.contentDocument.readyState === 'complete'; } catch { return false; } };
+  for (let v = 0; v < 4; v++) {
+    for (let i = 0; i < 50; i++) { if (da()) return; await warte(50); }
+    if (rahmen.contentDocument.readyState === 'complete') rahmen.contentWindow.location.reload();
+  }
+  throw new Error('Zeit abgelaufen: ' + was);
+}
+async function appBereit() { await startet(null, 'App startet'); w = rahmen.contentWindow; await w.FFTEST.bereit; w.confirm = () => true; }
+async function neuLaden(aktion) { const alt = w.FFTEST; aktion(); await startet(alt, 'App lädt neu'); await appBereit(); }
 async function appStarten() {
   if (rahmen) rahmen.remove();
   await new Promise((ok, nein) => { const r = indexedDB.deleteDatabase('feldforst-test'); r.onsuccess = ok; r.onerror = nein; });
@@ -491,6 +500,41 @@ gruppe('Mehrere Felder zusammen berechnen', async t => {
   setze('feldWahl', ''); t.wahr(el('feldAnsicht').disabled && zaehle() > eins, 'alle Felder zeigt wieder alles');
   k.hintergrund(el('hintergrund').value); el('feldAnsicht').value = 'alle'; setze('umfang', 'eins');
   t.wahr(!el('seitenBox').hidden && el('mehrereBox').hidden, 'zurück zum einzelnen Feld');
+});
+
+gruppe('Felder gruppieren und sortieren', async t => {
+  await appStarten();
+  const F = (name, i, ha, zus) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[9 + i * .005, 48.5], [9.0027 + i * .005, 48.5], [9.0027 + i * .005, 48.5008], [9 + i * .005, 48.5008], [9 + i * .005, 48.5]]] }, properties: Object.assign({ name, art: 'schlag', flaeche_ha: ha }, zus) });
+  const E = (id, fs, zus) => Object.assign({ id, name: id, quelle: id + '.shp', format: 'Shape', art: 'schlag', farbe: '#2f6b3a', sichtbar: true, ausgewaehlt: true, features: fs }, zus);
+  const setze = (id, v) => { el(id).value = v; el(id).onchange({ target: el(id) }); };
+  setze('gruppieren', 'kultur'); setze('sortieren', 'reihe');
+  w.FFTEST.setzeDaten({ format: 'feldforst', version: 1, ebenen: [E('a', [F('Wiese 10', 0, 1, { kultur: 'Wiesen' }), F('Acker', 1, 3, { kultur: 'Winterraps', nutz_code: '311' }), F('Wiese 2', 2, 2, { kultur: 'Wiesen' })]), E('b', [F('Acker', 3, 5, { nutz_code: '311' }), F('Rest', 4, 4, { nutz_code: '999' }), F('Leer', 5, 1)])] });
+  const gr = id => [...el(id).querySelectorAll('optgroup')].map(g => g.label + ': ' + [...g.children].map(o => o.textContent.split(' · ')[0]).join(', '));
+  t.gleich(gr('feldWahl'), ['Wiesen (2): Wiese 10, Wiese 2', 'Winterraps (2): Acker (1), Acker (2)', 'Nutzcode 999 (1): Rest', 'Ohne Kultur (1): Leer'], 'Dropdown trennt nach Kultur, bekannte Codes werden zugeordnet, gleiche Namen gezählt');
+  t.gleich(gr('seitenFeld'), gr('feldWahl'), 'Feldauswahl bei den Spuren ist gleich geordnet');
+  setze('sortieren', 'name'); t.gleich(gr('feldWahl')[0], 'Wiesen (2): Wiese 2, Wiese 10', 'nach Name, Zahlen richtig sortiert');
+  setze('sortieren', 'gross'); t.gleich(gr('feldWahl')[1], 'Winterraps (2): Acker (2), Acker (1)', 'größte zuerst');
+  setze('gruppieren', 'quelle'); t.gleich(gr('feldWahl').map(x => x.split(':')[0]), ['a.shp (3)', 'b.shp (3)'], 'nach Quelle');
+  setze('gruppieren', ''); t.gleich([gr('feldWahl').length, el('feldWahl').options[1].textContent], [0, 'Acker (2) · 5 ha'], 'ohne Gruppen eine durchsortierte Liste');
+  el('feldWahl').value = ''; w.document.querySelector('#feldWeiter').click(); t.gleich(el('feldWahl').selectedIndex, 1, 'Pfeile folgen der angezeigten Reihenfolge');
+  setze('gruppieren', 'kultur'); setze('umfang', 'mehrere'); el('mehrereAlle').click();
+  if (/^0/.test(el('mehrereRechnen').textContent.trim()) === false) el('mehrereAlle').click();
+  const kopf = [...el('mehrereListe').querySelectorAll('.gruppe')].find(x => /Wiesen/.test(x.textContent)).querySelector('input'); kopf.click();
+  t.wahr(/^2 Felder berechnen \(3 ha\)/.test(el('mehrereRechnen').textContent.trim()), 'Haken an der Gruppe wählt alle ihre Felder');
+  el('spurBreite').value = '3'; el('spurRadius').value = '6'; el('spurUmfahrten').value = ''; if (!el('spurWenden').checked) el('spurWenden').click();
+  el('mehrereRechnen').click(); await bis(() => el('mehrereErgebnis').querySelector('.ergebnis'), 'Berechnung');
+  const top = () => [...el('ebenen').children].filter(x => !x.classList.contains('zwischen'));
+  t.gleich([w.FF.daten().ebenen.length, top().length], [10, 4], 'Ebenenliste: Berechnetes ist je Feld zusammengefasst');
+  setze('umfang', 'mehrere'); el('mehrereAlle').click(); if (/^0/.test(el('mehrereRechnen').textContent.trim())) el('mehrereAlle').click();
+  el('mehrereErgebnis').innerHTML = ''; el('mehrereRechnen').click(); await bis(() => el('mehrereErgebnis').querySelector('.ergebnis'), 'Berechnung aller');
+  t.gleich(top().map(x => x.querySelector('b').textContent).filter(x => /^Acker/.test(x)).sort(), ['Acker (1)', 'Acker (2)'], 'gleichnamige Felder sind auch in der Ebenenliste unterscheidbar');
+  w.FFTEST.setzeDaten(Object.assign({}, w.FF.daten(), { ebenen: w.FF.daten().ebenen.filter(e => !/^(Acker|Rest|Leer) – /.test(e.name)) }));
+  top()[2].querySelector('[data-a=auf]').click(); t.gleich(top()[2].querySelectorAll('ul.innen > li').length, 4, 'Gruppe lässt sich aufklappen');
+  top()[2].querySelector('[data-a=sicht]').click(); t.gleich(w.FF.daten().ebenen.filter(e => !e.sichtbar).length, 4, 'Auge blendet die ganze Gruppe aus');
+  setze('gruppieren', 'stand'); t.gleich(gr('feldWahl').map(x => x.split(':')[0]), ['Noch nicht berechnet (4)', 'Spuren berechnet (2)'], 'nach berechnet und nicht berechnet');
+  await w.FFTEST.sofortSpeichern(); await neuLaden(() => w.location.reload());
+  t.gleich([el('gruppieren').value, el('sortieren').value], ['stand', 'gross'], 'Ordnung bleibt nach dem Neuladen');
+  setze('gruppieren', 'kultur'); setze('sortieren', 'reihe'); setze('umfang', 'eins');
 });
 
 const tief = (a, b, eps) => typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= (eps || 1e-9) : JSON.stringify(a) === JSON.stringify(b);

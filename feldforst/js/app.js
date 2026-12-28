@@ -18,6 +18,7 @@
 
   let daten = { format: FORMAT, version: 1, ebenen: [] };
   let geladen = false, offen = null;
+  const aufgeklappt = new Set(); // Gruppen in der Ebenenliste
 
   // ---------- Speichern (IndexedDB, sonst localStorage) ----------
   // Testmodus (tests.html lädt index.html?test): eigene Datenbank, der echte Arbeitsstand bleibt unberührt
@@ -320,11 +321,24 @@
     if (!mehrere) return false;
     $('spurRechnen').hidden = $('seitenBox').hidden = $('spurRefBox').hidden = $('spurErgebnis').hidden = true;
     $('mehrereListe').innerHTML = '';
-    for (const x of felder) {
-      const li = document.createElement('li');
-      li.innerHTML = '<label><input type="checkbox"' + (nichtMit.has(x.id) ? '' : ' checked') + '><span>' + esc(x.name) + '</span>' + zahlFormat(x.f.properties.flaeche_ha || 0, 2) + ' ha</label>';
-      li.querySelector('input').onchange = ev => { if (ev.target.checked) nichtMit.delete(x.id); else nichtMit.add(x.id); mehrereKnopf(felder); };
-      $('mehrereListe').append(li);
+    for (const [g, fs] of feldGruppen(felder)) {
+      let kopf = null;
+      const stand = () => { if (!kopf) return; const n = fs.filter(x => !nichtMit.has(x.id)).length; kopf.checked = n === fs.length; kopf.indeterminate = n > 0 && n < fs.length; };
+      if (g) {
+        const li = document.createElement('li');
+        li.className = 'gruppe';
+        li.innerHTML = '<label><input type="checkbox"><span>' + esc(g) + '</span>' + fs.length + (fs.length === 1 ? ' Feld' : ' Felder') + '</label>';
+        kopf = li.querySelector('input');
+        kopf.onchange = () => { fs.forEach(x => kopf.checked ? nichtMit.delete(x.id) : nichtMit.add(x.id)); umfangAnzeigen(felder); };
+        $('mehrereListe').append(li);
+      }
+      for (const x of fs) {
+        const li = document.createElement('li');
+        li.innerHTML = '<label><input type="checkbox"' + (nichtMit.has(x.id) ? '' : ' checked') + '><span>' + esc(x.name + (x.zusatz ? ' (' + x.zusatz + ')' : '')) + '</span>' + zahlFormat(x.ha, 2) + ' ha</label>';
+        li.querySelector('input').onchange = ev => { if (ev.target.checked) nichtMit.delete(x.id); else nichtMit.add(x.id); stand(); mehrereKnopf(felder); };
+        $('mehrereListe').append(li);
+      }
+      stand();
     }
     mehrereKnopf(felder);
     return true;
@@ -393,6 +407,46 @@
   // Aktives Feld ('' = alle). Gleiche Flächen aus mehreren Dateien (z. B. Antrag und Schlepper) zählen als ein Feld.
   let feldAktiv = '';
   const FELD_KEY = DBNAME + '-feld';
+  // Gruppieren und Sortieren der Felder in allen Auswahlen
+  const ORDNUNG_KEY = DBNAME + '-ordnung', ordnung = { gruppe: 'kultur', sortierung: 'reihe' };
+  try { const o = JSON.parse(localStorage.getItem(ORDNUNG_KEY) || '{}'); for (const k of ['gruppe', 'sortierung']) if (typeof o[k] === 'string') ordnung[k] = o[k]; } catch { /* egal */ }
+  const nachName = (a, b) => a.localeCompare(b, 'de', { numeric: true });
+  const SORTIEREN = { reihe: () => 0, name: (a, b) => nachName(a.name, b.name), gross: (a, b) => b.ha - a.ha, klein: (a, b) => a.ha - b.ha };
+  const feldText = x => x.name + (x.zusatz ? ' (' + x.zusatz + ')' : '') + ' · ' + zahlFormat(x.ha, 2) + ' ha';
+  function feldGruppe(x, codes) {
+    const p = x.f.properties, code = p.nutz_code !== undefined && p.nutz_code !== '' ? String(p.nutz_code) : '';
+    if (ordnung.gruppe === 'kultur') return String(p.kultur || codes.get(code) || (code ? 'Nutzcode ' + code : 'Ohne Kultur'));
+    if (ordnung.gruppe === 'quelle') return x.e.format === 'Amtlich' ? (/^LGL/.test(x.e.quelle) ? 'Flurstücke vom Amt' : 'FIONA vom Amt') : x.e.format === 'Gezeichnet' ? 'Selbst gezeichnet' : String(p.quelle || x.e.quelle || x.e.name);
+    if (ordnung.gruppe === 'stand') return linienVonFeld(x).some(r => daten.ebenen.some(e => e.spurVon === r.id)) ? 'Spuren berechnet' : 'Noch nicht berechnet';
+    return '';
+  }
+  function feldOrdnen(l) {
+    const codes = new Map(), namen = {};
+    for (const x of l) {
+      const p = x.f.properties; x.ha = p.flaeche_ha || 0;
+      if (p.nutz_code && p.kultur) codes.set(String(p.nutz_code), p.kultur);
+      (namen[x.name] = namen[x.name] || []).push(x);
+    }
+    // gleiche Namen unterscheidbar machen: Schlagnummer, sonst durchzählen
+    for (const g of Object.values(namen)) if (g.length > 1) { const nr = g.map(x => x.f.properties.schlag_nr), klar = nr.every(Boolean) && new Set(nr.map(String)).size === g.length; g.forEach((x, i) => { x.zusatz = klar ? 'Schlag ' + nr[i] : String(i + 1); }); }
+    for (const x of l) x.gruppe = feldGruppe(x, codes);
+    const rang = g => /^(Ohne Kultur|Nutzcode )/.test(g) ? 1 : 0, sort = SORTIEREN[ordnung.sortierung] || SORTIEREN.reihe;
+    return l.map((x, i) => [x, i]).sort(([a, i], [b, j]) => rang(a.gruppe) - rang(b.gruppe) || nachName(a.gruppe, b.gruppe) || sort(a, b) || i - j).map(x => x[0]);
+  }
+  // [[Gruppenname, Felder]]; bei nur einer Gruppe ohne Namen
+  function feldGruppen(l) {
+    const m = new Map(); for (const x of l) { if (!m.has(x.gruppe)) m.set(x.gruppe, []); m.get(x.gruppe).push(x); }
+    return m.size > 1 ? [...m] : [['', l]];
+  }
+  const feldOptionen = l => feldGruppen(l).map(([g, fs]) => { const o = fs.map(x => option(x.id, feldText(x))).join(''); return g ? '<optgroup label="' + esc(g + ' (' + fs.length + ')') + '">' + o + '</optgroup>' : o; }).join('');
+  function ordnungAnzeigen() { $('gruppieren').value = ordnung.gruppe; $('sortieren').value = ordnung.sortierung; }
+  $('gruppieren').onchange = $('sortieren').onchange = () => {
+    ordnung.gruppe = $('gruppieren').value; ordnung.sortierung = $('sortieren').value;
+    try { localStorage.setItem(ORDNUNG_KEY, JSON.stringify(ordnung)); } catch { /* nur Bequemlichkeit */ }
+    spurenAnzeigen(); anzeigen();
+  };
+  $('ordnen').onclick = () => { const zu = !$('ordnungBox').hidden; $('ordnungBox').hidden = zu; $('ordnen').setAttribute('aria-expanded', !zu); };
+  ordnungAnzeigen();
   function feldListe() {
     const l = [];
     for (const x of spurFelder()) {
@@ -402,13 +456,13 @@
       if (gleich) { gleich.ebenen.push(x.e); gleich.ids.push(x.id); }
       else l.push(Object.assign(x, { box, ebenen: [x.e], ids: [x.id], name: String(x.f.properties.name || 'Feld') }));
     }
-    return l;
+    return feldOrdnen(l);
   }
   function felderAnzeigen() {
     const l = feldListe(), a = l.find(x => x.ids.includes(feldAktiv));
     feldAktiv = a && l.length > 1 ? a.id : '';
     $('feldWahlBox').hidden = l.length < 2;
-    $('feldWahl').innerHTML = option('', 'Alle ' + l.length + ' Felder') + l.map(x => option(x.id, x.name + ' · ' + zahlFormat(x.f.properties.flaeche_ha || 0, 2) + ' ha')).join('');
+    $('feldWahl').innerHTML = option('', 'Alle ' + l.length + ' Felder') + feldOptionen(l);
     $('feldWahl').value = feldAktiv;
     ansichtFiltern(l);
     karte.setzeFelder(l.length > 1 ? l.filter(x => x.ebenen.some(e => e.sichtbar)) : []);
@@ -466,7 +520,12 @@
     const ul = $('ebenen');
     ul.innerHTML = '';
     if (!daten.ebenen.length) ul.innerHTML = '<li class="leer">Noch keine Dateien eingelesen.</li>';
-    daten.ebenen.forEach(e => {
+    // Berechnetes gehört zu seiner Referenzlinie und steht zusammengeklappt unter den übrigen Ebenen
+    const schluessel = e => e.spurVon || (e.refVon ? e.id + '/0' : ''), gruppen = new Map(), einzeln = [];
+    for (const e of daten.ebenen) { const k = schluessel(e); if (!k) einzeln.push(e); else { if (!gruppen.has(k)) gruppen.set(k, []); gruppen.get(k).push(e); } }
+    const mass = new Map(einzeln.map(e => [e, { name: e.name, ha: statistik(e.features).ha }])), sort = SORTIEREN[ordnung.sortierung] || SORTIEREN.reihe;
+    einzeln.sort((a, b) => sort(mass.get(a), mass.get(b)));
+    const zeile = (e, ul) => {
       const li = document.createElement('li');
       const st = statistik(e.features);
       const [artName, artIc, artF] = artInfo(e.art);
@@ -482,7 +541,26 @@
       li.querySelector('.text').onclick = () => { offen = offen === e.id ? null : e.id; anzeigen(); };
       if (offen === e.id) li.append(details(e));
       ul.append(li);
-    });
+    };
+    einzeln.forEach(e => zeile(e, ul));
+    const felder = gruppen.size ? feldListe() : [];
+    // Name wie in der Feldauswahl, damit gleichnamige Felder unterscheidbar bleiben
+    const kopfText = es => { const ref = es.find(e => e.refVon), f = ref && felder.find(x => x.ids.includes(ref.refVon)); return f ? f.name + (f.zusatz ? ' (' + f.zusatz + ')' : '') : es[0].name.split(' – ')[0]; }, liste = [...gruppen].map(([k, es]) => ({ k, es, name: kopfText(es), ha: 0 }));
+    if (ordnung.sortierung === 'name') liste.sort(SORTIEREN.name);
+    if (liste.length) { const li = document.createElement('li'); li.className = 'zwischen'; li.textContent = 'Berechnet'; ul.append(li); }
+    for (const { k, es, name } of liste) {
+      const li = document.createElement('li'), auf = aufgeklappt.has(k) || es.some(e => e.id === offen), sicht = es.some(e => e.sichtbar), gew = es.filter(e => e.ausgewaehlt).length;
+      const km = es.filter(e => e.art !== 'spurlinie').reduce((z, e) => z + e.features.reduce((y, f) => y + (f.properties.laenge_m || 0), 0), 0) / 1000;
+      li.innerHTML = '<div class="ebene-kopf"><button class="nur-ic" data-a="auf" aria-expanded="' + auf + '" aria-label="Aufklappen">' + ic(auf ? 'i-unten' : 'i-rechts') + '</button><span class="kachel klein f-4">' + ic('i-route') + '</span>' +
+        '<div class="text"><b>' + esc(name) + '</b><span>' + es.length + (es.length === 1 ? ' Ebene' : ' Ebenen') + (km ? ' · ' + zahlFormat(km, 2) + ' km' : '') + (gew ? ' · ' + gew + ' für die Ausgabe' : '') + '</span></div>' +
+        '<button class="nur-ic" data-a="sicht" aria-label="Ein-/ausblenden">' + ic(sicht ? 'i-auge' : 'i-auge-zu') + '</button><button class="nur-ic" data-a="weg" aria-label="Berechnung löschen">' + ic('i-trash') + '</button></div>';
+      const klapp = () => { if (auf) { aufgeklappt.delete(k); if (es.some(e => e.id === offen)) offen = null; } else aufgeklappt.add(k); anzeigen(); };
+      li.querySelector('[data-a=auf]').onclick = li.querySelector('.text').onclick = klapp;
+      li.querySelector('[data-a=sicht]').onclick = () => { es.forEach(e => { e.sichtbar = !sicht; }); aktualisieren(); };
+      li.querySelector('[data-a=weg]').onclick = () => { if (!confirm('Alles Berechnete zu „' + name + '“ löschen? Das Feld bleibt.')) return; daten.ebenen = daten.ebenen.filter(e => !es.includes(e)); offen = null; aktualisieren(); };
+      if (auf) { const u = document.createElement('ul'); u.className = 'ebenen innen'; es.forEach(e => zeile(e, u)); li.append(u); }
+      ul.append(li);
+    }
     const alle = daten.ebenen.reduce((s, e) => { const x = statistik(e.features); return { n: s.n + e.features.length, ha: s.ha + x.ha }; }, { n: 0, ha: 0 });
     $('summe').hidden = !daten.ebenen.length;
     $('ebenenZahl').hidden = !daten.ebenen.length; $('ebenenZahl').textContent = daten.ebenen.length;
@@ -720,7 +798,7 @@
     $('spurenLeer').hidden = !!(l.length || felder.length); $('spurenInhalt').hidden = !(l.length || felder.length);
     $('spurRechnen').hidden = !l.length; $('seitenBox').hidden = !felder.length;
     const alt = feldAktiv || $('seitenFeld').value, davor = $('seitenFeld').value;
-    $('seitenFeld').innerHTML = felder.map(x => option(x.id, (x.f.properties.name || 'Feld') + ' · ' + zahlFormat(x.f.properties.flaeche_ha || 0, 2) + ' ha · ' + x.e.name)).join('');
+    $('seitenFeld').innerHTML = feldOptionen(felder);
     if (felder.some(x => x.id === alt)) $('seitenFeld').value = alt;
     if ($('seitenFeld').value !== davor) $('seitenListe').innerHTML = '';
     $('seitenFeldBox').hidden = felder.length < 2;

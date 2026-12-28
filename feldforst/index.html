@@ -138,6 +138,10 @@
   #mehrereListe label { display: flex; gap: 10px; align-items: center; margin: 0; padding: 9px 11px; color: var(--text); font-size: .95rem; border-bottom: 1px solid var(--rand); }
   #mehrereListe li:last-child label { border-bottom: 0; }
   #mehrereListe span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  #ordnungBox { flex: 1 1 100%; background: #f8f6ee; border-radius: 10px; padding: 2px 12px 12px; }
+  #mehrereListe .gruppe label { background: #f1efe4; font-weight: 600; }
+  ul.ebenen > li.zwischen { font-weight: 600; font-size: .9rem; color: var(--grau); padding: 14px 0 4px; }
+  ul.ebenen.innen { margin: 6px 0 0 14px; padding-left: 10px; border-left: 3px solid var(--rand); }
   #mehrereErgebnis table { margin-top: 10px; }
   #mehrereErgebnis td + td, #mehrereErgebnis th + th { text-align: right; }
   #mehrereErgebnis th { width: auto; }
@@ -187,6 +191,8 @@
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-links" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
   <symbol id="i-rechts" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-unten" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
+  <symbol id="i-sortieren" viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
@@ -232,7 +238,12 @@
       <button class="klein" id="feldZurueck" aria-label="Voriges Feld"><svg class="ic"><use href="#i-links"/></svg></button>
       <select id="feldWahl" aria-label="Feld auf der Karte" autocomplete="off"></select>
       <button class="klein" id="feldWeiter" aria-label="Nächstes Feld"><svg class="ic"><use href="#i-rechts"/></svg></button>
+      <button class="klein" id="ordnen" aria-label="Felder gruppieren und sortieren" aria-expanded="false" aria-controls="ordnungBox"><svg class="ic"><use href="#i-sortieren"/></svg></button>
       <select id="feldAnsicht" aria-label="Welche Felder anzeigen" autocomplete="off"><option value="alle">Alle anzeigen</option><option value="eins">Nur dieses anzeigen</option></select>
+      <div class="zwei" id="ordnungBox" hidden>
+        <div><label for="gruppieren">Felder gruppieren nach</label><select id="gruppieren" autocomplete="off"><option value="kultur">Kultur</option><option value="quelle">Quelle</option><option value="stand">Berechnet / nicht berechnet</option><option value="">Keine Gruppen</option></select></div>
+        <div><label for="sortieren">Sortieren nach</label><select id="sortieren" autocomplete="off"><option value="reihe">Reihenfolge beim Einlesen</option><option value="name">Name</option><option value="gross">Größte zuerst</option><option value="klein">Kleinste zuerst</option></select></div>
+      </div>
     </div>
     <div id="werkzeug" hidden>
       <div class="wz-text"><b id="wzTitel"></b><span id="wzText" role="status"></span></div>
@@ -453,14 +464,14 @@
 </dialog>
 <div class="toast" id="toast"></div>
 
-<script src="js/kbs.js?v=20261228g"></script>
-<script src="js/zip.js?v=20261228g"></script>
-<script src="js/lesen.js?v=20261228g"></script>
-<script src="js/schreiben.js?v=20261228g"></script>
-<script src="js/karte.js?v=20261228g"></script>
-<script src="js/spuren.js?v=20261228g"></script>
-<script src="js/amt.js?v=20261228g"></script>
-<script src="js/tresor.js?v=20261228g"></script>
-<script src="js/app.js?v=20261228g"></script>
+<script src="js/kbs.js?v=20261228i"></script>
+<script src="js/zip.js?v=20261228i"></script>
+<script src="js/lesen.js?v=20261228i"></script>
+<script src="js/schreiben.js?v=20261228i"></script>
+<script src="js/karte.js?v=20261228i"></script>
+<script src="js/spuren.js?v=20261228i"></script>
+<script src="js/amt.js?v=20261228i"></script>
+<script src="js/tresor.js?v=20261228i"></script>
+<script src="js/app.js?v=20261228i"></script>
 </body>
 </html>
