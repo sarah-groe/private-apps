@@ -127,42 +127,71 @@ gruppe("Aufräumen (aufraeumKandidaten)", t => {
   t.gleich(r.nurAutor, ["a"], "nur Autor:innen: nur das Buch mit „Kiefer,Lena“");
 });
 
-// Helfer (claude-helfer/index.html): läuft sonst nur in Claude, hier mit einer simulierten Claude-Antwort
-gruppe("Helfer: Bücher erkennen (Prompt, Auswertung, Anzeige)", async t => {
-  const antwort = [{title: "Hot & Cold", subtitle: "Roman", author: "Lena Kiefer", series: "Westwell", seriesNo: 2, format: "kindle", status: "reading", progress: 40, pages: 400, price: 4.99, bought: "2026-11-02", preise: {print: 16, kindle: 9.99, audio: null}, tags: ["Romance"]},
-    {title: "Ohne Angaben", author: "", format: "falsch", status: null, bought: "letzte Woche", progress: 300}];
-  const w = await helferLaden(antwort);
-  w.document.querySelector("#eText").value = "Hot & Cold, Lena Kiefer, 4,99 €";
-  w.document.querySelector("#eLos").click();
-  await warte(() => w.document.querySelector("#eErgebnis .buch"));
-  const p = w.__prompt || "";
-  ["subtitle", "series", "seriesNo", "progress", "bought", "preise", "pages", "minutes", "price", "release"].forEach(f => t.wahr(p.includes(`"${f}"`), `Prompt fragt „${f}“ ab`));
-  t.wahr(p.includes("Rävholm Academy - Burned Truths: Roman - Lara Holthaus"), "Prompt enthält das Beispiel „Reihe - Titel: Roman - Autorin“");
-  t.wahr(/im Netz nach/i.test(p) && w.__opts.webSearch === true, "Nachschlagen im Netz ist an und wird mitgeschickt");
-  t.wahr(!w.document.querySelector("#eNetzWrap").hidden, "Schalter „Im Netz nachschlagen“ ist sichtbar");
+// Helfer (claude-helfer/index.html): läuft sonst nur in Claude, hier mit simulierten Claude-Antworten.
+// Schritt 1 erkennt die Bücher (eine Anfrage), Schritt 2 schlägt jedes Buch einzeln nach.
+const ERKANNT = [{title: "Hot & Cold", subtitle: "Roman", author: "Lena Kiefer", series: "Westwell", seriesNo: 2, format: "kindle", status: "reading", progress: 40, price: 4.99, bought: "2026-11-02", preise: {print: 16, kindle: null, audio: null}, tags: ["Romance"]},
+  {title: "Burned Truths", author: "Lara Holthaus", format: "falsch", status: null, bought: "letzte Woche", progress: 300}];
+const NACHGESCHLAGEN = {"Hot & Cold": {pages: 400, minutes: 0, preise: {print: 18, kindle: 9.99, audio: 19.95}, quelle: "https://www.thalia.de/beispiel"},
+  "Burned Truths": {pages: 432, preise: {print: "17,00", kindle: 12.99}, series: "Rävholm Academy", seriesNo: 2, release: "2026-03-01", quelle: "javascript:alert(1)"}};
+gruppe("Helfer: Bücher erkennen und einzeln nachschlagen", async t => {
+  const w = await helferLaden({webSearch: true});
+  await erkenne(w);
+  const c = w.__calls;
+  t.gleich(c.length, 3, "eine Erkennungs-Anfrage plus eine Anfrage pro Buch");
+  t.wahr(!c[0].o.webSearch, "Schritt 1 (Erkennen) ohne Netzsuche, damit er schnell und stabil ist");
+  t.wahr(c.slice(1).every(x => x.o.webSearch === true), "Schritt 2 sucht für jedes Buch im Netz");
+  ["subtitle", "series", "seriesNo", "progress", "bought", "preise", "pages", "minutes", "price", "release"].forEach(f => t.wahr(c[0].p.includes(`"${f}"`), `Erkennungs-Prompt fragt „${f}“ ab`));
+  t.wahr(c[0].p.includes("Rävholm Academy - Burned Truths: Roman - Lara Holthaus"), "Erkennungs-Prompt enthält das Beispiel „Reihe - Titel: Roman - Autorin“");
+  t.wahr(c[1].p.includes("Buchpreisbindung") && /Seitenzahl/.test(c[1].p), "Nachschlage-Prompt fragt Seiten und Preise mit Hinweis auf die Buchpreisbindung");
+  t.wahr(!w.document.querySelector("#eNetzWrap").hidden && w.document.querySelector("#eNetzAus").hidden, "Schalter „Im Netz nachschlagen“ sichtbar, kein Hinweis „nicht verfügbar“");
   const zeilen = [...w.document.querySelectorAll("#eErgebnis .buch")].map(x => x.textContent.replace(/\s+/g, " "));
   t.gleich(zeilen.length, 2, "beide Bücher in der Prüfliste");
-  ["Westwell · Band 2", "40 %", "400 S.", "bezahlt 4,99", "2026-11-02", "Normalpreis Buch 16,00", "Roman"].forEach(x => t.wahr(zeilen[0].includes(x), `Prüfliste zeigt „${x}“`));
-  t.wahr(!/undefined|NaN|null/.test(zeilen.join(" ")), "keine leeren Platzhalter (undefined, NaN, null)");
-  // die Datei, die der Helfer erzeugt, muss die App lesen können
+  ["Westwell · Band 2", "40 %", "400 S.", "bezahlt 4,99", "Buch 16,00", "E-Book 9,99", "Hörbuch 19,95", "Quelle"].forEach(x => t.wahr(zeilen[0].includes(x), `Buch 1 zeigt „${x}“`));
+  ["Rävholm Academy · Band 2", "432 S.", "Buch 17,00", "E-Book 12,99", "erscheint 2026-03-01"].forEach(x => t.wahr(zeilen[1].includes(x), `Buch 2 zeigt „${x}“`));
+  t.wahr(!/undefined|NaN|null|geschätzt/.test(zeilen.join(" ")), "keine leeren Platzhalter, nichts als geschätzt markiert");
+  t.gleich([...w.document.querySelectorAll("#eErgebnis a")].map(a => a.getAttribute("href")), ["https://www.thalia.de/beispiel"], "nur https-Quellen werden verlinkt");
+  t.wahr(/erkannt und ergänzt/.test(w.document.querySelector("#eStatus").textContent), "Status meldet: erkannt und ergänzt");
   let datei = null; try { datei = JSON.parse(w.document.querySelector("#eOut").value); } catch(e){}
   t.wahr(!!datei, "Helfer liefert die Import-Datei");
   if (datei) {
-    const b = datei.buecher[0];
-    t.gleich([b.series, b.seriesNo, b.progress, b.bought, b.preise], ["Westwell", 2, 40, "2026-11-02", {print: 16, kindle: 9.99}], "Datei enthält Reihe, Band, Fortschritt, Kaufdatum, Vergleichspreise");
-    const imp = t.app(`helferListe(${JSON.stringify(datei)}).map(p => { const b = makeBook(p, "print"); return [b.title, b.series, b.seriesNo, b.pos, b.price, b.bought]; })`);
-    t.gleich(imp[0], ["Hot & Cold", "Westwell", 2, 160, 4.99, "2026-11-02"], "App übernimmt die Helfer-Datei vollständig");
-    t.gleich([datei.buecher[1].bought, datei.buecher[1].progress, datei.buecher[1].format], ["", 100, null], "unsaubere Angaben werden bereinigt");
+    const [b1, b2] = datei.buecher;
+    t.gleich([b1.pages, b1.preise, b1.price], [400, {print: 16, kindle: 9.99, audio: 19.95}, 4.99], "Preis aus dem Text hat Vorrang, fehlende Preise aus dem Netz");
+    t.gleich([b2.pages, b2.series, b2.seriesNo, b2.bought, b2.progress, b2.format], [432, "Rävholm Academy", 2, "", 100, null], "Buch 2 ergänzt, unsaubere Angaben bereinigt");
+    const imp = t.app(`helferListe(${JSON.stringify(datei)}).map(p => { const b = makeBook(p, "print"); return [b.title, b.series, b.seriesNo, b.total, b.pos, b.price, b.preise]; })`);
+    t.gleich(imp[0], ["Hot & Cold", "Westwell", 2, 400, 160, 4.99, {print: 16, kindle: 9.99, audio: 19.95}], "App übernimmt Seiten, Fortschritt, Preis und Vergleichspreise");
   }
 });
-const warte = (fn, ms = 4000) => new Promise((res, rej) => { const t0 = Date.now(); const tick = () => { let v; try { v = fn(); } catch(e){} if (v) res(v); else if (Date.now() - t0 > ms) rej(new Error("Zeitüberschreitung")); else setTimeout(tick, 50); }; tick(); });
-async function helferLaden(antwort){
+gruppe("Helfer: ohne Netzsuche und bei Fehlern", async t => {
+  const w = await helferLaden({webSearch: false, geschaetzt: true});
+  await erkenne(w);
+  t.wahr(w.document.querySelector("#eNetzWrap").hidden && !w.document.querySelector("#eNetzAus").hidden, "ohne Netzsuche: Hinweis statt Schalter");
+  t.wahr(w.__calls.slice(1).every(x => !x.o.webSearch) && w.__calls.length === 3, "trotzdem eine Anfrage pro Buch, ohne Netzsuche");
+  t.wahr(w.__calls[1].p.includes("nicht im Netz suchen"), "Prompt sagt Claude, dass es nicht suchen kann");
+  t.wahr(w.document.querySelector("#eErgebnis .buch").textContent.includes("geschätzt"), "Angaben aus dem Wissen sind als geschätzt markiert");
+  const w2 = await helferLaden({webSearch: true, fehler: "rate_limited"});
+  await erkenne(w2);
+  t.wahr(/zu viele Anfragen/i.test(w2.document.querySelector("#eStatus").textContent), "zu viele Anfragen: verständliche Meldung, Abbruch");
+  t.wahr(!!w2.document.querySelector("#eNochmal"), "Knopf „nochmal nachschlagen“ für die fehlenden Bücher");
+  t.gleich(w2.document.querySelectorAll("#eErgebnis .buch").length, 2, "erkannte Bücher bleiben in der Liste");
+});
+const warte = (fn, ms = 6000) => new Promise((res, rej) => { const t0 = Date.now(); const tick = () => { let v; try { v = fn(); } catch(e){} if (v) res(v); else if (Date.now() - t0 > ms) rej(new Error("Zeitüberschreitung")); else setTimeout(tick, 50); }; tick(); });
+async function erkenne(w){
+  w.document.querySelector("#eText").value = "Hot & Cold, Lena Kiefer, 4,99 €\nRävholm Academy - Burned Truths: Roman - Lara Holthaus";
+  w.document.querySelector("#eLos").click();
+  await warte(() => !w.document.querySelector("#eLos").disabled && w.__calls.length > 1);
+}
+async function helferLaden(o){
   let html = await (await fetch("claude-helfer/index.html", {cache: "no-store"})).text();
-  const mock = `<script>window.__prompt = ""; window.claude = {use: async n => n === "sample" ? {limits: async () => ({images: false, webSearch: true}), json: async (p, o) => { window.__prompt = p; window.__opts = o || {}; return ${JSON.stringify(antwort)}; }} : null};<\/script>`;
+  const mock = `<script>window.__calls = []; window.claude = {use: async n => n === "sample" ? {limits: async () => ({images: false, webSearch: ${!!o.webSearch}}),
+    json: async (p, opt) => { window.__calls.push({p, o: opt || {}}); await new Promise(r => setTimeout(r, 10));
+      if (!p.startsWith("Ergänze Angaben")) return ${JSON.stringify(ERKANNT)};
+      ${o.fehler ? `throw {code: ${JSON.stringify(o.fehler)}};` : ""}
+      const t = (p.match(/Titel: (.*)/) || [])[1]; const r = ${JSON.stringify(NACHGESCHLAGEN)}[t] || {}; return ${o.geschaetzt ? "{...r, quelle: null, geschaetzt: true}" : "r"}; }} : null};<\/script>`;
   html = html.replace("<head>", `<head><base href="claude-helfer/">${mock}`);
   const f = document.createElement("iframe"); f.srcdoc = html; document.body.appendChild(f);
   await new Promise(r => f.onload = r);
-  await warte(() => f.contentWindow.document.querySelector("#eLos"));
+  await warte(() => f.contentWindow.document.querySelector("#eLos") && f.contentWindow.__calls);
+  await new Promise(r => setTimeout(r, 100)); // limits() abwarten
   return f.contentWindow;
 }
 

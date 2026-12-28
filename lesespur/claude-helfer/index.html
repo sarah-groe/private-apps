@@ -82,7 +82,8 @@ label.dateiwahl input{position:absolute;inset:0;opacity:0;cursor:pointer}
         <option value="audio">Meist Hörbücher</option>
       </select>
     </div>
-    <label class="row muted" id="eNetzWrap" hidden style="gap:6px;margin:4px 0 8px"><input type="checkbox" id="eNetz" checked style="width:20px;height:20px"> Im Netz nachschlagen: Reihe, Band, Seiten, Dauer, Erscheinungsdatum und aktuelle Preise (genauer, dauert länger)</label>
+    <label class="row muted" id="eNetzWrap" hidden style="gap:6px;margin:4px 0 8px"><input type="checkbox" id="eNetz" checked style="width:20px;height:20px"> Im Netz nachschlagen: Seiten, Preise, Reihe, Band, Dauer und Erscheinungsdatum für jedes Buch einzeln (genauer, dauert länger)</label>
+    <div class="muted" id="eNetzAus" hidden style="margin:4px 0 8px">Nachschlagen im Netz ist hier nicht verfügbar. Seiten und Preise ergänzt Claude dann nur aus seinem Wissen; geschätzte Angaben sind markiert, bitte prüfen.</div>
     <div class="row"><button type="button" class="haupt" id="eLos"><svg class="sym"><use href="#i-spark"/></svg>Mit Claude erkennen</button><button type="button" id="eStop" hidden>Abbrechen</button></div>
     <div id="eStatus" class="status" hidden></div>
     <div id="eErgebnis"></div>
@@ -148,7 +149,7 @@ let sample = null, downloads = null, bilder = false, netz = false;
   try { downloads = window.claude?.use ? await window.claude.use("downloads") : null; } catch(e){ downloads = null; }
   if (!sample) { $("#ohneClaude").hidden = false; $("#wClaude").checked = false; $("#wClaude").disabled = true; return; }
   let lim = null; try { lim = await sample.limits(); } catch(e){ lim = null; }
-  bilder = !!lim?.images; netz = !!lim?.webSearch; $("#eNetzWrap").hidden = !netz;
+  bilder = !!lim?.images; netz = !!lim?.webSearch; $("#eNetzWrap").hidden = !netz; $("#eNetzAus").hidden = netz;
   if (bilder) { $("#bildHinweis").hidden = false; $("#eDatei").accept += ",image/png,image/jpeg,image/webp,image/gif"; }
 })();
 
@@ -222,12 +223,11 @@ $("#eLos").onclick = async () => {
   } catch(e){ status($("#eStatus"), e.meldung || "Die Datei ließ sich nicht lesen.", true); return; }
   ctl = new AbortController();
   $("#eLos").disabled = true; $("#eStop").hidden = false;
-  status($("#eStatus"), netz && $("#eNetz").checked ? "Claude liest und schlägt im Netz nach … (kann ein paar Minuten dauern)" : "Claude liest … (dauert meist unter einer Minute)");
+  status($("#eStatus"), "Schritt 1 von 2: Claude erkennt die Bücher … (meist unter einer Minute)");
   try {
-    const imNetz = netz && $("#eNetz").checked;
-    const opts = {signal: ctl.signal, ...(imNetz ? {webSearch: true} : {})};
+    const opts = {signal: ctl.signal};
     if (bild) opts.images = [bild];
-    const arr = await sample.json(prompt(text || "(siehe Bild)", fmt, imNetz), opts);
+    const arr = await sample.json(prompt(text || "(siehe Bild)", fmt, false), opts);
     erkannt = (Array.isArray(arr) ? arr : []).filter(x => x && typeof x.title === "string" && x.title.trim()).map(x => ({
       title: x.title.trim().slice(0, 200), author: String(x.author || "").trim().slice(0, 200),
       format: FORMATE[x.format] ? x.format : (fmt || null), status: STATUS[x.status] ? x.status : (datum(x.end) ? "done" : datum(x.start) ? "reading" : "want"),
@@ -236,19 +236,76 @@ $("#eLos").onclick = async () => {
       price: Number(x.price) > 0 ? Math.round(x.price * 100) / 100 : 0, release: datum(x.release), tags: tags(x.tags),
       subtitle: String(x.subtitle || "").trim().slice(0, 300), series: String(x.series || "").trim().slice(0, 120), seriesNo: Number(x.seriesNo) > 0 ? Number(x.seriesNo) : 0,
       bought: datum(x.bought), progress: Number(x.progress) > 0 ? Math.min(100, Math.round(Number(x.progress))) : 0,
-      preise: (pr => { const o = {}; if (pr && typeof pr === "object") ["print","kindle","audio"].forEach(k => { const v = Number(pr[k]); if (v > 0 && v < 1000) o[k] = Math.round(v * 100) / 100; }); return Object.keys(o).length ? o : undefined; })(x.preise) }));
-    status($("#eStatus"), erkannt.length ? `${erkannt.length} ${erkannt.length === 1 ? "Buch" : "Bücher"} erkannt. Bitte prüfen.` : "Kein Buch gefunden.", !erkannt.length);
+      preise: preiseAus(x.preise) }));
+    if (!erkannt.length) status($("#eStatus"), "Kein Buch gefunden.", true);
     zeigeErkannt();
+    if (erkannt.length) { laeuft = true; try { await ergaenzeAlle(false); } finally { laeuft = false; zeigeErkannt(); } }
   } catch(e){ status($("#eStatus"), fehlerText(e), true); }
   $("#eLos").disabled = false; $("#eStop").hidden = true;
 };
 $("#eStop").onclick = () => ctl?.abort();
+let laeuft = false; const ctlLaeuft = () => laeuft;
+const preiseAus = pr => { const o = {}; if (pr && typeof pr === "object") ["print","kindle","audio"].forEach(k => { const v = Number(String(pr[k] ?? "").replace(",", ".")); if (v > 0 && v < 1000) o[k] = Math.round(v * 100) / 100; }); return Object.keys(o).length ? o : undefined; };
+const fehlt = b => !b.pages || !b.preise || !b.series && !b.ergaenzt;
+/* Schritt 2: jedes Buch einzeln nachschlagen (eine kleine Anfrage pro Buch sucht zuverlässiger als eine große für alle) */
+function ergaenzPrompt(b, imNetz){
+  return `Ergänze Angaben zu genau diesem Buch, deutsche Ausgabe:
+Titel: ${b.title}${b.subtitle ? "\nUntertitel: " + b.subtitle : ""}
+Autor:in: ${b.author || "unbekannt"}${b.series ? "\nReihe: " + b.series + (b.seriesNo ? ", Band " + b.seriesNo : "") : ""}
+${imNetz ? `Suche im Netz, z. B. auf thalia.de, hugendubel.de, amazon.de oder der Verlagsseite. In Deutschland gilt die Buchpreisbindung: der Preis eines Buches ist bei allen Händlern gleich, eine verlässliche Quelle reicht.` : `Du kannst nicht im Netz suchen. Antworte aus deinem Wissen und setze "geschaetzt": true, wenn Seiten oder Preise nicht sicher sind.`}
+Antworte nur mit einem JSON-Objekt:
+{"pages": Seitenzahl der deutschen Printausgabe (Taschenbuch/Paperback, sonst gebundene Ausgabe) | null,
+ "minutes": Dauer des deutschen Hörbuchs (ungekürzt) in Minuten | null,
+ "preise": {"print": aktueller Preis der Printausgabe in Euro | null, "kindle": E-Book-Preis in Euro | null, "audio": Hörbuch-Download in Euro | null},
+ "series": Reihe | null, "seriesNo": Band-Nummer | null, "subtitle": echter Untertitel | null, "author": "Vorname Nachname" | null,
+ "release": Erscheinungsdatum der deutschen Ausgabe "YYYY-MM-DD" | null, "quelle": "https://…" (Seite, auf der Seiten und Preis stehen) | null, "geschaetzt": true | false}
+Nichts erfinden. Unbekanntes ist null.`;
+}
+function uebernimm(b, r, imNetz){
+  if (!r || typeof r !== "object") return;
+  const n = v => Number(v) > 0 ? Math.round(Number(v)) : 0, txt = (v, max) => typeof v === "string" ? v.trim().slice(0, max) : "";
+  if (!b.pages && n(r.pages) < 5000) b.pages = n(r.pages);
+  if (!b.minutes && n(r.minutes) < 10000) b.minutes = n(r.minutes);
+  const pr = preiseAus(r.preise); if (pr) b.preise = {...pr, ...(b.preise || {})}; // Preise aus dem Text haben Vorrang
+  if (!b.series && txt(r.series, 120)) { b.series = txt(r.series, 120); if (Number(r.seriesNo) > 0) b.seriesNo = Number(r.seriesNo); }
+  else if (b.series && !b.seriesNo && Number(r.seriesNo) > 0) b.seriesNo = Number(r.seriesNo);
+  if (!b.subtitle && txt(r.subtitle, 300)) b.subtitle = txt(r.subtitle, 300);
+  if (!b.author && txt(r.author, 200)) b.author = txt(r.author, 200);
+  if (!b.release && datum(r.release)) b.release = datum(r.release);
+  if (/^https:\/\//.test(r.quelle || "")) b.quelle = String(r.quelle).slice(0, 300);
+  b.geschaetzt = !imNetz || !!r.geschaetzt;
+  b.ergaenzt = true;
+}
+async function ergaenzeAlle(nurFehlende){
+  const imNetz = netz && $("#eNetz").checked;
+  const liste = erkannt.filter(b => nurFehlende ? fehlt(b) : !b.ergaenzt);
+  if (!liste.length) { status($("#eStatus"), `${erkannt.length} ${erkannt.length === 1 ? "Buch" : "Bücher"} erkannt. Bitte prüfen.`); return; }
+  let fertig = 0, fehler = 0, stop = null, i = 0;
+  const melde = () => status($("#eStatus"), `Schritt 2 von 2: ${imNetz ? "schlage im Netz nach" : "ergänze aus Claudes Wissen"} … ${fertig} von ${liste.length}`);
+  melde();
+  const arbeiter = async () => {
+    while (i < liste.length && !stop && !ctl?.signal.aborted) {
+      const b = liste[i++];
+      try { uebernimm(b, await sample.json(ergaenzPrompt(b, imNetz), {signal: ctl?.signal, ...(imNetz ? {webSearch: true} : {})}), imNetz); }
+      catch(e){ if (e?.code === "rate_limited" || e?.code === "not_granted" || e?.name === "AbortError" || e?.code === "cancelled") stop = e; else fehler++; }
+      fertig++; melde(); zeigeErkannt();
+    }
+  };
+  await Promise.all([arbeiter(), arbeiter(), arbeiter()]);
+  const offen = erkannt.filter(fehlt).length;
+  if (stop) status($("#eStatus"), fehlerText(stop) + " Was schon ergänzt ist, bleibt.", true);
+  else status($("#eStatus"), `${erkannt.length} ${erkannt.length === 1 ? "Buch" : "Bücher"} erkannt und ergänzt.${offen ? ` Bei ${offen} fehlen noch Seiten oder Preise.` : ""}${fehler ? ` ${fehler} Anfrage(n) ohne Antwort.` : ""} Bitte prüfen.`);
+  zeigeErkannt();
+}
 function zeigeErkannt(){
   if (!erkannt.length) { $("#eErgebnis").innerHTML = ""; return; }
-  $("#eErgebnis").innerHTML = `<div class="ergebnis"><div class="liste">${erkannt.map((b, i) => `<label class="buch"><input type="checkbox" data-e="${i}" checked><span><b>${esc(b.title)}</b>${b.author ? " · " + esc(b.author) : ""}${b.subtitle ? `<small>${esc(b.subtitle)}</small>` : ""}
-    <small>${b.series ? esc(b.series) + (b.seriesNo ? " · Band " + esc(String(b.seriesNo)) : "") + " · " : ""}${esc(FORMATE[b.format] || "Format offen")} · ${esc(STATUS[b.status])}${b.progress && b.status !== "done" ? " · " + b.progress + " %" : ""}${b.pages ? " · " + b.pages + " S." : ""}${b.minutes ? " · " + Math.floor(b.minutes / 60) + ":" + String(b.minutes % 60).padStart(2, "0") + " h" : ""}${b.price ? " · bezahlt " + eur(b.price) : ""}${b.bought ? " am " + esc(b.bought) : ""}${b.preise ? " · Normalpreis " + Object.entries(b.preise).map(([k, v]) => ({print: "Buch", kindle: "E-Book", audio: "Hörbuch"})[k] + " " + eur(v)).join(", ") : ""}${b.start ? " · begonnen " + esc(b.start) : ""}${b.end ? " · beendet " + esc(b.end) : ""}${b.release ? " · erscheint " + esc(b.release) : ""}${b.rating ? " · " + b.rating + " von 5" : ""}</small>
+  const ab = new Set([...document.querySelectorAll("#eErgebnis [data-e]")].filter(x => !x.checked).map(x => Number(x.dataset.e))); // abgewählte bleiben abgewählt
+  $("#eErgebnis").innerHTML = `<div class="ergebnis"><div class="liste">${erkannt.map((b, i) => `<label class="buch"><input type="checkbox" data-e="${i}" ${ab.has(i) ? "" : "checked"}><span><b>${esc(b.title)}</b>${b.author ? " · " + esc(b.author) : ""}${b.subtitle ? `<small>${esc(b.subtitle)}</small>` : ""}
+    <small>${b.series ? esc(b.series) + (b.seriesNo ? " · Band " + esc(String(b.seriesNo)) : "") + " · " : ""}${esc(FORMATE[b.format] || "Format offen")} · ${esc(STATUS[b.status])}${b.progress && b.status !== "done" ? " · " + b.progress + " %" : ""}${b.pages ? " · " + b.pages + " S." : ""}${b.minutes ? " · " + Math.floor(b.minutes / 60) + ":" + String(b.minutes % 60).padStart(2, "0") + " h" : ""}${b.price ? " · bezahlt " + eur(b.price) : ""}${b.bought ? " am " + esc(b.bought) : ""}${b.preise ? " · Normalpreis " + Object.entries(b.preise).map(([k, v]) => ({print: "Buch", kindle: "E-Book", audio: "Hörbuch"})[k] + " " + eur(v)).join(", ") : ""}${b.start ? " · begonnen " + esc(b.start) : ""}${b.end ? " · beendet " + esc(b.end) : ""}${b.release ? " · erscheint " + esc(b.release) : ""}${b.rating ? " · " + b.rating + " von 5" : ""}${b.ergaenzt && b.geschaetzt && (b.pages || b.preise) ? " · Seiten/Preise geschätzt" : ""}${b.quelle ? ` · <a href="${esc(b.quelle)}" target="_blank" rel="noopener">Quelle</a>` : ""}</small>
     ${b.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}</span></label>`).join("")}</div>
+    ${erkannt.some(fehlt) && !ctlLaeuft() ? `<div class="row"><button type="button" id="eNochmal"><svg class="sym"><use href="#i-spark"/></svg>Fehlende Seiten und Preise nochmal nachschlagen (${erkannt.filter(fehlt).length})</button></div>` : ""}
     ${ausgabe("e")}</div>`;
+  const n = $("#eNochmal"); if (n) n.onclick = async () => { ctl = new AbortController(); $("#eStop").hidden = false; laeuft = true; erkannt.filter(fehlt).forEach(b => { b.ergaenzt = false; }); zeigeErkannt(); await ergaenzeAlle(true); laeuft = false; $("#eStop").hidden = true; zeigeErkannt(); };
   verbinde("e", () => ({art: "buecher", buecher: erkannt.filter((_, i) => $(`[data-e="${i}"]`)?.checked)}));
 }
 
