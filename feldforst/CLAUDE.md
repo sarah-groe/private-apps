@@ -9,6 +9,8 @@ Lokale App zum Umwandeln und Zusammenführen von Agrar- und Forst-Geodaten. Es g
 - `js/lesen.js` – `LESEN.lesen(files, {kbs})` → `{ebenen, fehler}`. Formate: ISO-XML, Shape, GeoJSON, KML/KMZ, GPX, GML, StanForD 2010 HPR, ELDAT/allgemeines XML, CSV.
 - `js/schreiben.js` – `SCHREIBEN`: geojson, csv, shape, isoxml, antragPruefen.
 - `js/karte.js` – `KARTE`: eigene Karte auf Canvas mit Kacheln (BKG TopPlusOpen als Standard, OSM, Esri-Luftbild, ohne), Ziehen, Pinch, Mausrad, Antippen.
+- `js/tresor.js` – `TRESOR`: Passwortschutz (Web Crypto).
+- `tests.html` – Testseite. Lädt `index.html?test` mit eigener Datenbank „feldforst-test“. Bei jeder Änderung ergänzen, vor dem Commit müssen alle Tests grün sein.
 - `js/app.js` – Oberfläche, gemeinsames Datenformat, Speichern, Export/Import. `window.FF` nur zum Testen.
 
 ## Entscheidungen (mit Sarah geklärt, Dezember 2026)
@@ -18,6 +20,16 @@ Lokale App zum Umwandeln und Zusammenführen von Agrar- und Forst-Geodaten. Es g
 - **Antragsformate:** Die Länder-Antragsprogramme (z. B. DIANAweb Sachsen, ELAN NRW, Agrarantrag Brandenburg) lesen „eigene Geometrien“ als Shape-ZIP (.shp, .shx, .dbf, .prj) ein, in ETRS89/UTM 32N (EPSG 25832) oder 33N (25833). DIANAweb: höchstens 500 Geometrien, 1.500 Stützpunkte je Geometrie. Darum Ziel „Shape für den Agrarantrag“: nur Flächen, Grundfelder (name, flaeche_ha, kultur, art), Prüfhinweise. Bayern nutzt im KULAP-Antrag teils GeoPackage, das ist (noch) nicht eingebaut, weil es SQLite bräuchte.
 - **Forst-Formate:** Sarah wusste noch nicht, welche genau. StanForD 2010 HPR ist nach dem Standard eingebaut. ELDAT läuft über die allgemeine XML-Erkennung (Elemente mit lat/lon bzw. Rechtswert/Hochwert, „polter“ im Namen → Art Polter). Mit echten Beispieldateien verfeinern.
 - Testdaten nie in den App-Ordner; selbst erzeugte liegen nur im Scratchpad.
+
+## Passwortschutz (freiwillig)
+- PBKDF2-SHA-256 (600.000 Runden) → AES-256-GCM. Jedes Speichern nutzt einen neuen IV. Das Passwort wird nirgends gespeichert, Zurücksetzen ist nicht möglich.
+- Verschlüsselt: Arbeitsstand in IndexedDB und Export (JSON). Unverschlüsselt bleiben Ausgaben (Shape, ISO-XML, GeoJSON, CSV) und die CSV-Übersicht.
+- Paket: `{format:"feldforst-verschluesselt", version:1, verfahren, runden, salz, iv, daten}` (Base64). Das Salz ist zugleich die Kennung des Schutzes.
+- `DB.setzen` schreibt nur, wenn der gespeicherte Stand dieselbe Kennung hat. So überschreibt ein zweiter Tab nie Verschlüsseltes mit Klartext. Andere Tabs laden bei einer Änderung neu (BroadcastChannel).
+- Sperren = speichern und Seite neu laden. Automatisch nach 15 Minuten ohne Bedienung.
+- Solange `geladen` false ist (gesperrt oder Ladefehler), wird nichts eingelesen oder gespeichert.
+- Web Crypto braucht https oder localhost, bei file:// je nach Browser. Fehlt es, ist der Schutz deaktiviert und die App sagt es.
+- Schützt nicht den Programmcode (öffentlich) und nicht vor jemandem, der die entsperrte App vor sich hat.
 
 ## Gemeinsames Datenformat
 Intern GeoJSON in WGS84. Ebene: `{id, name, quelle, format, art, farbe, sichtbar, ausgewaehlt, farbeNach, features}`.
