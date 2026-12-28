@@ -41,10 +41,9 @@ const gespeichert = () => w.FFTEST.DB.holen('daten');
 const RING = [[9, 48.5], [9.003, 48.5], [9.003, 48.502], [9, 48.502], [9, 48.5]];
 const LOCH = [[9.001, 48.501], [9.001, 48.5012], [9.0012, 48.5012], [9.0012, 48.501], [9.001, 48.501]];
 const beispiel = name => ({ format: 'feldforst', version: 1, ebenen: [{ id: 'e1', name: name || 'Geheimer Schlag', quelle: 'test', format: 'Test', art: 'schlag', farbe: '#2f6b3a', sichtbar: true, ausgewaehlt: true, features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [RING] }, properties: { name: 'Müllers Acker', art: 'schlag', flaeche_ha: 4.93 } }] }] });
-async function dialog(werte) {
+async function dialog(pw) {
   await bis(() => el('pwDialog').open, 'Passwort-Dialog öffnet');
-  for (const [k, v] of Object.entries(werte)) el(k).value = v;
-  el('pwForm').requestSubmit();
+  el('pwAlt').value = pw; el('pwForm').requestSubmit();
   await bis(() => !el('pwOk').disabled, 'Dialog prüft');
 }
 async function entsperren(pw) { el('sperrePw').value = pw; el('sperreForm').requestSubmit(); await bis(() => !el('sperreOk').disabled, 'Entsperren prüft'); }
@@ -66,85 +65,50 @@ gruppe('Verschlüsselung (TRESOR)', async t => {
   t.wahr((await T.entschluesseln(await T.verschluesseln(gross, z), z)).x === gross.x, 'großer Stand (6 MB) hin und zurück');
 });
 
-gruppe('Einschalten, sperren, öffnen', async t => {
+const importieren = j => { const dt = new w.DataTransfer(); dt.items.add(new w.File([JSON.stringify(j)], 's.json')); el('importDatei').files = dt.files; el('importDatei').dispatchEvent(new w.Event('change')); };
+
+gruppe('Speichern, Export und Import ohne Passwort', async t => {
   await appStarten();
+  t.wahr(el('sperre').hidden && !el('pwEinrichten'), 'App startet ohne Passwort, kein Knopf zum Einrichten');
   w.FFTEST.setzeDaten(beispiel()); await w.FFTEST.sofortSpeichern();
-  t.gleich((await gespeichert()).ebenen[0].name, 'Geheimer Schlag', 'ohne Passwort wird wie bisher gespeichert');
-  el('pwEinrichten').click();
-  await dialog({ pwNeu: 'kurz', pwNeu2: 'kurz' });
-  t.wahr(el('pwDialog').open && /mindestens 8/.test(el('pwFehler').textContent), 'zu kurzes Passwort wird abgelehnt');
-  await dialog({ pwNeu: 'Weizen-2027', pwNeu2: 'Weizen-2028' });
-  t.wahr(el('pwDialog').open && /nicht gleich/.test(el('pwFehler').textContent), 'ungleiche Wiederholung wird abgelehnt');
-  await dialog({ pwNeu: 'Weizen-2027', pwNeu2: 'Weizen-2027' });
-  t.wahr(!el('pwDialog').open && !el('pwSperren').hidden && el('pwEinrichten').hidden, 'Schutz ist an, Knöpfe wechseln');
-  const g = JSON.stringify(await gespeichert());
-  t.wahr(g.includes('feldforst-verschluesselt') && !/Geheimer|Acker|48\.5/.test(g), 'gespeicherter Stand enthält keinen Klartext');
-  w.FF.daten().ebenen[0].name = 'Letzte Änderung';
-  await neuLaden(() => el('pwSperren').click());
-  t.wahr(!el('sperre').hidden && w.FF.daten().ebenen.length === 0, 'nach dem Sperren sind keine Daten geladen');
-  t.wahr(w.document.querySelector('main').inert && w.getComputedStyle(w.document.querySelector('main')).visibility === 'hidden', 'Oberfläche ist verdeckt und nicht bedienbar');
-  await w.FF.einlesen([new w.File(['{"type":"FeatureCollection","features":[]}'], 'x.geojson')]);
-  t.wahr(w.TRESOR.istVerschluesselt(await gespeichert()), 'Einlesen im gesperrten Zustand überschreibt nichts');
-  await entsperren('falsch-falsch');
-  t.wahr(!el('sperre').hidden && /stimmt nicht/.test(el('sperreFehler').textContent), 'falsches Passwort bleibt gesperrt');
-  await entsperren('Weizen-2027');
-  t.wahr(el('sperre').hidden && !w.document.querySelector('main').inert, 'richtiges Passwort öffnet');
-  t.gleich(w.FF.daten().ebenen[0].name, 'Letzte Änderung', 'Änderung kurz vor dem Sperren ist gespeichert');
-  t.gleich(el('sperrePw').value, '', 'Passwortfeld wird geleert');
+  await neuLaden(() => w.location.reload());
+  t.gleich(w.FF.daten().ebenen[0].name, 'Geheimer Schlag', 'Stand ist nach dem Neuladen da');
+  const ex = JSON.parse(JSON.stringify(w.FFTEST.stand())); ex.ebenen[0].name = 'Aus Sicherung'; ex.ebenen[0].farbe = '"><b>'; importieren(ex);
+  await bis(() => w.FF.daten().ebenen[0].name === 'Aus Sicherung', 'Import');
+  t.gleich(w.FF.daten().ebenen[0].farbe, '#2f6b3a', 'Sicherung kommt zurück, ungültige Farbe wird ersetzt');
 });
 
-gruppe('Automatisch sperren', async t => {
-  w.FFTEST.setzeAktivitaet(Date.now() - 14 * 60000); w.FFTEST.pruefeAktivitaet(); await warte(300);
-  t.wahr(el('sperre').hidden, 'nach 14 Minuten noch offen');
-  await neuLaden(() => { w.FFTEST.setzeAktivitaet(Date.now() - 16 * 60000); w.FFTEST.pruefeAktivitaet(); });
-  t.wahr(!el('sperre').hidden, 'nach 16 Minuten gesperrt');
-  await entsperren('Weizen-2027');
-});
-
-gruppe('Export und Import', async t => {
-  const p = JSON.parse(JSON.stringify(await w.FFTEST.exportPaket()));
-  t.wahr(w.TRESOR.istVerschluesselt(p) && !JSON.stringify(p).includes('Acker'), 'Export ist verschlüsselt');
-  const importieren = j => { const dt = new w.DataTransfer(); dt.items.add(new w.File([JSON.stringify(j)], 's.json')); el('importDatei').files = dt.files; el('importDatei').dispatchEvent(new w.Event('change')); };
-  w.FF.daten().ebenen[0].name = 'anders'; importieren(p);
-  await bis(() => w.FF.daten().ebenen[0].name === 'Letzte Änderung', 'Import');
-  t.wahr(!el('pwDialog').open, 'eigene Sicherung öffnet ohne Nachfrage');
-  const fremd = await w.TRESOR.verschluesseln(beispiel('Vom anderen Gerät'), await w.TRESOR.neuerZugang('Anderes-Passwort'));
-  importieren(fremd);
-  await dialog({ pwAlt: 'Weizen-2027' });
-  t.wahr(el('pwDialog').open && /stimmt nicht/.test(el('pwFehler').textContent), 'fremde Sicherung: falsches Passwort abgelehnt');
-  await dialog({ pwAlt: 'Anderes-Passwort' });
-  await bis(() => w.FF.daten().ebenen[0].name === 'Vom anderen Gerät', 'fremder Import');
-  t.wahr(true, 'fremde Sicherung öffnet mit ihrem Passwort');
-  const alt = beispiel('Alte Sicherung'); alt.ebenen[0].farbe = '"><b>'; importieren(alt);
-  await bis(() => w.FF.daten().ebenen[0].name === 'Alte Sicherung', 'unverschlüsselter Import');
-  t.gleich(w.FF.daten().ebenen[0].farbe, '#2f6b3a', 'unverschlüsselte Sicherung geht weiter, ungültige Farbe wird ersetzt');
+gruppe('Früher verschlüsselten Stand öffnen', async t => {
+  const verschluesselt = async (name, pw) => w.TRESOR.verschluesseln(beispiel(name), await w.TRESOR.neuerZugang(pw));
   await w.FFTEST.sofortSpeichern();
-  t.wahr(w.TRESOR.istVerschluesselt(await gespeichert()), 'nach dem Import wird weiter verschlüsselt gespeichert');
-});
-
-gruppe('Zweiter Tab überschreibt nichts', async t => {
-  const vorher = JSON.stringify(await gespeichert());
-  t.wahr(/anderen Tab/.test(await wirft(() => w.FFTEST.DB.setzen('daten', beispiel(), ''))), 'Klartext über verschlüsselten Stand wird abgelehnt');
-  t.gleich(JSON.stringify(await gespeichert()) === vorher, true, 'verschlüsselter Stand ist unverändert');
-});
-
-gruppe('Ändern, ausschalten, vergessen', async t => {
-  el('pwAendern').click();
-  await dialog({ pwAlt: 'falsch-falsch', pwNeu: 'Gerste-2028', pwNeu2: 'Gerste-2028' });
-  t.wahr(el('pwDialog').open && /stimmt nicht/.test(el('pwFehler').textContent), 'Ändern braucht das bisherige Passwort');
-  await dialog({ pwAlt: 'Weizen-2027', pwNeu: 'Gerste-2028', pwNeu2: 'Gerste-2028' });
-  const p = await gespeichert();
-  t.wahr(await wirft(() => w.TRESOR.oeffnen(p, 'Weizen-2027')), 'altes Passwort gilt nicht mehr');
-  t.gleich((await w.TRESOR.oeffnen(p, 'Gerste-2028')).inhalt.ebenen[0].name, 'Alte Sicherung', 'neues Passwort gilt, Daten sind erhalten');
-  el('pwAus').click(); await bis(() => el('pwDialog').open, 'Dialog'); el('pwAbbrechen').click(); await warte(50);
-  t.wahr(!!w.FFTEST.zugang(), 'Abbrechen lässt den Schutz an');
-  el('pwAus').click(); await dialog({ pwAlt: 'Gerste-2028' });
-  t.gleich((await gespeichert()).ebenen[0].name, 'Alte Sicherung', 'ausgeschaltet: Stand ist wieder lesbar gespeichert');
-  t.wahr(!el('pwEinrichten').hidden && el('pwSperren').hidden, 'Knöpfe wechseln zurück');
-  el('pwEinrichten').click(); await dialog({ pwNeu: 'Vergessen-1', pwNeu2: 'Vergessen-1' });
-  await neuLaden(() => el('pwSperren').click());
+  await w.FFTEST.DB.setzen('daten', await verschluesselt('Alter Stand', 'Weizen-2027'), '');
+  t.wahr(/anderen Tab/.test(await wirft(() => w.FFTEST.sofortSpeichern())), 'offener Tab überschreibt verschlüsselten Stand nicht');
+  await neuLaden(() => w.location.reload());
+  t.wahr(!el('sperre').hidden && w.FF.daten().ebenen.length === 0, 'App fragt nach dem Passwort');
+  await w.FF.einlesen([new w.File(['{"type":"FeatureCollection","features":[]}'], 'x.geojson')]);
+  t.wahr(w.TRESOR.istVerschluesselt(await gespeichert()), 'Einlesen davor überschreibt nichts');
+  await entsperren('falsch-falsch');
+  t.wahr(!el('sperre').hidden && /stimmt nicht/.test(el('sperreFehler').textContent), 'falsches Passwort wird abgelehnt');
+  await entsperren('Weizen-2027');
+  t.gleich(w.FF.daten().ebenen[0].name, 'Alter Stand', 'richtiges Passwort öffnet');
+  await w.FFTEST.sofortSpeichern();
+  t.gleich((await gespeichert()).format, 'feldforst', 'danach wird ohne Passwort gespeichert');
+  await neuLaden(() => w.location.reload());
+  t.wahr(el('sperre').hidden && w.FF.daten().ebenen[0].name === 'Alter Stand', 'nächster Start fragt nicht mehr');
+  importieren(await verschluesselt('Alte Sicherung', 'Gerste-2028'));
+  await dialog('falsch-falsch');
+  t.wahr(el('pwDialog').open && /stimmt nicht/.test(el('pwFehler').textContent), 'verschlüsselte Sicherung: falsches Passwort abgelehnt');
+  await dialog('Gerste-2028');
+  await bis(() => w.FF.daten().ebenen[0].name === 'Alte Sicherung', 'Import');
+  t.wahr(!el('pwDialog').open, 'verschlüsselte Sicherung öffnet mit ihrem Passwort');
+  importieren(await verschluesselt('Nicht laden', 'Gerste-2028'));
+  await bis(() => el('pwDialog').open, 'Dialog'); el('pwAbbrechen').click(); await warte(100);
+  t.gleich(w.FF.daten().ebenen[0].name, 'Alte Sicherung', 'Abbrechen ändert nichts');
+  await w.FFTEST.sofortSpeichern();
+  await w.FFTEST.DB.setzen('daten', await verschluesselt('Verloren', 'Vergessen-1'), '');
+  await neuLaden(() => w.location.reload());
   await neuLaden(() => el('sperreVergessen').click());
-  t.wahr(el('sperre').hidden && w.FF.daten().ebenen.length === 0 && w.FFTEST.geladen(), 'Passwort vergessen: Daten gelöscht, App leer und benutzbar');
+  t.wahr(el('sperre').hidden && w.FF.daten().ebenen.length === 0 && w.FFTEST.geladen(), 'Passwort vergessen: App ist leer und benutzbar');
 });
 
 gruppe('Fläche und Formate', async t => {

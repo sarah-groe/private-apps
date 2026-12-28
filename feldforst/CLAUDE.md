@@ -9,7 +9,7 @@ Lokale App zum Umwandeln und Zusammenführen von Agrar- und Forst-Geodaten. Es g
 - `js/lesen.js` – `LESEN.lesen(files, {kbs})` → `{ebenen, fehler}`. Formate: ISO-XML, Shape, GeoJSON, KML/KMZ, GPX, GML, StanForD 2010 HPR, ELDAT/allgemeines XML, CSV.
 - `js/schreiben.js` – `SCHREIBEN`: geojson, csv, shape, isoxml, antragPruefen.
 - `js/karte.js` – `KARTE`: eigene Karte auf Canvas mit Kacheln (BKG TopPlusOpen als Standard, OSM, Esri-Luftbild, ohne), Ziehen, Pinch, Mausrad, Antippen.
-- `js/tresor.js` – `TRESOR`: Passwortschutz (Web Crypto).
+- `js/tresor.js` – `TRESOR`: Verschlüsselung (Web Crypto), nur noch zum Öffnen alter Stände.
 - `tests.html` – Testseite. Lädt `index.html?test` mit eigener Datenbank „feldforst-test“. Bei jeder Änderung ergänzen, vor dem Commit müssen alle Tests grün sein.
 - `js/app.js` – Oberfläche, gemeinsames Datenformat, Speichern, Export/Import. `window.FF` nur zum Testen.
 
@@ -21,15 +21,11 @@ Lokale App zum Umwandeln und Zusammenführen von Agrar- und Forst-Geodaten. Es g
 - **Forst-Formate:** Sarah wusste noch nicht, welche genau. StanForD 2010 HPR ist nach dem Standard eingebaut. ELDAT läuft über die allgemeine XML-Erkennung (Elemente mit lat/lon bzw. Rechtswert/Hochwert, „polter“ im Namen → Art Polter). Mit echten Beispieldateien verfeinern.
 - Testdaten nie in den App-Ordner; selbst erzeugte liegen nur im Scratchpad.
 
-## Passwortschutz (freiwillig)
-- PBKDF2-SHA-256 (600.000 Runden) → AES-256-GCM. Jedes Speichern nutzt einen neuen IV. Das Passwort wird nirgends gespeichert, Zurücksetzen ist nicht möglich.
-- Verschlüsselt: Arbeitsstand in IndexedDB und Export (JSON). Unverschlüsselt bleiben Ausgaben (Shape, ISO-XML, GeoJSON, CSV) und die CSV-Übersicht.
-- Paket: `{format:"feldforst-verschluesselt", version:1, verfahren, runden, salz, iv, daten}` (Base64). Das Salz ist zugleich die Kennung des Schutzes.
-- `DB.setzen` schreibt nur, wenn der gespeicherte Stand dieselbe Kennung hat. So überschreibt ein zweiter Tab nie Verschlüsseltes mit Klartext. Andere Tabs laden bei einer Änderung neu (BroadcastChannel).
-- Sperren = speichern und Seite neu laden. Automatisch nach 15 Minuten ohne Bedienung.
-- Solange `geladen` false ist (gesperrt oder Ladefehler), wird nichts eingelesen oder gespeichert.
-- Web Crypto braucht https oder localhost, bei file:// je nach Browser. Fehlt es, ist der Schutz deaktiviert und die App sagt es.
-- Schützt nicht den Programmcode (öffentlich) und nicht vor jemandem, der die entsperrte App vor sich hat.
+## Passwortschutz (ausgebaut am 28.12.2026)
+- War kurz online und wurde auf Sarahs Wunsch entfernt, weil auf dem eigenen Gerät derzeit nicht nötig. Die volle Fassung steht in Commit 1e8c97a.
+- Geblieben ist nur das Öffnen: Ein verschlüsselter Stand (`format:"feldforst-verschluesselt"`) wird einmal entsperrt und dann unverschlüsselt gespeichert; verschlüsselte Sicherungen lassen sich importieren.
+- `DB.setzen` schreibt nur, wenn der gespeicherte Stand noch dieselbe Kennung (Salz, sonst '') hat. So überschreibt kein offener Tab einen verschlüsselten Stand.
+- Solange `geladen` false ist (noch verschlüsselt oder Ladefehler), wird nichts eingelesen oder gespeichert.
 
 ## Gemeinsames Datenformat
 Intern GeoJSON in WGS84. Ebene: `{id, name, quelle, format, art, farbe, sichtbar, ausgewaehlt, farbeNach, features}`.

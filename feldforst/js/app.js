@@ -40,7 +40,7 @@
     // einen verschlüsselten Stand nie mit Klartext überschreiben.
     async setzen(k, v, erwartet) {
       const db = await this.oeffnen();
-      const fremd = () => Object.assign(new Error('Der Passwortschutz wurde in einem anderen Tab geändert. Bitte die Seite neu laden.'), { fremd: true });
+      const fremd = () => Object.assign(new Error('Der gespeicherte Stand wurde in einem anderen Tab geändert. Bitte die Seite neu laden.'), { fremd: true });
       if (!db) { if (kennung(await this.holen(k)) !== erwartet) throw fremd(); localStorage.setItem(DBNAME + '-' + k, JSON.stringify(v)); return; }
       return new Promise((ok, nein) => {
         const t = db.transaction('kv', 'readwrite'), st = t.objectStore('kv'), r = st.get(k);
@@ -51,20 +51,12 @@
     },
     async loeschen(k) { const db = await this.oeffnen(); if (!db) { localStorage.removeItem(DBNAME + '-' + k); return; } return new Promise((ok, nein) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = () => ok(); t.onerror = () => nein(t.error); }); },
   };
-  let zugang = null;          // Schlüssel, solange entsperrt; null = kein Passwortschutz
   let gespeichertMit = '';    // Kennung des zuletzt geladenen/gespeicherten Stands
   let speicherTimer = null, kette = Promise.resolve();
   const stand = () => ({ format: FORMAT, version: 1, ebenen: daten.ebenen.map(sauber) });
-  const verpacken = (inhalt, z) => z ? TRESOR.verschluesseln(inhalt, z) : inhalt;
   // Nacheinander schreiben, damit ein älterer Stand nie einen neueren überholt
-  function schreiben(z) {
-    const lauf = kette.then(async () => {
-      const mit = z === undefined ? zugang : z;
-      const paket = await verpacken(stand(), mit);
-      await DB.setzen('daten', paket, gespeichertMit);
-      gespeichertMit = kennung(paket);
-      if (z !== undefined) zugang = z;
-    });
+  function schreiben() {
+    const lauf = kette.then(async () => { await DB.setzen('daten', stand(), gespeichertMit); gespeichertMit = ''; });
     kette = lauf.catch(() => {});
     return lauf;
   }
@@ -367,12 +359,7 @@
   $('hintergrund').onchange = ev => { karte.hintergrund(ev.target.value); localStorage.setItem('feldforst-hintergrund', ev.target.value); };
 
   // ---------- Sichern ----------
-  // Mit Passwortschutz ist auch die Sicherungsdatei verschlüsselt (gleiches Passwort)
-  const exportPaket = () => verpacken(Object.assign(stand(), { exportiert: new Date().toISOString() }), zugang);
-  $('export').onclick = async () => {
-    try { herunterladen(new Blob([JSON.stringify(await exportPaket())], { type: 'application/json' }), 'feldforst-' + new Date().toISOString().slice(0, 10) + (zugang ? '-verschluesselt' : '') + '.json'); }
-    catch (e) { toast('Export fehlgeschlagen: ' + e.message); }
-  };
+  $('export').onclick = () => herunterladen(new Blob([JSON.stringify(Object.assign(stand(), { exportiert: new Date().toISOString() }))], { type: 'application/json' }), 'feldforst-' + new Date().toISOString().slice(0, 10) + '.json');
   $('importKnopf').onclick = () => $('importDatei').click();
   $('importDatei').onchange = async ev => {
     const f = ev.target.files[0]; ev.target.value = '';
@@ -400,110 +387,49 @@
   };
   $('allesLoeschen').onclick = () => { if (daten.ebenen.length && confirm('Alle Ebenen löschen? Vorher exportieren, wenn du sie noch brauchst.')) { daten.ebenen = []; offen = null; aktualisieren(); zeigeInfo(null); } };
 
-  // ---------- Passwortschutz ----------
-  const SPERRE_NACH = 15 * 60 * 1000; // ms ohne Bedienung
-  const kanal = window.BroadcastChannel ? new BroadcastChannel(DBNAME) : null;
-  if (kanal) kanal.onmessage = () => location.reload(); // Schutz in einem anderen Tab geändert
-
-  function schutzAnzeigen() {
-    const an = !!zugang, geht = TRESOR.verfuegbar();
-    $('schutzText').textContent = !geht ? 'In diesem Browser oder auf diesem Weg geöffnet ist keine Verschlüsselung möglich. Öffne die App über eine https-Adresse.'
-      : an ? 'Eingeschaltet: Arbeitsstand und Export (JSON) sind verschlüsselt. Nach 15 Minuten ohne Bedienung sperrt sich die App.'
-        : 'Ausgeschaltet. Mit einem Passwort werden Arbeitsstand und Export (JSON) verschlüsselt. Ausgaben wie Shape, ISO-XML und CSV bleiben immer unverschlüsselt.';
-    $('pwEinrichten').hidden = an; $('pwEinrichten').disabled = !geht || !geladen;
-    for (const id of ['pwSperren', 'pwAendern', 'pwAus']) $(id).hidden = !an;
-  }
-
-  // Dialog für Passwörter. pruefen(werte) gibt einen Fehlertext zurück oder nichts, wenn alles passt.
-  let pwFertig = null, pwPruefen = null;
-  function pwFrage(o) {
-    $('pwTitel').textContent = o.titel; $('pwText').textContent = o.text; $('pwOk').textContent = o.knopf;
-    $('pwAltBox').hidden = !o.alt; $('pwAltName').textContent = o.alt || ''; $('pwNeuBox').hidden = !o.neu;
-    $('pwForm').reset(); pwArt('password'); $('pwFehler').textContent = '';
-    pwPruefen = o.pruefen;
-    $('pwDialog').showModal();
-    (o.alt ? $('pwAlt') : $('pwNeu')).focus();
-    return new Promise(ok => { pwFertig = ok; });
-  }
-  const pwArt = t => { for (const id of ['pwAlt', 'pwNeu', 'pwNeu2']) $(id).type = t; };
-  $('pwZeigen').onchange = ev => pwArt(ev.target.checked ? 'text' : 'password');
-  $('pwAbbrechen').onclick = () => $('pwDialog').close();
-  $('pwDialog').addEventListener('cancel', ev => { if ($('pwOk').disabled) ev.preventDefault(); });
-  $('pwDialog').addEventListener('close', () => { $('pwForm').reset(); const f = pwFertig; pwFertig = null; if (f) f(false); });
-  $('pwForm').onsubmit = async ev => {
-    ev.preventDefault();
-    if ($('pwOk').disabled) return;
-    $('pwOk').disabled = $('pwAbbrechen').disabled = true; $('pwFehler').textContent = 'Einen Moment …';
-    let fehler;
-    try { fehler = await pwPruefen({ alt: $('pwAlt').value, neu: $('pwNeu').value, neu2: $('pwNeu2').value }); }
-    catch (e) { fehler = e.message; }
-    $('pwOk').disabled = $('pwAbbrechen').disabled = false;
-    $('pwFehler').textContent = fehler || '';
-    if (fehler) return;
-    const f = pwFertig; pwFertig = null; $('pwDialog').close(); if (f) f(true);
-  };
-  const neuFehler = w => w.neu.length < TRESOR.MIN_LAENGE ? 'Das Passwort braucht mindestens ' + TRESOR.MIN_LAENGE + ' Zeichen.' : w.neu !== w.neu2 ? 'Die beiden Passwörter sind nicht gleich.' : '';
-  async function altPruefen(pw) { await TRESOR.oeffnen(await TRESOR.verschluesseln({}, zugang), pw); } // wirft bei falschem Passwort
-  async function schutzWechseln(z) { clearTimeout(speicherTimer); speicherTimer = null; await schreiben(z); if (kanal) kanal.postMessage('schutz'); schutzAnzeigen(); }
-
-  $('pwEinrichten').onclick = async () => {
-    if (await pwFrage({ titel: 'Passwort einrichten', neu: true, knopf: 'Einschalten', text: 'Ohne dieses Passwort kommt niemand mehr an die Daten, auch du nicht. Es gibt kein Zurücksetzen. Speichere es am besten in deinem Passwortmanager.',
-      pruefen: async w => neuFehler(w) || void await schutzWechseln(await TRESOR.neuerZugang(w.neu)) })) toast('Passwortschutz ist an. Ältere Sicherungsdateien bleiben unverschlüsselt.');
-  };
-  $('pwAendern').onclick = async () => {
-    if (await pwFrage({ titel: 'Passwort ändern', alt: 'Bisheriges Passwort', neu: true, knopf: 'Ändern', text: 'Bereits exportierte Sicherungsdateien behalten das alte Passwort.',
-      pruefen: async w => { const f = neuFehler(w); if (f) return f; await altPruefen(w.alt); await schutzWechseln(await TRESOR.neuerZugang(w.neu)); } })) toast('Passwort geändert');
-  };
-  $('pwAus').onclick = async () => {
-    if (await pwFrage({ titel: 'Schutz ausschalten', alt: 'Passwort', knopf: 'Ausschalten', text: 'Der Arbeitsstand wird danach wieder unverschlüsselt auf diesem Gerät gespeichert.',
-      pruefen: async w => { await altPruefen(w.alt); await schutzWechseln(null); } })) toast('Passwortschutz ist aus');
-  };
-  async function importOeffnen(paket) {
+  // ---------- Früher verschlüsselte Stände öffnen ----------
+  // Der Passwortschutz ist ausgebaut. Stände und Sicherungen aus der Zeit davor lassen sich noch öffnen.
+  function importOeffnen(paket) {
     if (!TRESOR.verfuegbar()) { toast('Verschlüsselte Dateien lassen sich hier nicht öffnen.'); return null; }
-    if (zugang && paket.salz === zugang.salz) { try { return await TRESOR.entschluesseln(paket, zugang); } catch { /* unten nach dem Passwort fragen */ } }
-    let inhalt = null;
-    await pwFrage({ titel: 'Verschlüsselte Sicherung', alt: 'Passwort der Datei', knopf: 'Öffnen', text: 'Gib das Passwort ein, das beim Export dieser Datei galt.', pruefen: async w => { inhalt = (await TRESOR.oeffnen(paket, w.alt)).inhalt; } });
-    return inhalt;
+    return new Promise(fertig => {
+      let inhalt = null;
+      $('pwForm').reset(); $('pwFehler').textContent = '';
+      $('pwForm').onsubmit = async ev => {
+        ev.preventDefault();
+        if ($('pwOk').disabled) return;
+        $('pwOk').disabled = true; $('pwFehler').textContent = 'Einen Moment …';
+        try { inhalt = (await TRESOR.oeffnen(paket, $('pwAlt').value)).inhalt; $('pwDialog').close(); }
+        catch (e) { inhalt = null; $('pwFehler').textContent = e.message; }
+        $('pwOk').disabled = false;
+      };
+      $('pwDialog').onclose = () => { $('pwForm').reset(); fertig(inhalt); };
+      $('pwDialog').showModal(); $('pwAlt').focus();
+    });
   }
+  $('pwAbbrechen').onclick = () => $('pwDialog').close();
 
-  // Sperrbildschirm
   function sperreZeigen(paket) {
-    document.body.classList.add('gesperrt');
-    document.querySelector('main').inert = document.querySelector('footer').inert = true;
-    $('sperre').hidden = false; $('sperrePw').focus();
+    const gesperrt = an => { document.body.classList.toggle('gesperrt', an); document.querySelector('main').inert = document.querySelector('footer').inert = an; $('sperre').hidden = !an; };
+    gesperrt(true); $('sperrePw').focus();
     if (!TRESOR.verfuegbar()) $('sperreFehler').textContent = 'Hier ist keine Entschlüsselung möglich. Öffne die App über eine https-Adresse.';
     $('sperreForm').onsubmit = async ev => {
       ev.preventDefault();
       if ($('sperreOk').disabled) return;
       $('sperreOk').disabled = true; $('sperreFehler').textContent = 'Wird geöffnet …';
       try {
-        const r = await TRESOR.oeffnen(paket, $('sperrePw').value);
-        zugang = r.zugang; letzteAktivitaet = Date.now();
+        const { inhalt } = await TRESOR.oeffnen(paket, $('sperrePw').value);
         $('sperrePw').value = ''; $('sperreFehler').textContent = '';
-        $('sperre').hidden = true; document.body.classList.remove('gesperrt');
-        document.querySelector('main').inert = document.querySelector('footer').inert = false;
-        zeigeStand(r.inhalt);
+        gesperrt(false); zeigeStand(inhalt);
+        // ab jetzt ohne Passwort speichern
+        sofortSpeichern().then(() => toast('Geöffnet. Ab jetzt ohne Passwort.')).catch(speicherFehler);
       } catch (e) { $('sperreFehler').textContent = e.message; $('sperrePw').select(); }
       $('sperreOk').disabled = false;
     };
   }
   $('sperreVergessen').onclick = async () => {
-    if (!confirm('Das Passwort lässt sich nicht zurücksetzen. Du kannst nur alle Daten auf diesem Gerät löschen und neu anfangen. Eine verschlüsselte Sicherungsdatei braucht weiterhin ihr Passwort.\n\nAlle Daten von Feld & Forst auf diesem Gerät endgültig löschen?')) return;
-    try { await DB.loeschen('daten'); if (kanal) kanal.postMessage('schutz'); location.reload(); } catch (e) { $('sperreFehler').textContent = 'Löschen fehlgeschlagen: ' + e.message; }
+    if (!confirm('Ohne das Passwort lassen sich die Daten nicht öffnen. Du kannst sie nur löschen und neu anfangen.\n\nAlle Daten von Feld & Forst auf diesem Gerät endgültig löschen?')) return;
+    try { await DB.loeschen('daten'); location.reload(); } catch (e) { $('sperreFehler').textContent = 'Löschen fehlgeschlagen: ' + e.message; }
   };
-  // Sperren = speichern und neu laden, damit Schlüssel und Daten aus dem Speicher verschwinden
-  let sperrtGerade = false;
-  async function sperren() {
-    if (!zugang || sperrtGerade) return;
-    sperrtGerade = true;
-    try { await sofortSpeichern(); location.reload(); } catch (e) { sperrtGerade = false; speicherFehler(e); }
-  }
-  $('pwSperren').onclick = sperren;
-  let letzteAktivitaet = Date.now();
-  function pruefeAktivitaet() { if (zugang && Date.now() - letzteAktivitaet > SPERRE_NACH) sperren(); }
-  for (const t of ['pointerdown', 'keydown', 'wheel', 'touchstart']) document.addEventListener(t, () => { pruefeAktivitaet(); if (!sperrtGerade) letzteAktivitaet = Date.now(); }, { capture: true, passive: true });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) pruefeAktivitaet(); });
-  setInterval(pruefeAktivitaet, 30000);
 
   // ---------- Start ----------
   $('kbsEin').innerHTML = KBS_EIN.map(k => k === 'auto' ? option('auto', 'Automatisch erkennen') : option(k, KBS.LISTE[k].name + ' (EPSG ' + k + ')')).join('');
@@ -513,10 +439,10 @@
   function zeigeStand(d) {
     if (d && Array.isArray(d.ebenen)) daten = d;
     geladen = true;
-    karte.setzeEbenen(daten.ebenen); legende(); anzeigen(); schutzAnzeigen();
+    karte.setzeEbenen(daten.ebenen); legende(); anzeigen();
     if (daten.ebenen.length) karte.zeigeAlles();
   }
-  anzeigen(); schutzAnzeigen();
+  anzeigen();
   const bereit = DB.holen('daten').then(d => {
     gespeichertMit = kennung(d);
     if (TRESOR.istVerschluesselt(d)) sperreZeigen(d); else zeigeStand(d);
@@ -525,5 +451,5 @@
     meldungen([{ text: 'Der gespeicherte Stand konnte nicht geladen werden (' + e.message + '). Damit nichts überschrieben wird, ist das Einlesen gesperrt. Bitte die Seite neu laden.', fehler: true }]);
   });
   window.FF = { daten: () => daten, einlesen };
-  if (TESTMODUS) window.FFTEST = { bereit, DB, sofortSpeichern, schreiben, normalisieren, exportPaket, zugang: () => zugang, geladen: () => geladen, setzeDaten: d => { daten = d; aktualisieren(); }, setzeAktivitaet: z => { letzteAktivitaet = z; }, pruefeAktivitaet };
+  if (TESTMODUS) window.FFTEST = { bereit, DB, sofortSpeichern, normalisieren, stand, geladen: () => geladen, setzeDaten: d => { daten = d; aktualisieren(); } };
 })();

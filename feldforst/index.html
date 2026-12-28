@@ -116,7 +116,7 @@
   .laden.an { display: flex; }
   .kreis { width: 18px; height: 18px; border: 3px solid var(--rand); border-top-color: var(--primaer); border-radius: 50%; animation: dreh 1s linear infinite; }
   @keyframes dreh { to { transform: rotate(360deg); } }
-  /* Passwortschutz */
+  /* Früher verschlüsselte Stände öffnen */
   [hidden] { display: none !important; }
   body.gesperrt { overflow: hidden; }
   body.gesperrt main, body.gesperrt footer { visibility: hidden; }
@@ -254,21 +254,12 @@
     <button id="csvUebersicht"><svg class="ic"><use href="#i-table"/></svg>Übersicht Excel/CSV</button>
     <button id="allesLoeschen"><svg class="ic"><use href="#i-trash"/></svg>Alle Ebenen löschen</button>
   </div>
-  <div style="border-top:1px solid var(--rand);margin-top:14px;padding-top:14px">
-    <h2 style="margin-bottom:6px"><span class="kachel klein f-3"><svg class="ic"><use href="#i-schloss"/></svg></span>Passwortschutz</h2>
-    <p style="margin:6px 0 10px" class="klein-text" id="schutzText"></p>
-    <div class="zeile">
-      <button id="pwEinrichten"><svg class="ic"><use href="#i-schloss"/></svg>Passwort einrichten</button>
-      <button id="pwSperren" hidden><svg class="ic"><use href="#i-schloss"/></svg>Jetzt sperren</button>
-      <button id="pwAendern" hidden><svg class="ic"><use href="#i-edit"/></svg>Passwort ändern</button>
-      <button id="pwAus" hidden><svg class="ic"><use href="#i-x"/></svg>Schutz ausschalten</button>
-    </div>
-  </div>
 </footer>
 
 <div id="sperre" hidden>
   <form class="karte" id="sperreForm" novalidate>
-    <h2><span class="kachel klein f-3"><svg class="ic"><use href="#i-schloss"/></svg></span>Feld &amp; Forst ist gesperrt</h2>
+    <h2><span class="kachel klein f-3"><svg class="ic"><use href="#i-schloss"/></svg></span>Stand ist noch verschlüsselt</h2>
+    <p class="klein-text" style="margin:0">Der Passwortschutz wurde entfernt. Gib dein Passwort noch einmal ein, danach öffnet die App ohne.</p>
     <input type="text" autocomplete="username" value="Feld und Forst" hidden>
     <label for="sperrePw">Passwort</label>
     <input type="password" id="sperrePw" autocomplete="current-password">
@@ -280,17 +271,11 @@
 
 <dialog id="pwDialog" aria-labelledby="pwTitel">
   <form id="pwForm" novalidate>
-    <h2 id="pwTitel"></h2>
-    <p class="klein-text" id="pwText" style="margin:0"></p>
-    <input type="text" autocomplete="username" value="Feld und Forst" hidden>
-    <div id="pwAltBox"><label for="pwAlt" id="pwAltName"></label><input type="password" id="pwAlt" autocomplete="current-password"></div>
-    <div id="pwNeuBox">
-      <label for="pwNeu">Neues Passwort (mindestens 8 Zeichen)</label><input type="password" id="pwNeu" autocomplete="new-password">
-      <label for="pwNeu2">Neues Passwort wiederholen</label><input type="password" id="pwNeu2" autocomplete="new-password">
-    </div>
-    <label class="haken"><input type="checkbox" id="pwZeigen">Passwort anzeigen</label>
+    <h2 id="pwTitel">Verschlüsselte Sicherung</h2>
+    <p class="klein-text" style="margin:0">Gib das Passwort ein, das beim Export dieser Datei galt.</p>
+    <label for="pwAlt">Passwort der Datei</label><input type="password" id="pwAlt" autocomplete="off">
     <p class="pw-fehler" id="pwFehler" role="status"></p>
-    <div class="zeile"><button type="button" id="pwAbbrechen">Abbrechen</button><button class="primaer" id="pwOk"></button></div>
+    <div class="zeile"><button type="button" id="pwAbbrechen">Abbrechen</button><button class="primaer" id="pwOk">Öffnen</button></div>
   </form>
 </dialog>
 <div class="toast" id="toast"></div>

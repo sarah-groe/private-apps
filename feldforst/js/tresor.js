@@ -1,10 +1,10 @@
-// Passwortschutz: Verschlüsselung mit den Bordmitteln des Browsers (Web Crypto).
+// Der Passwortschutz ist ausgebaut; die App nutzt hiervon nur noch das Öffnen alter verschlüsselter Stände.
+// Verschlüsselung mit den Bordmitteln des Browsers (Web Crypto).
 // Schlüssel aus dem Passwort: PBKDF2-SHA-256. Verschlüsselung: AES-256-GCM (erkennt auch falsches Passwort und veränderte Daten).
 // Das Passwort selbst wird nirgends gespeichert.
 (function () {
   const FORMAT = 'feldforst-verschluesselt';
   const RUNDEN = 600000;
-  const MIN_LAENGE = 8;
 
   const verfuegbar = () => !!(window.crypto && crypto.subtle);
   const istVerschluesselt = p => !!p && p.format === FORMAT;
@@ -55,5 +55,5 @@
     return { inhalt: await entschluesseln(paket, zugang), zugang };
   }
 
-  window.TRESOR = { MIN_LAENGE, verfuegbar, istVerschluesselt, neuerZugang, verschluesseln, entschluesseln, oeffnen };
+  window.TRESOR = { verfuegbar, istVerschluesselt, neuerZugang, verschluesseln, entschluesseln, oeffnen };
 })();

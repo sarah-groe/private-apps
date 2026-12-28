@@ -21,14 +21,8 @@ Geodaten aus Landwirtschaft und Forst umwandeln und zusammenführen, direkt im B
 - **Export (JSON)** sichert den ganzen Arbeitsstand in eine Datei, **Import (JSON)** holt ihn zurück oder auf ein anderes Gerät.
 - **Übersicht Excel/CSV** listet alle Ebenen mit Anzahl und Fläche.
 
-## Passwortschutz
-Unten unter **Passwortschutz → Passwort einrichten**. Danach sind der Arbeitsstand und jeder Export (JSON) verschlüsselt, und die App fragt beim Öffnen nach dem Passwort. Nach 15 Minuten ohne Bedienung sperrt sie sich selbst.
-
-- **Passwort vergessen heißt Daten weg.** Es gibt kein Zurücksetzen. Speichere es in deinem Passwortmanager.
-- Eine Sicherung braucht immer das Passwort, das beim Export galt, auch nach einer Änderung.
-- Ältere Sicherungen, die vor dem Einschalten entstanden sind, bleiben unverschlüsselt. Am besten neu exportieren und die alten löschen.
-- Shape, ISO-XML, GeoJSON und CSV werden nie verschlüsselt, damit andere Programme sie lesen können.
-- Der Schutz gilt pro Gerät und Browser.
+## Früher ein Passwort eingerichtet?
+Den Passwortschutz gibt es nicht mehr. Ist auf einem Gerät noch ein verschlüsselter Stand, fragt die App einmal nach dem Passwort und speichert danach ohne. Verschlüsselte Sicherungen lassen sich weiter importieren, dafür brauchst du ihr Passwort.
 
 ## Gut zu wissen
 - Die Hintergrundkarte kommt aus dem Internet (BKG, OpenStreetMap, Esri). Dabei erfährt der Kartendienst nur, welcher Kartenausschnitt geladen wird, nicht deine Dateien.
