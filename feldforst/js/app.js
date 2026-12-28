@@ -53,7 +53,7 @@
   };
   let gespeichertMit = '';    // Kennung des zuletzt geladenen/gespeicherten Stands
   let speicherTimer = null, kette = Promise.resolve();
-  const stand = () => ({ format: FORMAT, version: 1, ebenen: daten.ebenen.map(sauber) });
+  const stand = () => ({ format: FORMAT, version: 1, fahrzeuge: fahrzeuge(), fahrzeug: daten.fahrzeug || '', ebenen: daten.ebenen.map(sauber) });
   // Nacheinander schreiben, damit ein älterer Stand nie einen neueren überholt
   function schreiben() {
     const lauf = kette.then(async () => { await DB.setzen('daten', stand(), gespeichertMit); gespeichertMit = ''; });
@@ -68,7 +68,7 @@
   }
   function sofortSpeichern() { clearTimeout(speicherTimer); speicherTimer = null; return geladen ? schreiben() : Promise.resolve(); }
   document.addEventListener('visibilitychange', () => { if (document.hidden && speicherTimer) sofortSpeichern().catch(speicherFehler); });
-  const sauber = e => ({ id: e.id, name: e.name, quelle: e.quelle, format: e.format, art: e.art, farbe: e.farbe, sichtbar: e.sichtbar, ausgewaehlt: e.ausgewaehlt, farbeNach: e.farbeNach || '', spurVon: e.spurVon, features: e.features });
+  const sauber = e => ({ id: e.id, name: e.name, quelle: e.quelle, format: e.format, art: e.art, farbe: e.farbe, sichtbar: e.sichtbar, ausgewaehlt: e.ausgewaehlt, farbeNach: e.farbeNach || '', spurVon: e.spurVon, refVon: e.refVon, features: e.features });
 
   // ---------- Hilfen ----------
   const zahlFormat = (z, nk = 2) => Number(z).toLocaleString('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: nk });
@@ -361,6 +361,53 @@
   $('alles').onclick = () => karte.zeigeAlles();
   $('hintergrund').onchange = ev => { karte.hintergrund(ev.target.value); localStorage.setItem('feldforst-hintergrund', ev.target.value); };
 
+  // ---------- Fahrzeuge ----------
+  // {id, name, breite, radius, version ('' | 3 | 4)}; liegen im Arbeitsstand und damit auch im Export (JSON)
+  function fahrzeuge() { return Array.isArray(daten.fahrzeuge) ? daten.fahrzeuge : (daten.fahrzeuge = []); }
+  const fahrzeugGewaehlt = () => fahrzeuge().find(f => f.id === daten.fahrzeug) || null;
+  const fzFehler = f => !f.name ? ['fzName', 'Bitte einen Namen eingeben.'] : !(f.breite >= 0.5 && f.breite <= 100) ? ['fzBreite', 'Bitte die Arbeitsbreite eingeben (0,5 bis 100 m).'] : !(f.radius >= 1 && f.radius <= 50) ? ['fzRadius', 'Bitte den Wenderadius eingeben (1 bis 50 m).'] : null;
+  const fahrzeugePruefen = l => (Array.isArray(l) ? l : []).filter(f => f && typeof f.id === 'string' && typeof f.name === 'string' && !fzFehler(f)).map(f => ({ id: f.id, name: f.name.slice(0, 60), breite: f.breite, radius: f.radius, version: [3, 4].includes(f.version) ? f.version : '' }));
+  function fahrzeugeAnzeigen() {
+    const f = fahrzeugGewaehlt();
+    $('fahrzeug').innerHTML = option('', fahrzeuge().length ? 'Ohne Fahrzeug, Werte unten eingeben' : 'Noch kein Fahrzeug angelegt') + fahrzeuge().map(x => option(x.id, x.name + ' · ' + zahlFormat(x.breite, 2) + ' m')).join('');
+    $('fahrzeug').value = f ? f.id : '';
+    $('fahrzeugAendern').hidden = !f;
+  }
+  // Werte des Fahrzeugs in die Felder übernehmen; dort lassen sie sich für einen Versuch noch ändern
+  function fahrzeugAnwenden() {
+    const f = fahrzeugGewaehlt();
+    if (!f) return;
+    $('spurBreite').value = zahlFormat(f.breite, 2); $('spurRadius').value = zahlFormat(f.radius, 2);
+    $('spurErgebnis').hidden = true; $('seitenListe').innerHTML = '';
+    if (f.version) { $('isoVersion').value = String(f.version); zielGeaendert(); }
+  }
+  $('fahrzeug').onchange = ev => { daten.fahrzeug = ev.target.value; fahrzeugAnwenden(); fahrzeugeAnzeigen(); speichern(); };
+  let fzOffen = null;
+  function fahrzeugDialog(f) {
+    fzOffen = f;
+    $('fzTitel').textContent = f ? 'Fahrzeug bearbeiten' : 'Neues Fahrzeug';
+    $('fzName').value = f ? f.name : ''; $('fzBreite').value = f ? zahlFormat(f.breite, 2) : $('spurBreite').value; $('fzRadius').value = f ? zahlFormat(f.radius, 2) : '';
+    $('fzVersion').value = f && f.version ? String(f.version) : ''; $('fzFehler').textContent = ''; $('fzLoeschen').hidden = !f;
+    $('fzDialog').showModal(); $('fzName').focus();
+  }
+  $('fahrzeugNeu').onclick = () => fahrzeugDialog(null);
+  $('fahrzeugAendern').onclick = () => fahrzeugDialog(fahrzeugGewaehlt());
+  $('fzAbbrechen').onclick = () => $('fzDialog').close();
+  $('fzForm').onsubmit = ev => {
+    ev.preventDefault();
+    const f = { id: fzOffen ? fzOffen.id : neueId(), name: $('fzName').value.trim(), breite: LESEN.zahl($('fzBreite').value), radius: LESEN.zahl($('fzRadius').value), version: +$('fzVersion').value || '' };
+    const fehler = fzFehler(f);
+    if (fehler) { $('fzFehler').textContent = fehler[1]; $(fehler[0]).focus(); return; }
+    if (fzOffen) Object.assign(fzOffen, f); else fahrzeuge().push(f);
+    daten.fahrzeug = f.id;
+    $('fzDialog').close(); fahrzeugAnwenden(); fahrzeugeAnzeigen(); speichern(); toast('Fahrzeug gespeichert');
+  };
+  $('fzLoeschen').onclick = () => {
+    if (!fzOffen || !confirm('Fahrzeug „' + fzOffen.name + '“ löschen?')) return;
+    daten.fahrzeuge = fahrzeuge().filter(f => f !== fzOffen); daten.fahrzeug = '';
+    $('fzDialog').close(); fahrzeugeAnzeigen(); speichern();
+  };
+
   // ---------- Parallele Spuren ----------
   let spurGewaehlt = '';
   function spurLinien() {
@@ -369,9 +416,15 @@
     return l;
   }
   function spurenAnzeigen() {
-    const l = spurLinien();
-    $('spurenKarte').hidden = !l.length;
-    if (!l.length) { spurGewaehlt = ''; return; }
+    fahrzeugeAnzeigen();
+    const l = spurLinien(), felder = spurFelder();
+    $('spurenKarte').hidden = !l.length && !felder.length;
+    $('spurRechnen').hidden = !l.length; $('seitenBox').hidden = !felder.length;
+    const alt = $('seitenFeld').value;
+    $('seitenFeld').innerHTML = felder.map(x => option(x.id, (x.f.properties.name || 'Feld') + ' · ' + zahlFormat(x.f.properties.flaeche_ha || 0, 2) + ' ha · ' + x.e.name)).join('');
+    if (felder.some(x => x.id === alt)) $('seitenFeld').value = alt; else $('seitenListe').innerHTML = '';
+    $('seitenFeldBox').hidden = felder.length < 2;
+    if (!l.length) { spurGewaehlt = ''; $('spurRefBox').hidden = true; $('spurErgebnis').hidden = true; return; }
     const namen = l.map(x => (x.f.properties.name || 'Spurlinie') + ' · ' + x.e.name);
     $('spurRef').innerHTML = l.map((x, i) => option(x.id, namen[i] + (namen.indexOf(namen[i]) !== i ? ' (' + (namen.slice(0, i).filter(n => n === namen[i]).length + 1) + ')' : ''))).join('');
     $('spurRefBox').hidden = l.length < 2;
@@ -379,7 +432,8 @@
     $('spurRef').value = spurGewaehlt;
   }
   function spurVorbelegen() {
-    const x = spurLinien().find(y => y.id === spurGewaehlt), b = x && SPUREN.breiteAusName(x.f.properties.name);
+    // Das gewählte Fahrzeug geht vor, sonst die Breite aus dem Namen der Linie
+    const x = spurLinien().find(y => y.id === spurGewaehlt), fz = fahrzeugGewaehlt(), b = fz ? fz.breite : x && SPUREN.breiteAusName(x.f.properties.name);
     $('spurBreite').value = b ? zahlFormat(b, 2) : ''; $('spurErgebnis').hidden = true;
   }
   $('spurWenden').onchange = () => { $('spurWendenBox').hidden = !$('spurWenden').checked; };
@@ -397,27 +451,93 @@
     }
     return best;
   }
-  $('spurRechnen').onclick = () => {
-    const ref = spurLinien().find(x => x.id === spurGewaehlt), breite = LESEN.zahl($('spurBreite').value);
-    if (!ref) return;
-    if (!(breite >= 0.5 && breite <= 100)) { toast('Bitte die Arbeitsbreite eingeben (0,5 bis 100 m)'); $('spurBreite').focus(); return; }
-    const feld = feldZurLinie(ref);
-    if (!feld) { toast('Zu dieser Linie gibt es kein Feld. Bitte auch die Feldgrenze einlesen.'); return; }
+  // Eingaben prüfen; bei einem Fehler Hinweis zeigen und nichts zurückgeben
+  function spurBreite() {
+    const b = LESEN.zahl($('spurBreite').value);
+    if (b >= 0.5 && b <= 100) return b;
+    toast('Bitte die Arbeitsbreite eingeben (0,5 bis 100 m)'); $('spurBreite').focus(); return null;
+  }
+  function spurEingaben() {
     const mitWenden = $('spurWenden').checked, radius = LESEN.zahl($('spurRadius').value), uText = $('spurUmfahrten').value.trim(), umfahrten = uText === '' ? null : Number(uText);
-    if (mitWenden && !(radius >= 1 && radius <= 50)) { toast('Bitte den Wenderadius eingeben (1 bis 50 m)'); $('spurRadius').focus(); return; }
-    if (mitWenden && uText !== '' && !(Number.isInteger(umfahrten) && umfahrten >= 0 && umfahrten <= 30)) { toast('Umfahrten: ganze Zahl von 0 bis 30 oder leer lassen'); $('spurUmfahrten').focus(); return; }
+    if (mitWenden && !(radius >= 1 && radius <= 50)) { toast('Bitte den Wenderadius eingeben (1 bis 50 m)'); $('spurRadius').focus(); return null; }
+    if (mitWenden && uText !== '' && !(Number.isInteger(umfahrten) && umfahrten >= 0 && umfahrten <= 30)) { toast('Umfahrten: ganze Zahl von 0 bis 30 oder leer lassen'); $('spurUmfahrten').focus(); return null; }
+    return { mitWenden, radius, umfahrten, springen: $('spurSpringen').checked };
+  }
+
+  // Referenzlinie aus einer Feldseite
+  function spurFelder() {
+    const l = [];
+    for (const e of daten.ebenen) e.features.forEach((f, i) => {
+      if (!f.geometry || !/Polygon/.test(f.geometry.type) || !['schlag', 'flaeche'].includes(f.properties.art)) return;
+      (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates).forEach((poly, j) => l.push({ id: e.id + '/' + i + '/' + j, e, f, poly }));
+    });
+    return l;
+  }
+  $('seitenFeld').onchange = () => { $('seitenListe').innerHTML = ''; };
+  $('seitenVergleichen').onclick = async () => {
+    const breite = spurBreite(), o = breite && spurEingaben(), feld = spurFelder().find(x => x.id === $('seitenFeld').value);
+    if (!o || !feld) return;
+    $('seitenVergleichen').disabled = true; $('seitenListe').textContent = 'Wird berechnet …';
+    await new Promise(r => setTimeout(r, 30));
+    try {
+      const km = l => l.reduce((s, x) => s + x.laenge, 0) / 1000;
+      const liste = SPUREN.seiten(feld.poly, breite).map(s => {
+        try {
+          if (!o.mitWenden) { const sp = SPUREN.berechnen(s.koord, feld.poly, breite); return { s, n: sp.length, km: km(sp), text: sp.length + ' Spuren' }; }
+          const p = SPUREN.planen(s.koord, feld.poly, Object.assign({ breite }, o));
+          return { s, n: p.wenden.length, km: km(p.spuren) + km(p.vorgewende) + km(p.wenden), text: p.wenden.length + ' Wenden' + (p.ausserhalb ? ', davon ' + p.ausserhalb + ' über die Grenze' : '') };
+        } catch { return null; }
+      }).filter(Boolean).sort((a, b) => a.km - b.km);
+      const wenig = Math.min(...liste.map(x => x.n));
+      $('seitenListe').innerHTML = liste.length ? '' : '<div class="klein-text" style="margin-top:8px">Keine passende Feldseite gefunden. Bitte Arbeitsbreite, Radius und Umfahrten prüfen.</div>';
+      liste.forEach((x, i) => {
+        const b = document.createElement('button'), gut = [i === 0 && liste.length > 1 ? 'kürzeste Strecke' : '', x.n === wenig && liste.length > 1 ? (o.mitWenden ? 'wenigste Wenden' : 'wenigste Spuren') : ''].filter(Boolean).join(', ');
+        b.type = 'button'; b.className = 'seite';
+        b.innerHTML = '<span>' + esc(x.s.lage + 'seite, ' + zahlFormat(x.s.laenge, 0) + ' m, ' + (x.s.gerade ? 'gerade' : 'Kurve')) + '<small>' + esc(x.text + ' · ' + zahlFormat(x.km, 2) + ' km' + (gut ? ' · ' + gut : '')) + '</small></span>';
+        b.onclick = () => seiteNehmen(feld.id, x.s, breite);
+        $('seitenListe').append(b);
+      });
+    } catch (e) { $('seitenListe').textContent = ''; toast(e.message); }
+    $('seitenVergleichen').disabled = false;
+  };
+  function seiteNehmen(feldId, s, breite) {
+    const feld = spurFelder().find(x => x.id === feldId);
+    if (!feld) { toast('Das Feld gibt es nicht mehr'); return; }
+    const name = s.lage + 'seite ' + zahlFormat(breite, 2) + ' m', quelle = feld.f.properties.quelle || '', k = s.koord;
+    // frühere erzeugte Linie dieses Felds samt ihren Spuren ersetzen
+    const alt = daten.ebenen.filter(e => e.refVon === feldId).map(e => e.id);
+    daten.ebenen = daten.ebenen.filter(e => !alt.includes(e.id) && !alt.some(id => String(e.spurVon || '').startsWith(id + '/')));
+    const punkt = (c, n) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties: { name: n, art: 'punkt', spurlinie: name } });
+    const e = { id: neueId(), name: (feld.f.properties.name || 'Feld') + ' – Referenzlinie', quelle, format: 'berechnet', farbe: '#d9480f', sichtbar: true, ausgewaehlt: true, refVon: feldId,
+      features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: k }, properties: { name, art: 'spurlinie', arbeitsbreite_m: breite } }, punkt(k[0], 'A'), punkt(k[k.length - 1], 'B')] };
+    normalisieren(e, quelle);
+    daten.ebenen.push(e);
+    spurGewaehlt = e.id + '/0';
+    $('spurRechnen').hidden = false;
+    $('spurRechnen').onclick(null, feld);
+    if (!daten.ebenen.some(x => x.spurVon === spurGewaehlt)) aktualisieren();
+  }
+
+  $('spurRechnen').onclick = (ev, festesFeld) => {
+    const ref = spurLinien().find(x => x.id === spurGewaehlt), breite = spurBreite();
+    if (!ref || !breite) return;
+    const feld = festesFeld || feldZurLinie(ref);
+    if (!feld) { toast('Zu dieser Linie gibt es kein Feld. Bitte auch die Feldgrenze einlesen.'); return; }
+    const o = spurEingaben(); if (!o) return;
+    const { mitWenden, radius } = o;
     let plan;
     try {
       const k = ref.f.geometry.coordinates;
-      plan = mitWenden ? SPUREN.planen(k, feld.poly, { breite, radius, umfahrten, springen: $('spurSpringen').checked }) : { spuren: SPUREN.berechnen(k, feld.poly, breite), wenden: [], vorgewende: [] };
+      plan = mitWenden ? SPUREN.planen(k, feld.poly, Object.assign({ breite }, o)) : { spuren: SPUREN.berechnen(k, feld.poly, breite), wenden: [], vorgewende: [] };
     } catch (e) { toast(e.message); return; }
     const sp = plan.spuren;
     if (!sp.length) { toast('Keine Spur trifft das Feld'); return; }
     const feldname = feld.f.properties.name || 'Feld', b = zahlFormat(breite, 2) + ' m', rund2 = z => Math.round(z * 100) / 100;
-    const erste = Math.min(...sp.map(s => s.nr));
+    const erste = Math.min(...sp.map(s => s.nr)), fz = fahrzeugGewaehlt();
+    const fzName = fz && fz.breite === breite && (!mitWenden || fz.radius === radius) ? fz.name : ''; // nur, wenn die Werte noch die des Fahrzeugs sind
     const ebeneAus = (name, farbe, liste, props) => {
       const e = { id: neueId(), name: feldname + ' – ' + name, quelle: ref.f.properties.quelle || '', format: 'berechnet', farbe, sichtbar: true, ausgewaehlt: false, spurVon: spurGewaehlt,
-        features: liste.map((s, i) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: s.koord }, properties: Object.assign(props(s, i), { laenge_m: rund2(s.laenge) }) })) };
+        features: liste.map((s, i) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: s.koord }, properties: Object.assign(props(s, i), { laenge_m: rund2(s.laenge) }, fzName ? { fahrzeug: fzName } : {}) })) };
       return normalisieren(e, e.quelle);
     };
     const neu = [];
@@ -455,6 +575,8 @@
         throw new Error();
       }
       j.ebenen.forEach(e => { if (!/^#[0-9a-f]{6}$/i.test(e.farbe)) e.farbe = FARBEN[0]; });
+      // Fahrzeuge aus der Datei dazunehmen, vorhandene behalten
+      for (const f of fahrzeugePruefen(j.fahrzeuge)) if (!fahrzeuge().some(x => x.id === f.id)) fahrzeuge().push(f);
       if (daten.ebenen.length && !confirm('Den aktuellen Arbeitsstand durch die Datei ersetzen? (Abbrechen = Ebenen hinzufügen)')) daten.ebenen.push(...j.ebenen.map(e => Object.assign(e, { id: neueId() })));
       else daten.ebenen = j.ebenen;
       aktualisieren(); karte.zeigeAlles();
@@ -521,6 +643,7 @@
   function zeigeStand(d) {
     if (d && Array.isArray(d.ebenen)) daten = d;
     geladen = true;
+    fahrzeugAnwenden();
     karte.setzeEbenen(daten.ebenen); legende(); anzeigen(); spurenAnzeigen();
     if (daten.ebenen.length) karte.zeigeAlles();
   }

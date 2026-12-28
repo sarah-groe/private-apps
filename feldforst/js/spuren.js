@@ -304,6 +304,34 @@
     return { um, ringe, kasten, stuecke: erg };
   }
 
+  // Lange Seiten des Felds als mögliche Referenzlinien, eine halbe Arbeitsbreite innerhalb der Grenze.
+  // Eine Seite endet an Ecken ab 30 Grad; sanfte Bögen bleiben eine Seite. Ergebnis: [{lage, laenge, gerade, koord}], längste zuerst
+  function seiten(feld, breite, hoechstens) {
+    const lons = feld[0].map(c => c[0]), lats = feld[0].map(c => c[1]);
+    const um = ebeneUm((Math.min(...lons) + Math.max(...lons)) / 2, (Math.min(...lats) + Math.max(...lats)) / 2);
+    const ringe = feld.map(r => { const m = r.map(um.hin); if (abst(m[0], m[m.length - 1]) > 0) m.push(m[0]); return m; });
+    let r = ringe[0].slice(0, -1).filter((p, i, l) => abst(p, l[(i + 1) % l.length]) > 0.01);
+    // am weitesten entfernten Punkt teilen, damit das Vereinfachen am Ring funktioniert
+    const fern = r.reduce((m, p, i) => abst(p, r[0]) > abst(r[m], r[0]) ? i : m, 0);
+    r = [...vereinfachen(r.slice(0, fern + 1), 0.3).slice(0, -1), ...vereinfachen([...r.slice(fern), r[0]], 0.3).slice(0, -1)];
+    const n = r.length; if (n < 3) return [];
+    const w = i => { const a = r[(i + n) % n], b = r[(i + 1) % n]; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+    const ecken = r.map((_, i) => i).filter(i => Math.cos(w(i) - w(i - 1)) < Math.cos(Math.PI / 6));
+    if (!ecken.length) ecken.push(0);
+    const links = r.reduce((f, p, i) => f + p[0] * r[(i + 1) % n][1] - r[(i + 1) % n][0] * p[1], 0) > 0; // Feld liegt links der Umlaufrichtung
+    const kasten = [Math.min(...r.map(p => p[0])), Math.min(...r.map(p => p[1])), Math.max(...r.map(p => p[0])), Math.max(...r.map(p => p[1]))];
+    const LAGE = ['Ost', 'Nordost', 'Nord', 'Nordwest', 'West', 'Südwest', 'Süd', 'Südost'];
+    return ecken.map((e, i) => {
+      const bis = ecken[(i + 1) % ecken.length] + (i + 1 >= ecken.length ? n : 0), l = [];
+      for (let k = e; k <= bis; k++) l.push(r[k % n]);
+      const stueck = abschneiden(versetzen(l, (links ? 1 : -1) * breite / 2, kasten), ringe).sort((a, b) => laenge(b) - laenge(a))[0];
+      if (!stueck) return null;
+      const a = stueck[0], b = stueck[stueck.length - 1], gerade = vereinfachen(stueck, 0.2).length === 2;
+      const aussen = Math.atan2(l[l.length - 1][1] - l[0][1], l[l.length - 1][0] - l[0][0]) + (links ? -1 : 1) * Math.PI / 2;
+      return { lage: LAGE[((Math.round(aussen / (Math.PI / 4)) % 8) + 8) % 8], laenge: laenge(l), gerade, koord: (gerade ? [a, b] : vereinfachen(stueck, 0.05)).map(um.zurueck) };
+    }).filter(x => x && x.laenge >= 15).sort((a, b) => b.laenge - a.laenge).slice(0, hoechstens || 6);
+  }
+
   // Arbeitsbreite aus dem Namen der Linie, z. B. „Spursegmente 3 m“ oder „AB 7,5m“
   function breiteAusName(name) {
     const m = String(name || '').match(/(\d+(?:[.,]\d+)?)\s*m(?![a-zäöü²\d])/i);
@@ -316,5 +344,5 @@
     return Math.min(...l.map(p => abstLinie(p, r[0])));
   }
 
-  window.SPUREN = { berechnen, planen, wendewege, breiteAusName, abstandZumFeld };
+  window.SPUREN = { berechnen, planen, seiten, wendewege, breiteAusName, abstandZumFeld };
 })();

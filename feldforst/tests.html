@@ -179,8 +179,8 @@ gruppe('Parallele Spuren (SPUREN)', async t => {
 
   const F = (g, p) => ({ type: 'Feature', geometry: g, properties: p });
   const ebn = (id, art, fs) => ({ id, name: id, quelle: 'q', format: 'Test', art, farbe: '#2f6b3a', sichtbar: true, ausgewaehlt: true, features: fs });
-  w.FFTEST.setzeDaten(beispiel());
-  t.wahr(el('spurenKarte').hidden, 'ohne Spurlinie kein Bereich');
+  w.FFTEST.setzeDaten({ format: 'feldforst', version: 1, ebenen: [] });
+  t.wahr(el('spurenKarte').hidden, 'ohne Feld und Spurlinie kein Bereich');
   w.FFTEST.setzeDaten({ format: 'feldforst', version: 1, ebenen: [ebn('feld', 'schlag', [F({ type: 'Polygon', coordinates: [recht(0, 0, 200, 60)] }, { name: 'Testfeld', art: 'schlag', quelle: 'q' })]), ebn('linie', 'spurlinie', [F({ type: 'LineString', coordinates: [c(0, 1.5), c(200, 1.5)] }, { name: 'Spur 3 m', art: 'spurlinie', quelle: 'q' })])] });
   t.gleich([el('spurenKarte').hidden, el('spurBreite').value], [false, '3'], 'Bereich erscheint, Breite ist vorbelegt');
   el('spurWenden').click();
@@ -277,6 +277,73 @@ gruppe('TASKDATA mit Leitlinien, Version 4 und 3', async t => {
   t.gleich([el('isoBox').hidden, el('isoVersion').value], [false, '4'], 'Versionsauswahl erscheint, Version 4 voreingestellt');
   el('ziel').value = 'geojson'; el('ziel').onchange();
   t.wahr(el('isoBox').hidden, 'bei anderen Formaten keine Versionsauswahl');
+});
+
+gruppe('Referenzlinie aus einer Feldseite', async t => {
+  const S = w.SPUREN, my = 111200, mx = 111320 * Math.cos(48.5 * Math.PI / 180) * 1.0019;
+  const c = (x, y) => [9 + x / mx, 48.5 + y / my], m = p => [(p[0] - 9) * mx, (p[1] - 48.5) * my];
+  const recht = [c(0, 0), c(100, 0), c(200, 0), c(200, 90), c(0, 90), c(0, 0)];
+  const s = S.seiten([recht], 3), nach = l => s.find(x => x.lage === l);
+  t.gleich(s.map(x => x.lage).sort(), ['Nord', 'Ost', 'Süd', 'West'], 'Rechteck: vier Seiten mit Himmelsrichtung');
+  t.gleich([Math.round(nach('Süd').laenge), nach('Süd').gerade, nach('Süd').koord.length], [200, true, 2], 'Zwischenpunkt auf gerader Seite stört nicht');
+  t.wahr(nach('Süd').koord.map(m).every(p => Math.abs(p[1] - 1.5) < 0.05) && nach('Nord').koord.map(m).every(p => Math.abs(p[1] - 88.5) < 0.05), 'Linie liegt eine halbe Arbeitsbreite innen');
+  t.gleich(S.seiten([[...recht].reverse()], 3).map(x => [x.lage, Math.round(x.laenge)]).sort(), s.map(x => [x.lage, Math.round(x.laenge)]).sort(), 'Umlaufrichtung der Datei ist egal');
+  const bogen = Array.from({ length: 21 }, (_, i) => c(i * 10, -15 * Math.sin(Math.PI * i / 20))), rund = S.seiten([[...bogen, c(200, 90), c(0, 90), c(0, 0)]], 3).find(x => x.lage === 'Süd');
+  t.wahr(!rund.gerade && rund.koord.length > 5 && rund.laenge > 200, 'sanfter Bogen bleibt eine Seite und wird Kurve');
+  t.gleich(S.seiten([[c(0, 0), c(200, 0), c(200, 90), c(0, 90)]], 3).length, 4, 'offener Ring geht auch');
+
+  // wie ein Antragsexport: nur eine Fläche, keine Linie
+  w.FFTEST.setzeDaten({ format: 'feldforst', version: 1, ebenen: [{ id: 'antrag', name: 'antrag', quelle: 'antrag.shp', format: 'Shape', art: 'flaeche', farbe: '#2f6b3a', sichtbar: true, ausgewaehlt: true, features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [recht] }, properties: { name: 'Testfeld', art: 'flaeche', flaeche_ha: 1.8, quelle: 'antrag.shp' } }] }] });
+  t.gleich([el('spurenKarte').hidden, el('seitenBox').hidden, el('spurRechnen').hidden], [false, false, true], 'Bereich erscheint auch ohne Spurlinie');
+  el('spurBreite').value = ''; el('seitenVergleichen').click(); await warte(100);
+  t.gleich(el('seitenListe').children.length, 0, 'ohne Arbeitsbreite wird nichts verglichen');
+  el('spurBreite').value = '3'; el('spurRadius').value = '6'; el('spurUmfahrten').value = ''; if (!el('spurWenden').checked) el('spurWenden').click();
+  const vergleiche = async () => { el('spurBreite').value = '3'; el('spurRadius').value = '6'; el('spurUmfahrten').value = ''; el('spurWenden').checked = true; el('seitenVergleichen').click(); await bis(() => !el('seitenVergleichen').disabled && el('seitenListe').querySelector('button'), 'Vergleich'); return [...el('seitenListe').querySelectorAll('button')]; };
+  let k = await vergleiche();
+  t.wahr(k.length === 4 && k.every(b => /Wenden · .* km/.test(b.textContent)) && /kürzeste Strecke/.test(k[0].textContent), 'Vergleich nennt Wenden und Strecke, kürzeste zuerst');
+  k.find(b => /Südseite/.test(b.textContent)).click();
+  let e = w.FF.daten().ebenen;
+  t.gleich(e.map(x => x.name), ['antrag', 'Testfeld – Vorgewende 3 m', 'Testfeld – Spuren 3 m', 'Testfeld – Wenden', 'Testfeld – Referenzlinie'], 'Auswahl legt Referenzlinie an und berechnet alles');
+  t.gleich(e[4].features.map(f => [f.properties.name, f.properties.art]), [['Südseite 3 m', 'spurlinie'], ['A', 'punkt'], ['B', 'punkt']], 'Linie mit A und B');
+  k = await vergleiche(); k.find(b => /Ostseite/.test(b.textContent)).click(); e = w.FF.daten().ebenen;
+  t.gleich([e.length, e[4].features[0].properties.name], [5, 'Ostseite 3 m'], 'andere Seite ersetzt Linie und Spuren');
+  const r = w.SCHREIBEN.isoxml(e.filter(x => x.ausgewaehlt).flatMap(x => x.features), { name: 'x', version: 4 }), text = new TextDecoder().decode(await r.blob.arrayBuffer());
+  t.wahr((text.match(/<GPN /g) || []).length === 1 && /C="1" E="1"/.test(text) && (text.match(/<PFD /g) || []).length === 1, 'TASKDATA enthält Feld und AB-Linie');
+  await w.FFTEST.sofortSpeichern(); await neuLaden(() => w.location.reload());
+  el('spurBreite').value = '3'; k = await vergleiche(); k[0].click();
+  t.gleich(w.FF.daten().ebenen.length, 5, 'auch nach dem Neuladen wird ersetzt');
+});
+
+gruppe('Fahrzeuge', async t => {
+  await appStarten();
+  w.FFTEST.setzeDaten(beispiel());
+  const anlegen = (name, breite, radius, version) => { el('fahrzeugNeu').click(); el('fzName').value = name; el('fzBreite').value = breite; el('fzRadius').value = radius; el('fzVersion').value = version || ''; el('fzForm').requestSubmit(); };
+  anlegen('', '3', '6'); t.wahr(el('fzDialog').open && /Namen/.test(el('fzFehler').textContent), 'ohne Namen wird nicht gespeichert');
+  el('fzAbbrechen').click();
+  anlegen('Drille', '3', ''); t.wahr(el('fzDialog').open && /Wenderadius/.test(el('fzFehler').textContent), 'ohne Radius wird nicht gespeichert');
+  el('fzAbbrechen').click();
+  anlegen('Drille', '3', '6,5', '3'); anlegen('Spritze <b>', '15', '8');
+  t.gleich(w.FFTEST.stand().fahrzeuge.map(f => [f.name, f.breite, f.radius, f.version]), [['Drille', 3, 6.5, 3], ['Spritze <b>', 15, 8, '']], 'zwei Fahrzeuge angelegt, Komma erlaubt');
+  t.gleich([el('spurBreite').value, el('spurRadius').value, el('fahrzeug').selectedOptions[0].textContent], ['15', '8', 'Spritze <b> · 15 m'], 'neues Fahrzeug ist gewählt und füllt die Felder');
+  const waehle = i => { el('fahrzeug').value = w.FFTEST.stand().fahrzeuge[i].id; el('fahrzeug').onchange({ target: el('fahrzeug') }); };
+  waehle(0);
+  t.gleich([el('spurBreite').value, el('spurRadius').value, el('isoVersion').value], ['3', '6,5', '3'], 'Auswahl übernimmt Breite, Radius und TASKDATA-Version');
+  await w.FFTEST.sofortSpeichern(); await neuLaden(() => w.location.reload()); await warte(200);
+  t.gleich([el('fahrzeug').options.length, el('spurBreite').value, el('spurRadius').value], [3, '3', '6,5'], 'Fahrzeuge und Auswahl bleiben nach dem Neuladen');
+  const linie = { type: 'Feature', geometry: { type: 'LineString', coordinates: [[9.0001, 48.50002], [9.0029, 48.50002]] }, properties: { name: 'Linie 12 m', art: 'spurlinie' } }, st = w.FFTEST.stand();
+  st.ebenen.push({ id: 'l', name: 'l', quelle: 't', format: 'Test', art: 'spurlinie', farbe: '#d9480f', sichtbar: true, ausgewaehlt: true, features: [linie] }); w.FFTEST.setzeDaten(st);
+  t.gleich(el('spurBreite').value, '3', 'Fahrzeug geht vor der Breite im Liniennamen');
+  if (!el('spurWenden').checked) el('spurWenden').click(); el('spurUmfahrten').value = '';
+  el('spurRechnen').click();
+  t.gleich(w.FF.daten().ebenen.find(e => e.art === 'spur').features[0].properties.fahrzeug, 'Drille', 'Fahrzeug steht an den berechneten Spuren');
+  el('fahrzeugAendern').click(); el('fzBreite').value = '4'; el('fzForm').requestSubmit();
+  t.gleich([w.FFTEST.stand().fahrzeuge.length, el('spurBreite').value], [2, '4'], 'Bearbeiten ändert das Fahrzeug');
+  const ex = JSON.parse(JSON.stringify(w.FFTEST.stand()));
+  el('fahrzeugAendern').click(); el('fzLoeschen').click();
+  t.gleich([w.FFTEST.stand().fahrzeuge.map(f => f.name), el('fahrzeug').value], [['Spritze <b>'], ''], 'Löschen entfernt nur dieses Fahrzeug');
+  ex.fahrzeuge.push({ id: 'kaputt', name: 'x', breite: 'abc', radius: 6 }); importieren(ex);
+  await bis(() => w.FFTEST.stand().fahrzeuge.length === 2, 'Import');
+  t.gleich(w.FFTEST.stand().fahrzeuge.map(f => f.name).sort(), ['Drille', 'Spritze <b>'], 'Import bringt Fahrzeuge mit, nichts doppelt, Ungültiges fällt weg');
 });
 
 const tief = (a, b, eps) => typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= (eps || 1e-9) : JSON.stringify(a) === JSON.stringify(b);

@@ -126,6 +126,8 @@
   dialog::backdrop { background: rgba(47,51,43,.45); }
   .pw-fehler { color: #8a3b12; min-height: 1.4em; margin: 10px 0 0; font-size: .92rem; }
   .haken { display: flex; gap: 10px; align-items: center; color: var(--text); margin-top: 12px; }
+  .seite { width: 100%; justify-content: flex-start; text-align: left; margin-top: 8px; }
+  .seite small { display: block; font-weight: 400; color: var(--text); opacity: .75; margin-top: 2px; }
   .klein-text { font-size: .85rem; color: var(--grau); }
 </style>
 </head>
@@ -208,19 +210,32 @@
   <section class="karte" id="spurenKarte" hidden>
     <h2><span class="kachel klein f-4"><svg class="ic"><use href="#i-route"/></svg></span>Spuren über das Feld</h2>
     <div class="klein-text">Wiederholt die Referenzlinie im Abstand der Arbeitsbreite, bis das Feld gefüllt ist. Nur zur Ansicht, noch nicht für den Schlepper.</div>
-    <div id="spurRefBox"><label for="spurRef">Referenzlinie</label><select id="spurRef"></select></div>
-    <label for="spurBreite">Arbeitsbreite in m</label>
-    <input type="text" inputmode="decimal" id="spurBreite" placeholder="z. B. 3">
+    <label for="fahrzeug">Fahrzeug mit Gerät</label>
+    <select id="fahrzeug" autocomplete="off"></select>
+    <div class="zeile">
+      <button id="fahrzeugNeu"><svg class="ic"><use href="#i-plus"/></svg>Neu anlegen</button>
+      <button id="fahrzeugAendern" hidden><svg class="ic"><use href="#i-edit"/></svg>Bearbeiten</button>
+    </div>
+    <div id="spurRefBox"><label for="spurRef">Referenzlinie</label><select id="spurRef" autocomplete="off"></select></div>
+    <label for="spurBreite" id="spurBreiteName">Arbeitsbreite in m</label>
+    <input type="text" inputmode="decimal" id="spurBreite" autocomplete="off" placeholder="z. B. 3">
     <label class="haken"><input type="checkbox" id="spurWenden" checked>Mit Vorgewende und Wenden</label>
     <div id="spurWendenBox">
       <label for="spurRadius">Wenderadius in m</label>
-      <input type="text" inputmode="decimal" id="spurRadius" value="6">
+      <input type="text" inputmode="decimal" id="spurRadius" autocomplete="off" value="6">
       <label for="spurUmfahrten">Umfahrten im Vorgewende (leer = automatisch)</label>
-      <input type="text" inputmode="numeric" id="spurUmfahrten" placeholder="automatisch">
+      <input type="text" inputmode="numeric" id="spurUmfahrten" autocomplete="off" placeholder="automatisch">
       <label class="haken"><input type="checkbox" id="spurSpringen" checked>Spuren überspringen, wenn die nächste für einen einfachen Bogen zu nah ist</label>
     </div>
     <div class="ergebnis" id="spurErgebnis" role="status" hidden></div>
     <div class="zeile"><button class="primaer" id="spurRechnen"><svg class="ic"><use href="#i-route"/></svg>Spuren berechnen</button></div>
+    <div id="seitenBox" style="border-top:1px solid var(--rand);margin-top:14px;padding-top:12px">
+      <strong>Referenzlinie aus einer Feldseite</strong>
+      <div class="klein-text" style="margin-top:4px">Wenn du keine Spurlinie hast, zum Beispiel nur die Flächen aus dem Antrag. Die App vergleicht die langen Feldseiten, du wählst eine aus.</div>
+      <div id="seitenFeldBox"><label for="seitenFeld">Feld</label><select id="seitenFeld" autocomplete="off"></select></div>
+      <div class="zeile"><button id="seitenVergleichen"><svg class="ic"><use href="#i-route"/></svg>Feldseiten vergleichen</button></div>
+      <div id="seitenListe" role="status"></div>
+    </div>
   </section>
 
   <section class="karte">
@@ -254,7 +269,7 @@
     </div>
     <div id="isoBox" hidden>
       <label for="isoVersion">Version der TASKDATA</label>
-      <select id="isoVersion">
+      <select id="isoVersion" autocomplete="off">
         <option value="4">Version 4 (zuerst probieren)</option>
         <option value="3">Version 3 (falls das Terminal Version 4 ablehnt)</option>
       </select>
@@ -293,6 +308,21 @@
     <div class="zeile"><button type="button" class="klein" id="sperreVergessen">Passwort vergessen?</button></div>
   </form>
 </div>
+
+<dialog id="fzDialog" aria-labelledby="fzTitel">
+  <form id="fzForm" novalidate>
+    <h2 id="fzTitel"></h2>
+    <label for="fzName">Name</label><input type="text" id="fzName" maxlength="60" placeholder="z. B. Schlepper mit Sämaschine" autocomplete="off">
+    <label for="fzBreite">Arbeitsbreite in m</label><input type="text" inputmode="decimal" id="fzBreite" placeholder="z. B. 3">
+    <label for="fzRadius">Wenderadius in m</label><input type="text" inputmode="decimal" id="fzRadius" placeholder="z. B. 6">
+    <p class="klein-text" style="margin:6px 0 0">Den Radius mit angebautem Gerät nehmen: einmal eng im Kreis fahren, Durchmesser an der Schleppermitte messen und halbieren.</p>
+    <label for="fzVersion">Version der TASKDATA fürs Terminal</label>
+    <select id="fzVersion"><option value="">Noch nicht bekannt</option><option value="4">Version 4</option><option value="3">Version 3</option></select>
+    <p class="pw-fehler" id="fzFehler" role="status"></p>
+    <div class="zeile"><button type="button" id="fzAbbrechen">Abbrechen</button><button class="primaer" id="fzOk">Speichern</button></div>
+    <div class="zeile"><button type="button" id="fzLoeschen"><svg class="ic"><use href="#i-trash"/></svg>Fahrzeug löschen</button></div>
+  </form>
+</dialog>
 
 <dialog id="pwDialog" aria-labelledby="pwTitel">
   <form id="pwForm" novalidate>
