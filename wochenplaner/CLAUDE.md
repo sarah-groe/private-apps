@@ -19,10 +19,11 @@ Zusammengeführt aus drei Claude-Artefakten: „Wochentisch“ (Essensplan), „
 `{format:"wochenplaner", version:1, essen, haushalt, sport, einstellungen}`
 - `essen`: Format wie Wochentisch (household, pantry, plan, recipes, …). Die Personen im Haushalt gelten auch für die Aufgabenverteilung (`task.who` = Personen-id).
 - `haushalt`: `{tasks, routines, meta:{review, note, who}}`
-- `sport`: `{start, plan[], done, log, walks, extra, wochen, kurs, time, rem}`. Tag i = start + i.
+- `sport`: `{start, plan[], done, log, walks, extra, zwei, wochen, kurs, time, rem}`. Tag i = start + i.
   - Der Urlaubsplan dauert 42 Tage ab 30.11.2026. Danach hängt `extend()` automatisch 4-Wochen-Blöcke an.
   - `kurs` ist der feste Kurs- oder Tanztermin (Tagtyp `K`). Er wird über `walks` eingetragen.
-  - `extra[i] = 1`: Laufen zusätzlich zur Einheit an Tag i (nur bei A, B, C, D, M). Erledigt, sobald `walks[i]` existiert. `teile(i)` zählt beide Teile.
+  - `extra[i] = 1`: Laufen zusätzlich zur Einheit an Tag i (nur bei A, B, C, D, M). Erledigt, sobald `walks[i]` existiert. `teile(i)` zählt alle Teile.
+  - `zwei[i] = Einheit`: zweites Training an Tag i (bei A, B, C, D, M, K). Es läuft überall als Tag `i + 0.5`, also `done["28.5"]`, `log["28.5"]`. `streichen(i)` lässt es nachrücken, `zweiWeg(i)` entfernt es samt Einträgen.
   - `wochen[w] = {z, l, s, r}`: selbst geplante Woche w (Ziel, Stufe, Sätze, mehr Wdh.) aus „Block planen“. Ohne Eintrag gilt die Automatik; `stufe(w)` baut immer auf der Woche vor dem Block auf.
 - `einstellungen.bereiche`: `{essen, haushalt, sport}` – sichtbar ja/nein
 

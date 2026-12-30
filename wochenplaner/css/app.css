@@ -560,3 +560,4 @@ legend{font-weight:600;font-size:.88rem;margin-bottom:4px}
 .s-vor .w{text-align:left;font-weight:600}
 .s-vor .t{background:var(--ergebnis);border-radius:7px;padding:6px 0;overflow:hidden}
 .s-vor .i{grid-column:2/-1;text-align:left;color:var(--muted);margin-bottom:6px}
+.s-zwei{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}

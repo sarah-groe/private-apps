@@ -15,6 +15,7 @@ Essen, Haushalt und Sport in einer App. Die Startseite **Heute** zeigt auf einen
   - Nach dem Urlaubsplan geht es automatisch in 4-Wochen-Blöcken weiter (Einstieg, Aufbau, Steigerung, Entlastung), und jeder Block wird etwas anspruchsvoller.
   - **Block planen** (Knopf unter dem Trainingskalender): Den nächsten Block, einen späteren oder den Rest des laufenden Blocks selbst planen. Die App zeigt die letzten 4 Wochen und schlägt ein Ziel vor: **Steigerung** oder **Zurück in den Arbeitsalltag**. Du wählst die Trainingstage und siehst vor dem Übernehmen eine Vorschau.
   - **Laufen und Training am selben Tag:** Am Lauftag unten eine Einheit dazu wählen oder am Trainingstag „Laufen dazu planen“ antippen. Beides wird einzeln abgehakt.
+  - **Zwei Trainings an einem Tag:** Unter den Übungen bei „Noch ein Training am selben Tag“ eine zweite Einheit wählen, auch am Kurstag. Beide werden einzeln gestartet und abgehakt.
 
 ## Handy und Mac abgleichen
 Ohne Cloud-Dienst, über eine Datei (am besten in iCloud Drive):

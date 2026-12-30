@@ -119,6 +119,46 @@ gruppe("Laufen und Einheit am selben Tag (extra)", t => {
   t.gleich(t.app("SP.normalize(JSON.parse(JSON.stringify(sp))).extra[28]"), 1, "bleibt beim Laden erhalten");
 });
 
+gruppe("Zwei Trainings an einem Tag (zwei)", t => {
+  neu(t); t.app('sp.plan[28] = "A"; sp.plan[29] = "F"; sp.plan[30] = "K"; sp.zwei = {28: "C"}; 0');
+  t.gleich(t.app("SP._t.teile(28)"), {tot: 2, dd: 0}, "zählt als zwei Einheiten");
+  t.gleich(t.app("SP._t.planMin(28)"), t.app('SP._t.minsFor("A", 28) + SP._t.minsFor("C", 28)'), "geplante Minuten zusammengezählt");
+  erledigt(t, [28], 1);
+  t.gleich(t.app("SP._t.teile(28)"), {tot: 2, dd: 1}, "erstes erledigt: eine von zwei");
+  t.wahr(!t.app("SP._t.tagDone(28)"), "Tag ist noch offen");
+  t.wahr(t.app("SP._t.startCard(28)").includes('data-i="28.5"'), "Start-Knopf führt zum zweiten Training");
+  t.app('sp.done[28.5] = SP.W.C.x.map((_, j) => j); sp.log[28.5] = {min: 25, at: 2, f: 2}; 0');
+  t.wahr(t.app("SP._t.tagDone(28)"), "beide erledigt");
+  t.gleich(t.app("SP._t.tagMin(28)"), 55, "Minuten beider Trainings");
+  t.gleich(t.app("SP._t.rueckblick(28).f"), 1.5, "Gefühl beider Trainings im Rückblick");
+  t.gleich(t.app('SP._t.lastEx("Dead Bug", 35)'), 28.5, "„zuletzt“ findet Übungen im zweiten Training");
+  t.gleich(t.app('const n_ = SP.normalize(JSON.parse(JSON.stringify(sp))); [n_.zwei[28], n_.log["28.5"].min]'), ["C", 25], "bleibt beim Laden erhalten");
+  t.app("SP._t.swap(28, 29); 0");
+  t.gleich(t.app("[sp.plan[28], sp.plan[29], sp.zwei[29], sp.log[29.5].min, sp.zwei[28] || 0]"), ["F", "A", "C", 25, 0], "Verschieben nimmt beide Trainings mit");
+  t.app("SP._t.streichen(29); 0");
+  t.gleich(t.app("[sp.plan[29], sp.log[29].min, sp.zwei[29] || 0, sp.done[29.5] || 0]"), ["C", 25, 0, 0], "erstes gestrichen: zweites rückt nach");
+  t.app("sp.zwei[30] = 'B'; 0");
+  t.gleich(t.app("SP._t.zw(30)"), "B", "auch am Kurstag möglich");
+  t.app("SP._t.blockAnwenden([{w: 4, tage: [...'AFBFCFF'], e: {z: 'alltag', l: 0, s: 2, r: 0}}]); 0");
+  t.gleich(t.app("[sp.plan[30], sp.zwei[30] || 0]"), ["B", 0], "neuer Block ersetzt auch das zweite Training");
+});
+
+gruppe("Zwei Trainings: Bedienung", t => {
+  const d = document.getElementById("app").contentWindow.document;
+  neu(t); t.app('sp.plan[28] = "A"; ui.tab = "sport"; ui.ssel = 28; render(); 0');
+  d.querySelector('[data-sp=zwei][data-k=B]').click();
+  t.gleich(t.app("sp.zwei[28]"), "B", "zweites Training auswählen");
+  d.querySelector('[data-sp=chk][data-i="28.5"][data-j="0"]').click();
+  t.gleich(t.app("[sp.done[28] || [], sp.done[28.5]]"), [[], [0]], "Häkchen landet beim zweiten Training");
+  d.querySelector('[data-sp=all][data-i="28.5"]').click();
+  t.wahr(t.app("SP._t.isDone(28.5) && !SP._t.isDone(28)"), "zweites einzeln abhaken");
+  d.querySelector('[data-sp=play][data-i="28.5"]').click();
+  t.wahr(d.getElementById("spStep").textContent.startsWith("Oberkörper"), "geführtes Training startet das zweite");
+  d.getElementById("spClose").click(); d.getElementById("spcYes").click();
+  t.app('ui.tab = "heute"; render(); ui.tab = "woche"; render(); 0');
+  t.wahr(t.app("SP.csv()").includes("Beine & Po + Oberkörper & Haltung"), "beide stehen in der CSV-Datei");
+});
+
 gruppe("Bedienung im Dialog", t => {
   const d = document.getElementById("app").contentWindow.document;
   t.app('sp = SP.blank(iso(mondayOf(new Date(Date.now() - 28 * 864e5)))); ui.tab = "sport"; ui.ssel = null; render(); 0');
