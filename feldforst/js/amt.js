@@ -43,5 +43,28 @@
     }
     return { features, mehr: (j.numberMatched || 0) > (j.features || []).length };
   }
-  window.AMT = { QUELLEN, laden };
+  // „Dalkingen 3187“ oder „Dalkingen 3187/2“: Flurstück über Gemarkung oder Gemeinde -> [{name, box, flurstueck, gemarkung}]
+  async function flurstueckSuchen(text) {
+    const m = text.trim().match(/^(\D*[^\d\s,])[\s,]+(\d{1,6})(?:\s*\/\s*(\d{1,5}))?$/);
+    if (!m) return [];
+    const ort = m[1].replace(/\b(gemarkung|flurst(ü|ue)ck|flst)\b\.?/gi, '').replace(/[%_]/g, '').trim().replace(/'/g, "''");
+    if (!ort) return [];
+    const p = new URLSearchParams({ service: 'WFS', version: '2.0.0', request: 'GetFeature', typeNames: QUELLEN.flurstueck.typ(), outputFormat: 'application/json', srsName: 'EPSG:25832', count: 6,
+      cql_filter: "(gemarkung_name ILIKE '" + ort + "' OR gemeinde_name ILIKE '" + ort + "') AND zaehler=" + m[2] + (m[3] ? ' AND nenner=' + m[3] : '') });
+    const r = await window.fetch(QUELLEN.flurstueck.url + '?' + p, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return ((await r.json()).features || []).filter(f => f.geometry && /Polygon$/.test(f.geometry.type)).map(f => {
+      const c = f.geometry.coordinates.flat(f.geometry.type === 'Polygon' ? 1 : 2).map(k => KBS.zuWgs(k[0], k[1], 25832)), x = c.map(k => k[0]), y = c.map(k => k[1]), q = f.properties;
+      return { name: 'Flurstück ' + q.flurstueckstext + ', Gemarkung ' + q.gemarkung_name, box: [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)], flurstueck: q.flurstueckstext, gemarkung: q.gemarkung_name };
+    });
+  }
+  // Postleitzahl, Ort oder Adresse über Nominatim (OpenStreetMap). Nur auf Knopfdruck, wie es deren Regeln verlangen.
+  async function ortSuchen(text) {
+    const p = new URLSearchParams({ format: 'jsonv2', countrycodes: 'de', limit: 6, 'accept-language': 'de', q: text.trim() });
+    const r = await window.fetch('https://nominatim.openstreetmap.org/search?' + p, { credentials: 'omit' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const l = (await r.json()).map(o => ({ name: String(o.display_name || '').replace(/, Deutschland$/, ''), mitte: [+o.lon, +o.lat] })).filter(o => o.name && o.mitte.every(Number.isFinite));
+    return l.filter((o, i) => l.findIndex(q => q.name === o.name) === i);
+  }
+  window.AMT = { QUELLEN, laden, flurstueckSuchen, ortSuchen };
 })();

@@ -551,3 +551,12 @@ legend{font-weight:600;font-size:.88rem;margin-bottom:4px}
 .sport .chip,.s-eq{background:#ffe3d9;color:#7a2e1c}
 .s-warm{background:#fff1eb}
 .s-day .flag.today{background:#ffb199;color:#2a0f0c}
+
+/* Block planen */
+.s-plan{margin-top:12px;align-items:center}
+.s-rueck{grid-template-columns:repeat(3,minmax(0,1fr))}
+.s-vor{display:grid;grid-template-columns:3.2rem repeat(7,minmax(0,1fr));gap:4px;font-size:.72rem;text-align:center;align-items:center}
+.s-vor .h{font-weight:600;color:var(--muted)}
+.s-vor .w{text-align:left;font-weight:600}
+.s-vor .t{background:var(--ergebnis);border-radius:7px;padding:6px 0;overflow:hidden}
+.s-vor .i{grid-column:2/-1;text-align:left;color:var(--muted);margin-bottom:6px}

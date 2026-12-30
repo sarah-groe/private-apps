@@ -344,5 +344,5 @@
     return Math.min(...l.map(p => abstLinie(p, r[0])));
   }
 
-  window.SPUREN = { berechnen, planen, seiten, wendewege, breiteAusName, abstandZumFeld };
+  window.SPUREN = { ebeneUm, vereinfachen, inFlaeche, abstLinie, berechnen, planen, seiten, wendewege, breiteAusName, abstandZumFeld };
 })();

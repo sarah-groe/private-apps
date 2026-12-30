@@ -76,6 +76,17 @@ function extend(s){const base=s.start===DEF_START?42:0;let g=0;
   if(s.plan.length<base)return;
   while(idxIn(s,new Date())+21>=s.plan.length&&g++<40){for(let pos=0;pos<4;pos++)s.plan.push(...weekPattern(pos,s))}}
 function idxIn(s,d){return Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-parseIso(s.start))/864e5)}
+/* Ziele der Block-Planung: Wochennamen, Sätze je Woche und Einheiten nach Anzahl der Trainingstage */
+const ZIEL={
+ steigern:{n:'Steigerung',d:'Mehr Sätze und Wiederholungen, aufbauend auf den letzten 4 Wochen.',pos:POS,s:[3,3,3,2],r:[0,1,1,0],m:[[],['D'],['A','B'],['A','C','B'],['A','J','B','D'],['A','C','J','B','D'],['A','C','J','B','D','M'],['A','C','J','B','D','M','R']]},
+ alltag:{n:'Zurück in den Arbeitsalltag',d:'Sanfter Einstieg: kürzere Trainings mit meist 2 Sätzen und weniger Terminen pro Woche.',pos:['Ankommen','Rhythmus finden','Aufbau','Entlastung'],s:[2,2,3,2],r:[0,0,0,0],m:[[],['D'],['A','B'],['A','C','B'],['A','J','B','M'],['A','C','J','B','M'],['A','C','J','B','D','M'],['A','C','J','B','D','M','R']]}};
+/* Eine Woche Mo–So. tage = Wochentage mit Zeit (0 = Mo); der feste Kurs bleibt an seinem Tag und zählt extra. */
+function wochenMuster(z,tage,pos,k){
+  const kd=k&&k.on?(k.wd+6)%7:-1,d=[...new Set(tage)].filter(x=>x!==kd).sort((a,b)=>a-b),n=d.length,u=ZIEL[z].m[n].slice(),p=Array(7).fill('F');
+  const weich=u.includes('D')?u.indexOf('D'):u.indexOf('C');
+  if(pos===0&&n>=(z==='alltag'?3:5))u[weich<0?n-1:weich]='F';
+  if(pos===3&&n>=3&&weich>=0)u[weich]=u[weich]==='D'?'R':'M';
+  d.forEach((x,j)=>p[x]=u[j]);if(kd>=0)p[kd]='K';return p}
 const JOGMIN=[30,30,35];
 const NOTE={'2026-12-24':'Heiligabend','2026-12-25':'1. Weihnachtstag','2026-12-26':'2. Weihnachtstag','2026-12-31':'Silvester','2027-01-01':'Neujahr'};
 const FEEL=['Locker','Genau richtig','Fordernd','Sehr hart'];
@@ -90,7 +101,7 @@ const $=id=>document.getElementById(id);
 
 /* ---------- Zustand ---------- */
 const KURS0={on:true,wd:1,name:'Tanzen / Sportkurs',min:60,t:'tanz',urlaub:false};
-function blank(start){start=start||DEF_START;const s={v:4,start,plan:start===DEF_START?DEF_PLAN.slice():[],done:{},log:{},walks:{},time:'09:00',rem:true,kurs:{...KURS0}};extend(s);return s}
+function blank(start){start=start||DEF_START;const s={v:4,start,plan:start===DEF_START?DEF_PLAN.slice():[],done:{},log:{},walks:{},extra:{},wochen:{},time:'09:00',rem:true,kurs:{...KURS0}};extend(s);return s}
 const valid=s=>s&&Array.isArray(s.plan)&&s.plan.length>=7&&s.plan.length%7===0&&s.plan.every(k=>W[k]);
 const isVac=()=>!!sp&&sp.start===DEF_START;
 const START=()=>parseIso(sp.start);
@@ -100,19 +111,24 @@ const tIdx=()=>Math.round((todayD()-START())/864e5);
 const FIRST=()=>isVac()?4:0;
 const VAC=()=>isVac()?21:0;
 const BASEW=()=>isVac()?6:0;
-const cycOf=i=>Math.max(0,Math.floor((Math.floor(i/7)-BASEW())/4));
-function WEEKT(w){w=Math.max(0,w);if(w<BASEW())return DEF_WEEK[w];const c=Math.floor((w-BASEW())/4),pos=(w-BASEW())%4;
-  return{s:pos===3||(c===0&&pos===0)?2:3,r:pos===1||pos===2?1:0,c,t:(isVac()&&c===0?'Nach dem Urlaub · ':'Block '+(c+1)+' · ')+'Woche '+(pos+1)+': '+POS[pos]+(pos===3?' (2 Sätze, Erholung)':pos===0?'':' · mehr Wdh.')}}
-const jogOf=i=>isVac()&&i<42?JOGMIN[Math.max(0,Math.min(2,Math.floor((i-21)/7)))]:30+5*Math.min(cycOf(i),3);
+/* Selbst geplante Wochen: sp.wochen[Wochennummer] = {z:Ziel, l:Stufe, s:Sätze, r:mehr Wdh.}. Ohne Eintrag gilt die Automatik. */
+const geplant=w=>((sp&&sp.wochen)||{})[w];
+/* Stufe = zusätzliche Wiederholungen. Automatik: jeder Block eine Stufe mehr als die letzte Woche davor, bis Stufe 3. */
+function stufe(w){const e=geplant(w);if(e)return +e.l||0;const c=Math.floor((w-BASEW())/4);if(c<=0)return 0;const v=stufe(BASEW()+c*4-1);return v>=3?v:v+1}
+function WEEKT(w){w=Math.max(0,w);if(w<BASEW())return DEF_WEEK[w];const c=Math.floor((w-BASEW())/4),pos=(w-BASEW())%4,g=geplant(w);
+  if(g)return{s:+g.s||2,r:g.r?1:0,c,l:stufe(w),g,t:`Block ${c+1} · Woche ${pos+1}: ${(ZIEL[g.z]||ZIEL.steigern).pos[pos]} (${+g.s||2} Sätze${g.r?', mehr Wdh.':''})`};
+  return{l:stufe(w),s:pos===3||(c===0&&pos===0)?2:3,r:pos===1||pos===2?1:0,c,t:(isVac()&&c===0?'Nach dem Urlaub · ':'Block '+(c+1)+' · ')+'Woche '+(pos+1)+': '+POS[pos]+(pos===3?' (2 Sätze, Erholung)':pos===0?'':' · mehr Wdh.')}}
+const jogOf=i=>isVac()&&i<42?JOGMIN[Math.max(0,Math.min(2,Math.floor((i-21)/7)))]:30+5*Math.min(stufe(Math.floor(i/7)),3);
 const jogX=i=>[
  ['Locker joggen am Stück',jogOf(i),'Min.','s','Im Gesprächstempo, ruhig atmen. Genauso gut: 45 Min. zügig spazieren. Danach einfach eintragen.','jog',1],
  ['Waden & Oberschenkel dehnen',2,'Min.','','Je Seite 30 s Wade an einer Wand, 30 s Oberschenkel vorne.','hipstretch',1]];
 W.J.x=jogX(21);
 const exList=(k,i)=>k==='J'?jogX(i):W[k].x;
 const P=i=>sp.plan[i];
-const reps=(e,i)=>{if(e[6])return e[1];const w=WEEKT(Math.floor(i/7)),c=Math.min(w.c||0,3);let r=e[1];if(e[2]==='Min.')return r;if(w.r){r=e[2].startsWith('Sek')?r+10:r+(r>=12?3:2)}if(c)r+=e[2].startsWith('Sek')?5*c:c;return r};
-const setsFor=(k,i)=>k==='D'?(i<28?2:3):k==='M'||k==='R'||k==='J'?1:WEEKT(Math.floor(i/7)).s;
-const minsFor=(k,i)=>{if(k==='F'||k==='X')return 0;if(k==='J')return jogOf(i)+2;if(k==='K')return +(sp.kurs||{}).min||60;if(k==='R')return W.R.min;if(iso(dOf(i))==='2026-12-24')return 20;return W[k].min+(i>=28&&(k==='A'||k==='B')?5:i<VAC()&&(k==='A'||k==='B'||k==='C')?-5:0)};
+const reps=(e,i)=>{if(e[6])return e[1];const w=WEEKT(Math.floor(i/7)),c=w.l||0;let r=e[1];if(e[2]==='Min.')return r;if(w.r){r=e[2].startsWith('Sek')?r+10:r+(r>=12?3:2)}if(c)r+=e[2].startsWith('Sek')?5*c:c;return r};
+const setsFor=(k,i)=>k==='D'?(geplant(Math.floor(i/7))?WEEKT(Math.floor(i/7)).s:i<28?2:3):k==='M'||k==='R'||k==='J'?1:WEEKT(Math.floor(i/7)).s;
+const minsFor=(k,i)=>{if(k==='F'||k==='X')return 0;if(k==='J')return jogOf(i)+2;if(k==='K')return +(sp.kurs||{}).min||60;if(k==='R')return W.R.min;if(iso(dOf(i))==='2026-12-24')return 20;if(geplant(Math.floor(i/7))&&setsFor(k,i)===2&&(k==='A'||k==='B'||k==='C'))return W[k].min-5;return W[k].min+(i>=28&&(k==='A'||k==='B')?5:i<VAC()&&(k==='A'||k==='B'||k==='C')?-5:0)};
+const planMin=i=>minsFor(P(i),i)+(lauf(i)?jogOf(i):0);
 const doneArr=i=>sp.done[i]||[];
 const wk=i=>(sp.walks||{})[i];
 const wMin=i=>(wk(i)||{}).min||0;
@@ -121,6 +137,10 @@ const aKind=w=>ACT[w&&ACT[w.t]?w.t:'walk'];
 const nm=k=>k==='K'?((sp&&sp.kurs&&sp.kurs.name)||W.K.n):W[k].n;
 const isTr=i=>P(i)!=='F'&&P(i)!=='X';
 const isDone=i=>isTr(i)&&(P(i)==='K'?!!wk(i):doneArr(i).length>=W[P(i)].x.length||(P(i)==='R'||P(i)==='J')&&!!wk(i));
+/* Laufen zusätzlich zur Einheit am selben Tag: sp.extra[i] = 1; erledigt, sobald über „Eintragen“ (walks) etwas steht */
+const KOMBI=new Set(['A','B','C','D','M']);
+const lauf=i=>KOMBI.has(P(i))&&!!(sp.extra||{})[i];
+const teile=i=>{const o={tot:0,dd:0};if(isTr(i)&&P(i)!=='R'){o.tot++;if(isDone(i))o.dd++}if(lauf(i)){o.tot++;if(wk(i))o.dd++}return o};
 const nextTr=i=>{for(let x=Math.max(i,FIRST());x<N();x++)if(isTr(x)&&!isDone(x))return x;return -1};
 const minsDone=i=>{if(!isTr(i)||FLEX.has(P(i))&&wk(i))return 0;const l=sp.log[i];if(l&&l.min!=null)return l.min;if(!W[P(i)].x.length)return 0;return isDone(i)?minsFor(P(i),i):Math.round(minsFor(P(i),i)*doneArr(i).length/W[P(i)].x.length)};
 const put=()=>{save();render()};
@@ -202,7 +222,7 @@ function animate(){if(!looping&&document.querySelector('svg.fg')){looping=true;r
 /* Angezeigter Abschnitt: der 6-Wochen-Urlaubsplan oder der 4-Wochen-Block des gewählten Tages */
 function range(sel){const b=BASEW()*7;if(sel<b)return[0,b];const blk=Math.floor((sel-b)/28);return[b+blk*28,Math.min(N(),b+blk*28+28)]}
 function stats(r){
-  let dd=0,tot=0,mm=0;for(let i=Math.max(FIRST(),r[0]);i<r[1];i++){if(isTr(i)&&P(i)!=='R'){tot++;if(isDone(i))dd++}mm+=minsDone(i)+wMin(i)}
+  let dd=0,tot=0,mm=0;for(let i=Math.max(FIRST(),r[0]);i<r[1];i++){const t=teile(i);tot+=t.tot;dd+=t.dd;mm+=minsDone(i)+wMin(i)}
   const ti=tIdx();let big,lab;
   if(isVac()&&ti<21){big=21-ti;lab=big===1?'Tag bis Urlaub':'Tage bis Urlaub'}
   else if(ti<0){big=-ti;lab=big===1?'Tag bis Start':'Tage bis Start'}
@@ -219,7 +239,7 @@ function gridHtml(sel,r){
     const k=P(i),n=W[k].x.length||1,c=doneArr(i).length,full=isDone(i),miss=i<ti&&!full&&isTr(i)&&k!=='R',fr=k==='F';
     const mon=d.getDate()===1||i===r[0]?`<small>${MN[d.getMonth()].slice(0,3)}</small>`:isVac()&&i===21?'<small>Urlaub</small>':'';
     const flag=i===ti?'<span class="flag today">Heute</span>':full?'<span class="flag ok">✓</span>':miss?'<span class="flag mi">offen</span>':'';
-    h+=`<button class="s-day${i===sel?' sel':''}${full?' done':''}${miss?' miss':''}${fr?' free':''}" data-sp="sel" data-i="${i}" aria-pressed="${i===sel}" aria-label="${DN[d.getDay()]} ${d.getDate()}.${d.getMonth()+1}.: ${nm(k)}${full?', erledigt':''}">${flag}<span class="d">${d.getDate()}.${mon}</span><span class="ic2">${SHORT[k]}</span><span class="t">${nm(k)}</span>${wk(i)?`<span class="wl">+${wMin(i)}′</span>`:''}${fr?'':`<span class="rib"><i style="width:${Math.min(100,c/n*100)}%"></i></span>`}</button>`;
+    h+=`<button class="s-day${i===sel?' sel':''}${full?' done':''}${miss?' miss':''}${fr?' free':''}" data-sp="sel" data-i="${i}" aria-pressed="${i===sel}" aria-label="${DN[d.getDay()]} ${d.getDate()}.${d.getMonth()+1}.: ${nm(k)}${full?', erledigt':''}">${flag}<span class="d">${d.getDate()}.${mon}</span><span class="ic2">${SHORT[k]}</span><span class="t">${nm(k)}</span>${wk(i)?`<span class="wl">+${wMin(i)}′</span>`:lauf(i)?'<span class="wl">+Lauf</span>':''}${fr?'':`<span class="rib"><i style="width:${Math.min(100,c/n*100)}%"></i></span>`}</button>`;
   }
   return `<div class="s-grid" aria-label="Trainingskalender">${h}</div>`;
 }
@@ -245,29 +265,31 @@ function dayHtml(i){
   <p class="muted">${DLN[d.getDay()]}, ${d.getDate()}. ${MN[d.getMonth()]} · ${isVac()&&i<42?(i<21?'Vorbereitung':'Urlaubstag '+(i-20)+' von 21'):esc(WEEKT(Math.floor(i/7)).t)}${nt?' · '+nt:''}<br>${how}</p>`;
   if(i<tIdx()&&!done&&k!=='R')h+=`<div class="note warn small"><span>Nicht geschafft? Kein Problem: Tausche diesen Tag über „Verschieben“ mit einem späteren Pausen- oder Mobilitätstag.</span></div>`;
   h+=walkCard(i);
+  if(lauf(i)&&!wk(i))h+=`<div class="s-walk"><div><b>Außerdem: Joggen oder Spazieren</b><br><span class="muted">ca. ${jogOf(i)} Min., vor oder nach dem Training</span></div><div class="row"><button class="btn sm primary" data-sp="walk">Eintragen</button><button class="btn sm" data-sp="lweg">Streichen</button></div></div>`;
   if(done)h+=`<div class="note ok small"><span><b>Erledigt:</b> ${minsDone(i)} Min.${lg&&lg.f!=null?' · '+FEEL[lg.f]:''}${lg&&lg.note?' · '+esc(lg.note):''}</span></div>`;
   if(w.eq.length)h+=`<div class="row" style="gap:6px">${w.eq.map(e=>`<span class="chip">${EQ[e]}</span>`).join('')}</div>`;
   if(k!=='R'&&k!=='M'&&k!=='J')h+=`<div class="s-warm"><b>Aufwärmen, 5 Min. (im Trainingsmodus geführt)</b>${WARM.map(e=>`${e[0]} ${e[1]}${e[2]==='Sek.'?' s':'×'}`).join(' · ')}</div>`;
   h+=`<ul class="s-ex">${exList(k,i).map((e,j)=>{const r=reps(e,i),isOn=on.includes(j);
     return `<li class="${isOn?'on':''}">${figHTML(e[5],'mini')}<div class="num">${k==='D'||k==='M'||k==='R'||k==='J'?'':sets+' × '}${r}<small>${e[2]}</small></div><div><h3>${e[0]}</h3><p>${e[4]}</p>${(()=>{const x=lastEx(e[0],i);return x>=0?`<span class="small muted">zuletzt ${DN[dOf(x).getDay()]} ${dOf(x).getDate()}.${dOf(x).getMonth()+1}.</span> `:''})()}${e[3]?`<span class="s-eq">${EQ[e[3]]}</span>`:''}</div><button class="s-chk" data-sp="chk" data-j="${j}" aria-pressed="${isOn}" aria-label="${e[0]} ${isOn?'erledigt':'abhaken'}">✓</button></li>`}).join('')}</ul>`;
-  h+=`<div class="row" style="margin-top:14px">${k==='J'&&!wk(i)?'<button class="btn primary" data-sp="walk">Joggen/Spazieren eintragen</button>':''}<button class="btn ${k==='J'?'':'primary'}" data-sp="play">▶ ${k==='J'?'Lauf-Timer':done?'Nochmal trainieren':'Training starten'}</button><button class="btn" data-sp="move">Verschieben</button>${k==='J'?'':`<button class="btn" data-sp="all">${on.length>=w.x.length?'Zurücksetzen':'Ohne Modus abhaken'}</button>`}${wk(i)||k==='J'?'':`<button class="btn" data-sp="walk">${!on.length&&k!=='R'?'Stattdessen joggen/spazieren':'Joggen/Spazieren eintragen'}</button>`}${!on.length?'<button class="btn ghost" data-sp="free">Zum freien Tag machen</button>':''}<button class="btn ghost" data-sp="next">Nächster Tag →</button></div>`;
+  h+=`<div class="row" style="margin-top:14px">${k==='J'&&!wk(i)?'<button class="btn primary" data-sp="walk">Joggen/Spazieren eintragen</button>':''}<button class="btn ${k==='J'?'':'primary'}" data-sp="play">▶ ${k==='J'?'Lauf-Timer':done?'Nochmal trainieren':'Training starten'}</button><button class="btn" data-sp="move">Verschieben</button>${k==='J'?'':`<button class="btn" data-sp="all">${on.length>=w.x.length?'Zurücksetzen':'Ohne Modus abhaken'}</button>`}${KOMBI.has(k)&&!wk(i)&&!lauf(i)?'<button class="btn" data-sp="ldazu">Laufen dazu planen</button>':''}${wk(i)||k==='J'||lauf(i)?'':`<button class="btn" data-sp="walk">${!on.length&&k!=='R'?'Stattdessen joggen/spazieren':'Joggen/Spazieren eintragen'}</button>`}${!on.length?`<button class="btn ghost" data-sp="free">${lauf(i)?'Nur laufen':'Zum freien Tag machen'}</button>`:''}<button class="btn ghost" data-sp="next">Nächster Tag →</button></div>`;
+  if(k==='J')h+=`<p style="font-weight:600;margin:14px 0 6px">Auch noch trainieren? Einheit am selben Tag:</p><div class="filters">${['A','B','C','D','M'].map(x=>`<button class="fchip" data-sp="dazu" data-k="${x}">${nm(x)}</button>`).join('')}</div>`;
   if(k==='J')h+=`<p class="small muted">Bei Glätte oder Sturm: Kraft- oder Mobilitätseinheit hierher verschieben.</p>`;
   if(k==='C'||k==='B'||k==='A')h+=`<p class="small muted">Nach dem Training: 3–5 Min. Dehnen (Kindhaltung, Beinrückseite mit Band, Hüftbeuger).</p>`;
   return h;
 }
 function histHtml(r){
   const ds=[...Array(r[1]-r[0]).keys()].map(x=>x+r[0]).filter(i=>i>=FIRST()),ti=tIdx();
-  const tr=ds.filter(i=>isTr(i)&&P(i)!=='R'),trDone=tr.filter(isDone).length;
+  const tr=ds.reduce((a,i)=>a+teile(i).tot,0),trDone=ds.reduce((a,i)=>a+teile(i).dd,0);
   const mins=ds.reduce((a,i)=>a+minsDone(i),0),wDays=ds.filter(i=>wk(i)),wTot=wDays.reduce((a,i)=>a+wMin(i),0),kmTot=wDays.reduce((a,i)=>a+(wk(i).km||0),0);
   const fs=ds.map(i=>(sp.log[i]||{}).f).filter(f=>f!=null);
-  const mx=Math.max(45,...ds.map(i=>minsDone(i)+wMin(i)),...ds.map(i=>minsFor(P(i),i)));
+  const mx=Math.max(45,...ds.map(i=>minsDone(i)+wMin(i)),...ds.map(planMin));
   const L=[...ds.filter(i=>(sp.log[i]||isDone(i))&&!((P(i)==='R'||P(i)==='J')&&wk(i)&&!doneArr(i).length)).map(i=>({i,t:'t',at:(sp.log[i]||{}).at||0})),...wDays.map(i=>({i,t:'w',at:wk(i).at||0}))].sort((a,b)=>b.at-a.at);
   return `<div class="s-tiles">
-   <div class="s-tile"><b>${trDone}/${tr.length}</b><span>Trainingseinheiten</span></div>
+   <div class="s-tile"><b>${trDone}/${tr}</b><span>Trainingseinheiten</span></div>
    <div class="s-tile"><b>${mins}</b><span>Minuten Training</span></div>
    <div class="s-tile"><b>${wTot} Min.</b><span>draußen &amp; Kurs${wDays.length?' · '+wDays.length+'×':': noch nichts'}${kmTot?' · '+fmtKm(kmTot)+' km':''}</span></div>
    <div class="s-tile"><b>${fs.length?FEEL[Math.round(fs.reduce((a,b)=>a+b,0)/fs.length)]:'–'}</b><span>Ø Gefühl</span></div></div>
-   <div class="s-bars" style="grid-template-columns:repeat(${ds.length},minmax(0,1fr))" aria-label="Minuten pro Tag">${ds.map(i=>{const pl=minsFor(P(i),i),dn=minsDone(i),wm=wMin(i),hp=pl/mx*100,hd=dn/mx*100,hw=wm/mx*100;
+   <div class="s-bars" style="grid-template-columns:repeat(${ds.length},minmax(0,1fr))" aria-label="Minuten pro Tag">${ds.map(i=>{const pl=planMin(i),dn=minsDone(i),wm=wMin(i),hp=pl/mx*100,hd=dn/mx*100,hw=wm/mx*100;
      return `<div title="${dOf(i).getDate()}.${dOf(i).getMonth()+1}.: ${dn} von ${pl} Min.${wm?', '+wm+' Min. draußen':''}"${i===ti?' class="now"':''}><i style="height:${hp}%"></i>${dn?`<i class="f" style="height:${hd}%"></i>`:''}${wm?`<i class="w" style="bottom:${hd}%;height:${hw}%"></i>`:''}</div>`}).join('')}</div>
    <div class="s-blab" style="grid-template-columns:repeat(${ds.length},minmax(0,1fr))">${ds.map(i=>`<span>${dOf(i).getDate()}.</span>`).join('')}</div>
    <div class="s-legend small muted"><span><i class="f"></i>trainiert</span><span><i class="w"></i>draußen / Kurs</span><span><i></i>geplant</span></div>
@@ -288,11 +310,64 @@ function applyKurs(oldWd){const k=sp.kurs,from=tIdx()+1,b=k.urlaub?0:BASEW()*7;l
   for(let i=Math.max(from,0);i<N();i++){if(P(i)==='K'&&!wk(i)&&dOf(i).getDay()===oldWd)sp.plan[i]='F'}
   if(!k.on)return 0;
   for(let i=Math.max(from,b,FIRST());i<N();i++){if(dOf(i).getDay()!==k.wd||P(i)==='X'||wk(i)||doneArr(i).length)continue;
-    const old=P(i);sp.plan[i]='K';if(old==='F'||old==='R'||old==='M')continue;
+    const old=P(i);sp.plan[i]='K';if(sp.extra)delete sp.extra[i];if(old==='F'||old==='R'||old==='M')continue;
     const ws=i-((dOf(i).getDay()+6)%7);const t=[...Array(7).keys()].map(o=>ws+o).find(x=>x>i&&x<N()&&(P(x)==='F'||P(x)==='R')&&!wk(x)&&!doneArr(x).length);
     if(t!=null){sp.plan[t]=old;moved++}}
   return moved}
 function curSel(){const ti=tIdx();if(ui.ssel!=null&&ui.ssel>=0&&ui.ssel<N()&&P(ui.ssel)!=='X')return ui.ssel;return ti>=FIRST()&&ti<N()?ti:FIRST()}
+/* ---------- Block planen (Rückblick auf 4 Wochen, Ziel, Trainingstage) ---------- */
+/* Letzte 28 Tage bis heute; heute zählt nur mit, wenn das Training schon erledigt ist */
+function rueckblick(ti=tIdx()){
+  const o={tot:0,dd:0,min:0,f:null,q:0,woche:0},fs=[],von=Math.max(FIRST(),ti-27),bis=Math.min(ti,N()-1);
+  for(let i=von;i<=bis;i++){o.min+=minsDone(i)+wMin(i);const l=sp.log[i];if(l&&l.f!=null)fs.push(l.f);
+    const t=teile(i);o.dd+=t.dd;o.tot+=i<ti?t.tot:t.dd}
+  if(fs.length)o.f=fs.reduce((a,b)=>a+b,0)/fs.length;
+  if(o.tot)o.q=o.dd/o.tot;o.woche=o.dd/Math.max(1,(bis-von+1)/7);return o}
+/* Wie viele Stufen drauf? 0 = halten, 1 = normal, 2 = es war bisher zu leicht */
+const schritt=r=>!r.dd||r.q<.6||(r.f!=null&&r.f>=2.5)?0:r.q>=.85&&r.f!=null&&r.f<=.5?2:1;
+function empfehlung(r,start){
+  if(isVac()&&start===42)return{z:'alltag',t:'Der Block beginnt direkt nach dem Urlaub.'};
+  if(!r.dd)return{z:'alltag',t:'In den letzten 4 Wochen ist noch kein Training eingetragen.'};
+  if(r.q<.5)return{z:'alltag',t:'Zuletzt ist über die Hälfte der Trainings ausgefallen. Weniger Termine sind leichter durchzuhalten.'};
+  if(r.f!=null&&r.f>=2.5)return{z:'alltag',t:'Die Trainings haben sich zuletzt sehr hart angefühlt.'};
+  return{z:'steigern',t:schritt(r)===2?'Fast alles geschafft und es war locker: Da geht mehr.':schritt(r)===1?'Du bist gut drangeblieben.':'Du hast gut die Hälfte geschafft. Der Block bleibt auf der bisherigen Stufe.'}}
+/* Planbar: Rest des laufenden Blocks, alle kommenden Blöcke und der nächste neue */
+function bloecke(ti=tIdx()){
+  const b=BASEW()*7,L=[],nr=s=>(s-b)/28+1;let s=b;
+  if(ti>=b){s=b+Math.floor((ti-b)/28)*28;const frei=ti%7===0&&!doneArr(ti).length&&!wk(ti),von=frei?ti:(Math.floor(ti/7)+1)*7;
+    if(von===s)L.push({von,bis:s+28,nr:nr(s)});else if(von<s+28)L.push({von,bis:s+28,nr:nr(s),rest:1});s+=28}
+  for(;s<=N()&&s<=ti+140;s+=28)L.push({von:s,bis:s+28,nr:nr(s)});
+  return L}
+function tageVorschlag(z,r){
+  const k=sp.kurs||{},kd=k.on?(k.wd+6)%7:-1,x=Math.round(r.woche)-(k.on?1:0);
+  const n=z==='alltag'?Math.max(2,Math.min(3,x)):Math.max(3,Math.min(5,x+(schritt(r)?1:0)));
+  return[0,3,5,2,4,1,6].filter(d=>d!==kd).slice(0,n).sort((a,b)=>a-b)}
+function blockEntwurf(bl,z,tage,r){
+  const w0=bl.von/7,basis=w0>0?stufe(w0-1):0,st=z==='alltag'?0:schritt(r),l=z==='alltag'?Math.max(0,basis-1):Math.min(6,basis+st),out=[];
+  for(let w=w0;w<bl.bis/7;w++){const pos=(w-BASEW())%4,Z=ZIEL[z];
+    out.push({w,pos,tage:wochenMuster(z,tage,pos,sp.kurs),e:{z,l,s:z==='steigern'&&!st&&pos===0?2:Z.s[pos],r:st||z==='alltag'?Z.r[pos]:0}})}
+  return out}
+/* Übernehmen: Tage mit Einträgen bleiben unverändert */
+function blockAnwenden(E){sp.wochen=sp.wochen||{};
+  for(const x of E){sp.wochen[x.w]=x.e;x.tage.forEach((k,j)=>{const i=x.w*7+j;if(!(i<N()&&(doneArr(i).length||sp.log[i]||wk(i)))){sp.plan[i]=k;if(sp.extra)delete sp.extra[i]}})}}
+let bp=null;
+function openBlock(){
+  const L=bloecke(),r=rueckblick(),voll=L.filter(x=>!x.rest),bl=voll.find(x=>!geplant(x.von/7))||voll[voll.length-1]||L[0];if(!bl)return;
+  bp={L,r,von:bl.von};bp.z=empfehlung(r,bl.von).z;bp.tage=tageVorschlag(bp.z,r);openDlg(blockHtml())}
+function blockNeu(fokus){const y=$('spDlg').querySelector('.body').scrollTop;$('spDlg').innerHTML=blockHtml();$('spDlg').querySelector('.body').scrollTop=y;const f=$('spDlg').querySelector(fokus);if(f)f.focus({preventScroll:true})}
+function blockHtml(){
+  const{L,r,von,z,tage}=bp,bl=L.find(x=>x.von===von),em=empfehlung(r,von),k=sp.kurs||{},kd=k.on?(k.wd+6)%7:-1,ok=tage.some(x=>x!==kd),E=ok?blockEntwurf(bl,z,tage,r):[];
+  const dm=i=>dOf(i).getDate()+'.'+(dOf(i).getMonth()+1)+'.',WT=['Mo','Di','Mi','Do','Fr','Sa','So'];
+  return `<header><div><div class="eyebrow">Trainingsplan</div><h3>Block planen</h3></div><button class="btn ghost" data-spclose aria-label="Schließen">${ic('x')}</button></header>
+  <div class="body"><div class="stack" style="padding:8px;gap:16px">
+  <div class="stack" style="gap:6px"><b class="small">Deine letzten 4 Wochen</b><div class="s-tiles s-rueck"><div class="s-tile"><b>${r.dd}/${r.tot}</b><span>Einheiten geschafft</span></div><div class="s-tile"><b>${r.min}</b><span>Minuten bewegt</span></div><div class="s-tile"><b>${r.f!=null?FEEL[Math.round(r.f)]:'–'}</b><span>Ø Gefühl</span></div></div></div>
+  <label class="stack small" style="gap:4px"><b>Welcher Zeitraum?</b><select id="spbVon">${L.map(x=>`<option value="${x.von}"${x.von===von?' selected':''}>${x.rest?'Rest von ':''}Block ${x.nr}: ${dm(x.von)} bis ${dm(x.bis-1)}${geplant(x.von/7)?' (schon geplant)':''}</option>`).join('')}</select></label>
+  <div class="stack" style="gap:8px" role="radiogroup" aria-label="Ziel"><b class="small">Was ist dein Ziel?</b>${Object.entries(ZIEL).map(([v,a])=>`<label class="opt"><input type="radio" name="spbz" value="${v}" ${z===v?'checked':''}><span><b>${a.n}${em.z===v?' <span class="chip ok" style="display:inline-block">Vorschlag</span>':''}</b><small>${a.d}${em.z===v?' '+em.t:''}</small></span></label>`).join('')}</div>
+  <div class="stack" style="gap:6px"><b class="small">An welchen Tagen hast du Zeit?</b><div class="filters">${WT.map((t,j)=>`<button class="fchip" data-sp="btag" data-j="${j}" aria-pressed="${j===kd||tage.includes(j)}" aria-label="${DLN[(j+1)%7]}"${j===kd?' disabled':''}>${t}</button>`).join('')}</div>${kd>=0?`<span class="small muted">${DLN[k.wd]} ist fest für „${esc(nm('K'))}“.</span>`:''}</div>
+  ${ok?`<div class="stack" style="gap:6px"><b class="small">So sieht es aus</b><div class="s-vor"><span></span>${WT.map(t=>`<span class="h">${t}</span>`).join('')}${E.map(x=>`<span class="w">${dm(x.w*7)}</span>${x.tage.map(t=>`<span class="${t==='F'?'':'t'}">${t==='F'?'–':SHORT[t]}</span>`).join('')}<span class="i">${ZIEL[z].pos[x.pos]}: ${x.e.s} Sätze${x.e.r?', mehr Wdh.':''}</span>`).join('')}</div>
+  <span class="small muted">${E[0].e.l?`Stufe ${E[0].e.l}: ${E[0].e.l} Wdh. bzw. ${E[0].e.l*5} s mehr als am Anfang. `:''}Einzelne Tage kannst du danach weiter verschieben.</span></div>`:'<p class="small" style="color:var(--bad);margin:0">Bitte mindestens einen Tag auswählen.</p>'}
+  </div></div>
+  <footer><button class="btn" data-spclose>Abbrechen</button><button class="btn primary" data-sp="bok"${ok?'':' disabled'}>Plan übernehmen</button></footer>`}
 /* Startkarte rechts: große Figur, Status, großer Start-Knopf (wie im Urlaubstraining) */
 function startCard(i){
   const k=P(i);
@@ -307,7 +382,8 @@ function view(){
    <section class="s-top"><div class="s-head"><div><h2>${isVac()&&tIdx()<42?'Urlaubs-Training zuhause':'Training zuhause'}</h2><p class="s-sub">${isVac()&&tIdx()<42?'2–3 Trainings pro Woche, ab 21.12. der 3-Wochen-Urlaubsplan bis 10.01. Danach geht es in 4-Wochen-Blöcken weiter.':'4-Wochen-Blöcke: Einstieg, Aufbau, Steigerung, Entlastung. Jeder Block legt etwas drauf.'} Nur Matte, 2 × 1-kg-Hanteln, Mini-Bänder und lange Loop-Bänder.</p></div>
     <div class="s-stats"><div><b>${s.dd}/${s.tot}</b><span>Einheiten erledigt</span></div><div><b>${s.mm}</b><span>Minuten trainiert</span></div><div><b>${s.big}</b><span>${s.lab}</span></div></div></div>
     <div class="s-calbar"><span>Tag antippen zum Ansehen. Tage tauschen über „Verschieben“.</span><span class="row" style="gap:4px"><button class="btn sm" data-sp="sel" data-i="${Math.max(FIRST(),r[0]<=b?0:r[0]-28)}"${r[0]===0?' disabled':''}>← Früher</button><b class="small">${r[0]<b?'Urlaubsplan':'Block '+(WEEKT(r[0]/7).c+1)}</b><button class="btn sm" data-sp="sel" data-i="${r[1]}"${r[1]>=N()?' disabled':''}>Später →</button>${tIdx()<r[0]||tIdx()>=r[1]?`<button class="btn sm" data-sp="sel" data-i="${tIdx()}">Heute</button>`:''}</span></div>
-    ${gridHtml(sel,r)}</section>
+    ${gridHtml(sel,r)}
+    <div class="row s-plan"><button class="btn primary" data-sp="bplan">${ic('calendar')}Block planen</button><span class="small">Weiter vorausplanen, passend zu deinen letzten 4 Wochen.</span></div></section>
    <div class="s-main"><section id="spDay" class="stack" style="gap:10px">${dayHtml(sel)}</section>
     <aside class="stack"><div class="s-card s-start">${startCard(sel)}</div>
      <div class="s-card"><h3>Tipps für 1-kg-Hanteln</h3><ul class="small" style="margin:0;padding-left:18px"><li>Langsam arbeiten: 3 s runter, 1 s hoch. Leichtes Gewicht wird so schnell schwer.</li><li>Zu leicht? Band kürzer greifen oder ein festeres Band nehmen.</li><li>Am Ende jeder Übung 10 kleine Pulse in der schwersten Position.</li></ul></div>
@@ -326,7 +402,7 @@ ov.addEventListener('click',e=>{if(e.target===ov||e.target.closest('[data-spclos
 const lbl=x=>{const d=dOf(x);return `${DN[d.getDay()]} ${d.getDate()}.${d.getMonth()+1}.`};
 function walkTargets(i){const o=[];for(let x=Math.max(i+1,tIdx(),FIRST());x<N();x++){const k=P(x);if((k==='F'||k==='R'||k==='M')&&!doneArr(x).length&&!sp.log[x])o.push(x)}return o}
 function openWalk(i){
-  dlgI=i;const w=wk(i)||{},k=P(i),ask=!wk(i)&&isTr(i)&&!FLEX.has(k)&&!doneArr(i).length,tg=ask?walkTargets(i):[],t0=w.t||(k==='J'?'jog':k==='K'?((sp.kurs||{}).t==='kurs'?'kurs':'tanz'):'walk');
+  dlgI=i;const w=wk(i)||{},k=P(i),ask=!wk(i)&&!lauf(i)&&isTr(i)&&!FLEX.has(k)&&!doneArr(i).length,tg=ask?walkTargets(i):[],t0=w.t||(k==='J'||lauf(i)?'jog':k==='K'?((sp.kurs||{}).t==='kurs'?'kurs':'tanz'):'walk');
   openDlg(`<header><div><div class="eyebrow">${DLN[dOf(i).getDay()]}, ${dOf(i).getDate()}. ${MN[dOf(i).getMonth()]}</div><h3>${P(i)==='K'?esc(nm('K'))+' eintragen':'Bewegung eintragen'}</h3></div><button class="btn ghost" data-spclose aria-label="Schließen">${ic('x')}</button></header>
   <div class="body"><div class="stack" style="padding:8px">
   <div class="stack" style="gap:6px" role="radiogroup" aria-label="Art"><b class="small">Was hast du gemacht?</b>${Object.entries(ACT).map(([v,a])=>`<label class="opt"><input type="radio" name="spwt" value="${v}" ${t0===v?'checked':''}><span>${a[0]}</span></label>`).join('')}</div>
@@ -351,7 +427,7 @@ function saveWalk(){
   closeDlg();put();toast(aKind(w)[0]+' eingetragen');
 }
 function swap(a,b){if(a===b||P(a)==='X'||P(b)==='X')return;[sp.plan[a],sp.plan[b]]=[sp.plan[b],sp.plan[a]];
-  for(const o of[sp.done,sp.log]){const x=o[a],y=o[b];delete o[a];delete o[b];if(y!==undefined)o[a]=y;if(x!==undefined)o[b]=x}ui.ssel=b;put()}
+  sp.extra=sp.extra||{};for(const o of[sp.done,sp.log,sp.extra]){const x=o[a],y=o[b];delete o[a];delete o[b];if(y!==undefined)o[a]=y;if(x!==undefined)o[b]=x}ui.ssel=b;put()}
 function openMove(i){const d=dOf(i);dlgI=i;
   openDlg(`<header><div><div class="eyebrow">Verschieben</div><h3>„${P(i)==='F'?'Freier Tag':nm(P(i))}“ vom ${DN[d.getDay()]} ${d.getDate()}.${d.getMonth()+1}. tauschen mit:</h3></div><button class="btn ghost" data-spclose aria-label="Schließen">${ic('x')}</button></header>
   <div class="body"><div class="s-pick">${[...Array(N()).keys()].filter(x=>x!==i&&x>=FIRST()&&P(x)!=='X'&&!(P(x)==='F'&&P(i)==='F')).map(x=>`<button data-sp="to" data-i="${x}" class="${P(x)==='F'?'fr':''}"><b>${lbl(x)}</b>${P(x)==='F'?'frei':nm(P(x))}${isDone(x)?' ✓':''}</button>`).join('')}</div></div>
@@ -361,9 +437,9 @@ function ics(){
   const stamp=`${n.getUTCFullYear()}${p2(n.getUTCMonth()+1)}${p2(n.getUTCDate())}T${p2(n.getUTCHours())}${p2(n.getUTCMinutes())}00Z`;
   const f=x=>`${x.getFullYear()}${p2(x.getMonth()+1)}${p2(x.getDate())}T${p2(x.getHours())}${p2(x.getMinutes())}00`;
   const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Wochenplaner Sport//DE','CALSCALE:GREGORIAN'];
-  for(let i=Math.max(FIRST(),tIdx());i<N();i++){if(!isTr(i))continue;const k=P(i),d=dOf(i),m=minsFor(k,i),s=new Date(d.getFullYear(),d.getMonth(),d.getDate(),hh_,mi),e=new Date(s.getTime()+m*6e4);
+  for(let i=Math.max(FIRST(),tIdx());i<N();i++){if(!isTr(i))continue;const k=P(i),d=dOf(i),m=planMin(i),s=new Date(d.getFullYear(),d.getMonth(),d.getDate(),hh_,mi),e=new Date(s.getTime()+m*6e4);
     const desc=exList(k,i).map(x=>`- ${x[0]}: ${k==='D'||k==='M'||k==='R'||k==='J'?'':setsFor(k,i)+' x '}${reps(x,i)} ${x[2]}`).join('\n').replace(/[,;]/g,c=>'\\'+c).replace(/\n/g,'\\n');
-    L.push('BEGIN:VEVENT',`UID:wochenplaner-sport-${iso(d)}`,`DTSTAMP:${stamp}`,`DTSTART:${f(s)}`,`DTEND:${f(e)}`,`SUMMARY:${k==='R'?'Aktive Pause: Spaziergang':k==='J'?'Joggen oder Spazieren ('+m+' Min.)':'Training: '+nm(k)+' ('+m+' Min.)'}`,`DESCRIPTION:${desc}`);
+    L.push('BEGIN:VEVENT',`UID:wochenplaner-sport-${iso(d)}`,`DTSTAMP:${stamp}`,`DTSTART:${f(s)}`,`DTEND:${f(e)}`,`SUMMARY:${k==='R'?'Aktive Pause: Spaziergang':k==='J'?'Joggen oder Spazieren ('+m+' Min.)':'Training: '+nm(k)+(lauf(i)?' + Laufen':'')+' ('+m+' Min.)'}`,`DESCRIPTION:${desc}`);
     if(sp.rem)L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Training','TRIGGER:-PT15M','END:VALARM');
     L.push('END:VEVENT')}
   L.push('END:VCALENDAR');return L.join('\r\n');
@@ -461,9 +537,17 @@ document.addEventListener('click',e=>{
     case'chk':{const j=+b.dataset.j,ar=doneArr(sel);sp.done[sel]=ar.includes(j)?ar.filter(x=>x!==j):[...ar,j];if(!sp.done[sel].length)delete sp.log[sel];put();break}
     case'all':{const n=W[P(sel)].x.length;if(doneArr(sel).length>=n){sp.done[sel]=[];delete sp.log[sel]}else{sp.done[sel]=[...Array(n).keys()];sp.log[sel]={min:minsFor(P(sel),sel),at:Date.now()}}put();break}
     case'next':{let x=sel+1;while(x<N()&&P(x)==='X')x++;ui.ssel=x>=N()?FIRST():x;render();break}
-    case'free':sp.plan[sel]='F';delete sp.done[sel];delete sp.log[sel];put();break;
+    case'dazu':sp.plan[sel]=b.dataset.k;(sp.extra=sp.extra||{})[sel]=1;delete sp.done[sel];delete sp.log[sel];put();toast(nm(b.dataset.k)+' und Laufen am selben Tag geplant');break;
+    case'ldazu':(sp.extra=sp.extra||{})[sel]=1;put();toast('Laufen dazu geplant');break;
+    case'lweg':delete sp.extra[sel];put();break;
+    case'free':sp.plan[sel]=lauf(sel)?'J':'F';if(sp.extra)delete sp.extra[sel];delete sp.done[sel];delete sp.log[sel];put();break;
     case'add':sp.plan[sel]=b.dataset.k;put();break;
+    case'bplan':openBlock();break;
+    case'btag':{const j=+b.dataset.j;bp.tage=bp.tage.includes(j)?bp.tage.filter(x=>x!==j):[...bp.tage,j];blockNeu(`[data-sp=btag][data-j="${j}"]`);break}
+    case'bok':{const bl=bp.L.find(x=>x.von===bp.von),alt=JSON.stringify([sp.plan,sp.wochen||{},sp.extra||{}]);blockAnwenden(blockEntwurf(bl,bp.z,bp.tage,bp.r));ui.ssel=bl.von;closeDlg();put();
+      toast(`Block ${bl.nr} geplant: ${ZIEL[bp.z].n}`,()=>{[sp.plan,sp.wochen,sp.extra]=JSON.parse(alt);ui.ssel=null;put()});break}
     case'walk':openWalk(sel);break;
+    case'walkheute':openWalk(+b.dataset.i);break;
     case'wdel':delete sp.walks[sel];put();break;
     case'wsave':saveWalk();break;
     case'move':openMove(sel);break;
@@ -479,28 +563,32 @@ document.addEventListener('click',e=>{
     case'newplan':{const t=sp.time,r=sp.rem;sp=blank(iso(mondayOf(new Date(Date.now()+6*864e5))));sp.time=t;sp.rem=r;ui.ssel=null;put();toast('Neuer 6-Wochen-Plan angelegt');break}
   }
 });
-document.addEventListener('change',e=>{if(e.target.id==='spTime'){sp.time=e.target.value||'09:00';save()}if(e.target.id==='spRem'){sp.rem=e.target.checked;save()}});
+document.addEventListener('change',e=>{
+  if(e.target.id==='spbVon'){bp.von=+e.target.value;bp.z=empfehlung(bp.r,bp.von).z;bp.tage=tageVorschlag(bp.z,bp.r);blockNeu('#spbVon')}
+  if(e.target.name==='spbz'){bp.z=e.target.value;bp.tage=tageVorschlag(bp.z,bp.r);blockNeu(`input[name=spbz][value=${bp.z}]`)}
+  if(e.target.id==='spTime'){sp.time=e.target.value||'09:00';save()}if(e.target.id==='spRem'){sp.rem=e.target.checked;save()}});
 
 /* ---------- Für Heute, Woche und Essen ---------- */
 function onDate(d){if(!sp)return null;grow();const i=idxOf(d);if(i<0||i>=N())return null;const k=P(i);if(k==='X')return null;
-  return{i,k,name:k==='F'?'':nm(k),train:TRAIN.has(k),done:isDone(i),mins:minsFor(k,i),walk:wk(i)}}
+  return{i,k,name:k==='F'?'':nm(k)+(lauf(i)?' + Laufen':''),lauf:lauf(i),train:TRAIN.has(k),done:isDone(i),mins:planMin(i),walk:wk(i)}}
 function heuteTeil(){
   const t=onDate(todayD());
   if(!t)return '<p class="sub">Heute ist kein Plantag. '+(tIdx()>=N()?'Der Plan ist vorbei – im Bereich Sport kannst du einen neuen starten.':'')+'</p><button class="btn sm" data-a="tab" data-t="sport">Zum Sport</button>';
   if(t.k==='F')return `<p class="sub" style="margin:0 0 8px">Freier Tag. Erholung gehört dazu.</p>${t.walk?`<p class="small"><b>${aKind(t.walk)[0]}:</b> ${t.walk.min} Min.</p>`:''}<div class="row"><button class="btn sm" data-sp="sel" data-i="${t.i}">Ansehen</button></div>`;
   if(t.k==='K')return `<div class="witem${t.done?' done':''}"><span class="ico c5">${ic('users')}</span><span class="nm"><b>${esc(t.name)}</b><br><span class="small muted">ca. ${t.mins} Min.${t.done?' · eingetragen':''}</span></span></div><div class="row">${t.done?'':`<button class="btn sm primary" data-sp="sel" data-i="${t.i}">Danach eintragen</button>`}</div>`;
   return `<div class="witem${t.done?' done':''}"><span class="ico c0">${ic('flame')}</span><span class="nm"><b>${t.name}</b><br><span class="small muted">ca. ${t.mins} Min.${t.done?' · erledigt':''}</span></span></div>
-    <div class="row">${t.k==='J'&&!t.walk?`<button class="btn sm primary" data-sp="sel" data-i="${t.i}">Eintragen</button>`:`<button class="btn sm${t.done?'':' primary'}" data-sp="play" data-i="${t.i}">▶ ${t.k==='J'?'Lauf-Timer':t.done?'Nochmal':'Training starten'}</button>`}<button class="btn sm" data-sp="sel" data-i="${t.i}">Übungen ansehen</button></div>`;
+    <div class="row">${t.k==='J'&&!t.walk?`<button class="btn sm primary" data-sp="sel" data-i="${t.i}">Eintragen</button>`:`<button class="btn sm${t.done?'':' primary'}" data-sp="play" data-i="${t.i}">▶ ${t.k==='J'?'Lauf-Timer':t.done?'Nochmal':'Training starten'}</button>`}<button class="btn sm" data-sp="sel" data-i="${t.i}">Übungen ansehen</button>${t.lauf&&!t.walk?`<button class="btn sm" data-sp="walkheute" data-i="${t.i}">Lauf eintragen</button>`:''}</div>`;
 }
 function csv(){
   return csvText([['Datum','Einheit','geplante Minuten','erledigt','trainierte Minuten','Gefühl','Notiz','draußen (Min.)','draußen (km)'],
-    ...[...Array(N()).keys()].filter(i=>P(i)!=='X').map(i=>{const l=sp.log[i]||{},w=wk(i)||{};return[iso(dOf(i)),P(i)==='F'?'frei':nm(P(i)),minsFor(P(i),i),isDone(i)?'ja':'',minsDone(i)||'',l.f!=null?FEEL[l.f]:'',l.note||'',w.min||'',w.km?String(w.km).replace('.',','):'']})]);
+    ...[...Array(N()).keys()].filter(i=>P(i)!=='X').map(i=>{const l=sp.log[i]||{},w=wk(i)||{};return[iso(dOf(i)),P(i)==='F'?'frei':nm(P(i))+(lauf(i)?' + Laufen':''),planMin(i),isDone(i)?'ja':'',minsDone(i)||'',l.f!=null?FEEL[l.f]:'',l.note||'',w.min||'',w.km?String(w.km).replace('.',','):'']})]);
 }
-function fix(s,start){const r={...blank(start),...s,start};r.kurs={...KURS0,...(s.kurs||{})};r.done=r.done||{};r.log=r.log||{};r.walks=r.walks||{};extend(r);return r}
+function fix(s,start){const r={...blank(start),...s,start};r.kurs={...KURS0,...(s.kurs||{})};r.done=r.done||{};r.log=r.log||{};r.walks=r.walks||{};r.wochen=r.wochen||{};r.extra=r.extra||{};extend(r);return r}
 function importOld(d){const st=d&&(d.st||d);if(!valid(st))return 0;sp=fix(st,d.start||st.start||DEF_START);return 1}
 function normalize(s){return valid(s)&&s.start?fix(s,s.start):blank()}
 function grow(){if(!sp)return;const n=sp.plan.length;extend(sp);if(sp.plan.length!==n)save()}
-return{grow,view,animate,onDate,heuteTeil,csv,importOld,normalize,blank,W,TRAIN};
+return{grow,view,animate,onDate,heuteTeil,csv,importOld,normalize,blank,W,TRAIN,
+  /* für tests.html */_t:{rueckblick,schritt,empfehlung,bloecke,tageVorschlag,wochenMuster,blockEntwurf,blockAnwenden,stufe,WEEKT,setsFor,reps,minsFor,jogOf,tIdx,teile,lauf,isDone,dayHtml}};
 })();
 
 /* Liefert den Namen des Trainings an einem Datum (YYYY-MM-DD), wenn dort Kraft- oder Lauftraining geplant ist, sonst "". */

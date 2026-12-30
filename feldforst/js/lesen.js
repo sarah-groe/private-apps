@@ -423,6 +423,11 @@
     if (linien.length) ebenen.push(ebene('Linien (ISO-XML)', quelle, 'ISO-XML', linien));
     if (punkte.length) ebenen.push(ebene('Punkte (ISO-XML)', quelle, 'ISO-XML', punkte));
 
+    // Geräte mit fest hinterlegter Arbeitsbreite (DDI 67 tatsächlich, 68 Standard, 70 größte)
+    const alleDvc = alle(wurzel, 'DVC').map(d => {
+      const w = {}; for (const x of alle(d, 'DPT')) { const i = parseInt(x.getAttribute('B'), 16), v = +x.getAttribute('C'); if (v > 0) w[i] = Math.max(w[i] || 0, v); }
+      return { id: d.getAttribute('A'), name: d.getAttribute('B') || '', breite: (w[67] || w[68] || w[70] || 0) / 1000 };
+    });
     for (const tsk of alle(wurzel, 'TSK')) {
       const tname = tsk.getAttribute('B') || tsk.getAttribute('A');
       const pfdE = pfdM[tsk.getAttribute('E')], pfdName = pfdE ? pfdE.getAttribute('C') || '' : '';
@@ -470,13 +475,20 @@
       }
       if (tz.length) ebenen.push(ebene('Applikationskarte ' + tname, quelle, 'ISO-XML', tz));
       // Aufzeichnungen (TLG)
+      const dan = kinder(tsk, 'DAN').flatMap(d => [...d.attributes].map(a => a.value)).filter(v => /^DVC/.test(v));
+      const geraete = alleDvc.filter(d => !dan.length || dan.includes(d.id));
       for (const tlg of kinder(tsk, 'TLG')) {
         const id = (tlg.getAttribute('A') || '').toUpperCase();
         const k = map[id + '.XML'], b = map[id + '.BIN'];
         if (!k || !b) { hinweise.push('Aufzeichnung ' + id + ' unvollständig'); continue; }
         try {
           const e = tlgLesen(k.daten, b.daten, tname);
-          if (e.features.length) { e.quelle = quelle; ebenen.push(e); }
+          if (e.features.length) {
+            e.quelle = quelle;
+            if (e.spur) Object.assign(e.spur, { auftrag: tname, feld: pfdName || '', maschine: geraete.map(d => d.name).filter(Boolean).join(' + ') });
+            if (e.spur && !e.spur.breite) e.spur.breite = geraete.reduce((m, d) => Math.max(m, d.breite), 0);
+            ebenen.push(e);
+          }
         } catch (err) { hinweise.push('Aufzeichnung ' + id + ': ' + err.message); }
       }
     }
@@ -499,17 +511,54 @@
     const zeitA = leer(tim, 'A'), zeitB = leer(tim, 'B'), dauerC = leer(tim, 'C');
     const v = new DataView(bin.buffer, bin.byteOffset, bin.byteLength);
 
+    // Bearbeitete Abschnitte aus allen Punkten, unabhängig vom Ausdünnen der Anzeige.
+    // DDI 67 = tatsächliche Arbeitsbreite, 141 = Gerät ein/aus, 161–176 = Teilbreiten ein/aus (je 2 Bit, 01 = ein)
+    const iBreite = [], iSchalter = [], iKg = dlvs.findIndex(d => d.ddi === 7), iL = dlvs.findIndex(d => d.ddi === 2);
+    dlvs.forEach((d, i) => { if (d.ddi === 67) iBreite.push(i); if (d.ddi === 141 || (d.ddi >= 161 && d.ddi <= 176)) iSchalter.push(i); });
+    const teileAn = w => { let n = 0; for (let b = 0; b < 32; b += 2) if (((w >>> b) & 3) === 1) n++; return n; };
+    const spur = { abschnitte: [], schalter: iSchalter.length > 0, breite: 0, teilbreiten: false, von: '', bis: '', kg: iKg >= 0, l: iL >= 0 };
+    let offen = null, vor = null;
+    const schluss = () => {
+      if (offen && offen.k.length > 1) {
+        const a = { k: offen.k, b: offen.b };
+        if (iKg >= 0) a.kg = rund4(offen.kg / offen.d); if (iL >= 0) a.l = rund4(offen.l / offen.d);
+        spur.abschnitte.push(a);
+      }
+      offen = null;
+    };
+    const punkt = (lat, lon, z, status) => {
+      if (status === 0 || status === 14 || lat === null || lon === null || (!lat && !lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) { schluss(); vor = null; return; }
+      let c = [rund(lon), rund(lat)];
+      const b = iBreite.reduce((m, i) => Math.max(m, z[i] || 0), 0) / 1000;
+      let an = !iSchalter.length;
+      for (const i of iSchalter) if (z[i] !== null) { if (dlvs[i].ddi === 141) an = an || (z[i] & 3) === 1; else { const t = teileAn(z[i]); an = an || t > 0; for (let k = 0; t && k < 32; k += 2) if (((z[i] >>> k) & 3) === 0) spur.teilbreiten = true; } }
+      if (iBreite.some(i => z[i] !== null) && !b) an = false; // Breite 0 = nichts im Einsatz
+      // Ein Punkt gilt bis zum nächsten
+      if (vor && vor.an) {
+        const d = Math.hypot((c[0] - vor.c[0]) * 111320 * Math.cos(c[1] * Math.PI / 180), (c[1] - vor.c[1]) * 111320);
+        if (d > 50) schluss(); // Lücke im Empfang
+        else if (d > 0.01) {
+          if (offen && (offen.b !== vor.b || offen.k.length >= 200)) schluss();
+          if (!offen) offen = { k: [vor.c], b: vor.b, d: 0, kg: 0, l: 0 };
+          offen.k.push(c); offen.d += d; offen.kg += d * vor.kg; offen.l += d * vor.l;
+          if (vor.b > spur.breite) spur.breite = vor.b;
+        } else c = vor.c; // steht
+      } else schluss();
+      vor = { c, b, an, kg: iKg >= 0 ? Math.max(0, z[iKg] || 0) * 0.01 : 0, l: iL >= 0 ? Math.max(0, z[iL] || 0) * 0.01 : 0 };
+      if (!an) schluss();
+    };
+
     function lauf(cb) {
       let p = 0, n = 0;
       const zustand = dlvs.map(d => d.fest !== null && d.fest !== '' ? +d.fest : null);
       while (p < v.byteLength) {
-        let ms = 0, tage = 0, lat = festLat, lon = festLon;
+        let ms = 0, tage = 0, lat = festLat, lon = festLon, status = null;
         if (zeitA) { ms = v.getUint32(p, true); tage = v.getUint16(p + 4, true); p += 6; }
         if (zeitB) p += 6;
         if (dauerC) p += 4;
         for (const [a, l, t] of ptnFelder) {
           const w = l === 4 ? (t === 'i' ? v.getInt32(p, true) : v.getUint32(p, true)) : l === 2 ? v.getUint16(p, true) : v.getUint8(p);
-          if (a === 'A') lat = w * 1e-7; if (a === 'B') lon = w * 1e-7;
+          if (a === 'A') lat = w * 1e-7; if (a === 'B') lon = w * 1e-7; if (a === 'D') status = w;
           p += l;
         }
         if (p >= v.byteLength) break;
@@ -517,11 +566,21 @@
         for (let i = 0; i < k; i++) { const idx = v.getUint8(p); const w = v.getInt32(p + 1, true); p += 5; if (idx < zustand.length) zustand[idx] = w; }
         if (p > v.byteLength) break;
         if (cb) cb(n, ms, tage, lat, lon, zustand);
+        else {
+          punkt(lat, lon, zustand, status);
+          if (zeitA) { const t = tage * 864e5 + ms; if (spur.t0 === undefined || t < spur.t0) spur.t0 = t; if (spur.t1 === undefined || t > spur.t1) spur.t1 = t; }
+        }
         n++;
       }
       return n;
     }
     const gesamt = lauf(null);
+    schluss();
+    // Zeiten stehen in der Datei als Ortszeit
+    if (spur.t0 !== undefined) { const t = v => new Date(Date.UTC(1980, 0, 1) + v).toISOString().slice(0, 16); spur.von = t(spur.t0); spur.bis = t(spur.t1); }
+    delete spur.t0; delete spur.t1;
+    // Punkte auf gerader Strecke weglassen (Abweichung höchstens 2 cm)
+    for (const a of spur.abschnitte) if (a.k.length > 2) { const um = SPUREN.ebeneUm(a.k[0][0], a.k[0][1]), m = new Map(); const l = a.k.map(c => { const q = um.hin(c); m.set(q, c); return q; }); a.k = SPUREN.vereinfachen(l, 0.02).map(q => m.get(q)); }
     const schritt = Math.max(1, Math.ceil(gesamt / MAX_PUNKTE));
     const features = [];
     const iWert = [7, 2, 12, 6, 1, 11].map(d => dlvs.findIndex(x => x.ddi === d)).find(i => i >= 0);
@@ -534,7 +593,8 @@
       features.push(feature({ type: 'Point', coordinates: [rund(lon), rund(lat)] }, p));
     });
     const h = schritt > 1 ? ['Sehr viele Messpunkte (' + gesamt.toLocaleString('de-DE') + '): jeder ' + schritt + '. Punkt übernommen.'] : [];
-    return ebene('Aufzeichnung ' + tname, '', 'ISO-XML', features, h);
+    if (!spur.schalter) h.push('Gerät ein/aus steht nicht in der Aufzeichnung. Die bearbeitete Fläche ist damit nur eine Schätzung.');
+    return Object.assign(ebene('Aufzeichnung ' + tname, '', 'ISO-XML', features, h), spur.abschnitte.length ? { spur } : {});
   }
 
   // ---------- StanForD 2010 HPR ----------

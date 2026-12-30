@@ -46,6 +46,7 @@ Mit Wenden (`SPUREN.planen`): Vorgewende = Umfahrten × Breite, Umfahrten als H�
 
 ## Felder zeichnen und amtliche Flächen
 - `js/amt.js` – `AMT`: WFS des Landes BW als GeoJSON, CORS offen, Lizenz dl-de/by-2-0 (Quellenvermerk Pflicht, steht in `quelle` und unter der Karte). FIONA-Schläge 2023–2025 (neues Jahr in `jahre` ergänzen, Layer `lw:v_fiona_flaecheninformation_JJJJ`), Flurstücke `nora:v_al_flurstueck`. Abfrage immer in EPSG 25832, weil der FIONA-Dienst Grad auf 4 Stellen rundet. Abfrage nur auf Knopfdruck, übertragen wird nur der Ausschnitt.
+- Ortssuche im Werkzeug: `AMT.ortSuchen` (Nominatim, nur auf Knopfdruck, keine Vorschläge beim Tippen, so verlangen es die Nutzungsregeln) und `AMT.flurstueckSuchen` (ALKIS, `cql_filter` auf Gemarkung oder Gemeinde, `zaehler`, `nenner`; dauert rund 4 s). `ortZeigen` begrenzt den Ausschnitt auf das, was der Dienst abfragen lässt.
 - OGC API Features gibt es beim LGL nur als Beta und ohne FIONA-Flächen (geprüft 28.12.2026).
 - Eigene Ebenen: `format` „Gezeichnet“ oder „Amtlich“, je Feld eine Ebene. Umbenennen der Ebene ändert auch den Feldnamen.
 - Hindernisse werden erst beim Rechnen zu Löchern (`mitHindernissen`), die Feldfläche bleibt unverändert.
@@ -55,6 +56,14 @@ Mit Wenden (`SPUREN.planen`): Vorgewende = Umfahrten × Breite, Umfahrten als H�
 - `umfang` = eins/mehrere; `spurenAnlegen(ref, feld, breite, o)` rechnet ein Feld ohne Anzeige, `seitenVergleich` liefert die Feldseiten, `linieAnlegen` die Referenzlinie. `ansichtFiltern` blendet andere Felder nur in der Karte aus (`karte.nurZeigen`), die Sichtbarkeit der Ebenen bleibt.
 
 - Reihenfolge und Gruppen kommen aus `feldOrdnen`/`feldGruppen` (Einstellung in localStorage „feldforst-ordnung“) und gelten für alle Feldauswahlen. Die Reihenfolge in `daten.ebenen` ist die Zeichenreihenfolge und bleibt unberührt.
+
+## Flächennachweis (Stufe 1 aus ANFORDERUNGEN.md)
+- `js/nachweis.js` – `NACHWEIS.rechnen({poly, abschnitte, breite, fest})`: Raster je Feld (mindestens 10 cm, höchstens 4 Mio. Zellen). Jede Stelle zählt einmal; erneut überfahren gilt erst nach 3 × Breite gefahrener Strecke. Fahrten weiter als max(Breite, 10 m) neben der Grenze gehören nicht zum Feld. `bild` malt das Raster, `karte.ueberlagern` legt es auf die Karte.
+- `js/arbeiten.js` – `ARBEITEN.starten(…)`: Reiter „Nachweis“. Arbeitsgänge in `daten.arbeiten`, Mittel-Stammdaten in `daten.mittel` (merken sich beim Speichern selbst). Jeder Arbeitsgang trägt `umriss` (mit Hindernissen) und `abschnitte` selbst, damit er ohne die Ebenen bestehen bleibt.
+- Maßgeblich ist die FIONA-Grenze: `feldListe()` fasst fast gleiche Umrisse zusammen und führt sie in `varianten`; der Nachweis nimmt daraus die Variante mit `geo_id` bzw. Format „Amtlich“. Die Spurplanung nutzt weiter die erste.
+- `lesen.js` legt an der Aufzeichnungs-Ebene `spur` ab: `{abschnitte:[{k, b, kg, l}], schalter, breite, teilbreiten, von, bis, auftrag, maschine}`, aus allen Punkten, unabhängig vom Ausdünnen der Anzeige. DDI 67 Breite, 141 und 161–176 Gerät bzw. Teilbreiten ein/aus, 7 und 2 Menge. Ein Punkt gilt bis zum nächsten, Lücken über 50 m werden nicht überbrückt.
+- Vereinfachungen: Die Position gilt als Mitte des Geräts (Antennenversatz DDI 134/135 bleibt außen vor), einzeln abgeschaltete Teilbreiten werden nicht abgezogen (Hinweis im Dialog). Nur mit selbst gebauten Aufzeichnungen geprüft, noch mit keiner echten.
+- `js/nutzcode.js` – `NUTZCODE`: Codes BW 2023–2025 aus dem FIONA-Dienst, nur bei Dateien mit `geo_id` oder `schlag_nr` angewendet. `ud_id` (Unternehmensnummer) wird beim Ausgeben standardmäßig weggelassen, im JSON-Export bleibt sie.
 
 ## Feldseiten und Fahrzeuge
 - `SPUREN.seiten(feld, breite)`: Außenring vereinfacht, an Ecken ab 30° geteilt, um die halbe Breite nach innen versetzt; Seiten ab 15 m, höchstens 6. Gerade → 2 Punkte (AB), sonst Kurve. Die Auswahl legt eine Ebene mit `refVon` = Ebenen-ID/Feature/Polygon an und ersetzt die frühere samt Spuren.

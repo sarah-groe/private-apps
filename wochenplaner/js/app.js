@@ -204,7 +204,7 @@ document.addEventListener("click", e => {
       if (k === "aufgaben") herunterladen(HH.csv(), "haushalt-aufgaben.csv", "text/csv");
       if (k === "sport") herunterladen(SP.csv(), "training.csv", "text/csv");
       break; }
-    case "wipe": localStorage.removeItem(SPEICHER); location.reload(); break;
+    case "wipe": if (TESTMODUS) break; localStorage.removeItem(SPEICHER); location.reload(); break;
   }
 });
 document.addEventListener("change", e => {
@@ -212,7 +212,7 @@ document.addEventListener("change", e => {
   if (t.dataset.app === "bereichcb") { cfg.bereiche[t.dataset.k] = t.checked; save(); render(); }
   if (t.dataset.app === "importfile") { importFiles([...t.files]); t.value = ""; }
 });
-window.addEventListener("storage", e => { if (e.key === SPEICHER) location.reload(); });
+window.addEventListener("storage", e => { if (!TESTMODUS && e.key === SPEICHER) location.reload(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && iso(new Date()) !== render.tag) { render.tag = iso(new Date()); boot(); } });
 
 /* ---------- Start ---------- */

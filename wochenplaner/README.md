@@ -13,6 +13,8 @@ Essen, Haushalt und Sport in einer App. Die Startseite **Heute** zeigt auf einen
 - **Sport:** Trainingsplan mit Kalender und geführtem Training. Dazu gehören animierte Übungen, Wiederholungszähler, Pausen-Timer und ein Verlauf, der festhält, welche Übung wann gemacht wurde.
   - Ein fester Termin (Tanzen oder Sportkurs, z. B. montags) lässt sich einstellen.
   - Nach dem Urlaubsplan geht es automatisch in 4-Wochen-Blöcken weiter (Einstieg, Aufbau, Steigerung, Entlastung), und jeder Block wird etwas anspruchsvoller.
+  - **Block planen** (Knopf unter dem Trainingskalender): Den nächsten Block, einen späteren oder den Rest des laufenden Blocks selbst planen. Die App zeigt die letzten 4 Wochen und schlägt ein Ziel vor: **Steigerung** oder **Zurück in den Arbeitsalltag**. Du wählst die Trainingstage und siehst vor dem Übernehmen eine Vorschau.
+  - **Laufen und Training am selben Tag:** Am Lauftag unten eine Einheit dazu wählen oder am Trainingstag „Laufen dazu planen“ antippen. Beides wird einzeln abgehakt.
 
 ## Handy und Mac abgleichen
 Ohne Cloud-Dienst, über eine Datei (am besten in iCloud Drive):

@@ -50,13 +50,13 @@ const AB = (() => {
   function hashes(d) { const f = flat(d), h = {}; Object.keys(f).forEach(p => { h[p] = {}; Object.keys(f[p].it).forEach(x => h[p][x] = hash(JSON.stringify(f[p].it[x]) ?? "u")); }); return h; }
 
   function load() {
-    try { m = JSON.parse(localStorage.getItem(KEY)); } catch (e) { m = null; }
+    try { m = TESTMODUS ? null : JSON.parse(localStorage.getItem(KEY)); } catch (e) { m = null; }
     if (!m || !m.h) m = { dev: uid(), h: hashes(daten()), t: {}, del: {}, change: 0, send: 0, get: 0, used: false };
     m.t = m.t || {}; m.del = m.del || {};
     if (!m.h["essen.~w"]) { m.h = hashes(daten()); [...WEEKS, "weeks", "weekStart"].forEach(f => { delete m.t["essen." + f]; delete m.del["essen." + f]; }); }
     persist();
   }
-  function persist() { try { localStorage.setItem(KEY, JSON.stringify(m)); } catch (e) {} }
+  function persist() { if (TESTMODUS) return; try { localStorage.setItem(KEY, JSON.stringify(m)); } catch (e) {} }
 
   /* Nach jedem Speichern: geänderte und gelöschte Einträge mit Zeitstempel versehen */
   function track() {

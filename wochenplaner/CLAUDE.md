@@ -12,15 +12,18 @@ Zusammengeführt aus drei Claude-Artefakten: „Wochentisch“ (Essensplan), „
 - `js/haushalt.js` – Modul `HH` (Aktionen über `data-act`)
 - `js/sport.js` – Modul `SP` (Aktionen über `data-sp`), dazu global `sportNameOn(datum)`
 - `js/app.js` – Reiter, Heute, Woche, Einstellungen, Import/Export, Start (Aktionen über `data-app`)
+- `tests.html` – Tests zur Trainingsplanung; lädt `index.html?test` (`TESTMODUS`: liest und speichert nichts). Bei Änderungen ergänzen, vor jedem Commit laufen lassen
 - `js/abgleich.js` – Modul `AB`: Abgleich zwischen Geräten über eine Datei (Senden/Holen, Zusammenführen)
 
 ## Daten (localStorage „wochenplaner-daten“)
 `{format:"wochenplaner", version:1, essen, haushalt, sport, einstellungen}`
 - `essen`: Format wie Wochentisch (household, pantry, plan, recipes, …). Die Personen im Haushalt gelten auch für die Aufgabenverteilung (`task.who` = Personen-id).
 - `haushalt`: `{tasks, routines, meta:{review, note, who}}`
-- `sport`: `{start, plan[], done, log, walks, kurs, time, rem}`. Tag i = start + i.
+- `sport`: `{start, plan[], done, log, walks, extra, wochen, kurs, time, rem}`. Tag i = start + i.
   - Der Urlaubsplan dauert 42 Tage ab 30.11.2026. Danach hängt `extend()` automatisch 4-Wochen-Blöcke an.
   - `kurs` ist der feste Kurs- oder Tanztermin (Tagtyp `K`). Er wird über `walks` eingetragen.
+  - `extra[i] = 1`: Laufen zusätzlich zur Einheit an Tag i (nur bei A, B, C, D, M). Erledigt, sobald `walks[i]` existiert. `teile(i)` zählt beide Teile.
+  - `wochen[w] = {z, l, s, r}`: selbst geplante Woche w (Ziel, Stufe, Sätze, mehr Wdh.) aus „Block planen“. Ohne Eintrag gilt die Automatik; `stufe(w)` baut immer auf der Woche vor dem Block auf.
 - `einstellungen.bereiche`: `{essen, haushalt, sport}` – sichtbar ja/nein
 
 Der Import erkennt das eigene Format und diese Exporte:

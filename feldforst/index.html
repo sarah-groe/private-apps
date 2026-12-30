@@ -145,11 +145,33 @@
   #mehrereErgebnis table { margin-top: 10px; }
   #mehrereErgebnis td + td, #mehrereErgebnis th + th { text-align: right; }
   #mehrereErgebnis th { width: auto; }
+  .mittel { background: #f8f6ee; border-radius: 10px; padding: 2px 12px 12px; margin-bottom: 8px; }
+  .nw-anteil { height: 8px; border-radius: 4px; background: #d9a441; overflow: hidden; margin-top: 5px; }
+  .nw-anteil i { display: block; height: 100%; background: #6fae5b; }
+  .nw-farbe { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+  .nw-legende { display: inline-block; margin-right: 12px; }
+  #nwListe h3 { margin-top: 16px; }
+  #nwDialog { max-height: 92dvh; overflow: auto; }
+  #druck { display: none; }
+  @media print {
+    body { display: block !important; height: auto !important; overflow: visible !important; background: #fff; }
+    body > * { display: none !important; }
+    body > #druck { display: block !important; font-size: 10.5pt; color: #000; }
+    #druck section { break-after: page; } #druck section:last-child { break-after: auto; }
+    #druck h1 { font-size: 16pt; margin: 0 0 4pt; } #druck h2 { font-size: 12pt; margin: 14pt 0 4pt; }
+    #druck article { break-inside: avoid; border-top: 1px solid #999; }
+    #druck img { max-width: 100%; max-height: 80mm; margin: 6pt 0; }
+    #druck, #druck * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #druck td, #druck th { padding: 2pt 6pt; font-size: 9.5pt; color: #000; }
+  }
   h3 { font-size: .95rem; margin: 16px 0 4px; }
   #werkzeug { background: #faf5e4; border: 1px solid var(--weizen); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
   body.werkzeug-an #feldWahlBox { display: none; }
   @media (max-width: 899px) { body.werkzeug-an .reiter { display: none; } }
   #werkzeug .zeile > * { flex: 1 1 88px; padding: 8px 6px; }
+  .wz-ort { display: flex; gap: 8px; }
+  .wz-ort input { flex: 1; min-width: 0; }
+  #wzTreffer { max-height: 190px; overflow: auto; }
   .wz-text b { display: block; }
   .wz-text span { font-size: .9rem; }
 
@@ -172,7 +194,7 @@
     main { flex: 1; min-height: 0; width: 100%; max-width: none; padding: 14px; display: grid; grid-template-columns: clamp(380px, 32vw, 500px) minmax(0, 1fr); gap: 14px; }
     #leiste { grid-column: 1; grid-row: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
     .reiter { position: static; border: 1px solid var(--rand); border-radius: 14px; padding: 5px; gap: 4px; flex: none; }
-    .reiter button { border-radius: 10px; font-size: .84rem; }
+    .reiter button { border-radius: 10px; font-size: .76rem; }
     .reiter button:hover:not([aria-selected=true]) { background: #f1efe4; }
     #bereiche { flex: 1; min-height: 0; overflow: auto; }
     #bereiche .karte { margin-bottom: 0; }
@@ -191,6 +213,9 @@
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-links" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
   <symbol id="i-rechts" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-suche" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M15.5 15.5L20 20"/></symbol>
+  <symbol id="i-haken" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 13l2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-druck" viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 18H4v-8h16v8h-3M7 14h10v7H7z"/></symbol>
   <symbol id="i-unten" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
   <symbol id="i-sortieren" viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
@@ -247,6 +272,12 @@
     </div>
     <div id="werkzeug" hidden>
       <div class="wz-text"><b id="wzTitel"></b><span id="wzText" role="status"></span></div>
+      <div id="wzOrtBox">
+      <label for="wzOrt">Postleitzahl, Ort oder Adresse</label>
+      <div class="wz-ort"><input type="search" id="wzOrt" maxlength="120" autocomplete="off" enterkeyhint="search"><button class="klein" id="wzOrtSuchen"><svg class="ic"><use href="#i-suche"/></svg>Finden</button></div>
+      <div id="wzTreffer"></div>
+      <div class="klein-text">Suchtext und Kartenausschnitt gehen an OpenStreetMap und den Dienst des Landes.</div>
+      </div>
       <div id="wzZeichnen">
         <label for="wzName" id="wzNameLabel">Name des Felds</label>
         <input type="text" id="wzName" maxlength="80" autocomplete="off" placeholder="z. B. Hinterm Haus">
@@ -282,6 +313,7 @@
       <button role="tab" id="reiter-einlesen" data-reiter="einlesen"><svg class="ic"><use href="#i-upload"/></svg><span>Einlesen</span></button>
       <button role="tab" id="reiter-ebenen" data-reiter="ebenen"><svg class="ic"><use href="#i-ebenen"/></svg><span>Ebenen</span><i id="ebenenZahl" hidden></i></button>
       <button role="tab" id="reiter-spuren" data-reiter="spuren"><svg class="ic"><use href="#i-route"/></svg><span>Spuren</span></button>
+      <button role="tab" id="reiter-nachweis" data-reiter="nachweis"><svg class="ic"><use href="#i-haken"/></svg><span>Nachweis</span><i id="nwOffen" hidden></i></button>
       <button role="tab" id="reiter-ausgeben" data-reiter="ausgeben"><svg class="ic"><use href="#i-merge"/></svg><span>Ausgeben</span></button>
       <button role="tab" id="reiter-sichern" data-reiter="sichern"><svg class="ic"><use href="#i-ordner"/></svg><span>Sichern</span></button>
     </nav>
@@ -373,6 +405,29 @@
     </div>
   </section>
 
+  <section class="karte" role="tabpanel" data-bereich="nachweis" aria-labelledby="reiter-nachweis">
+    <h2><span class="kachel klein f-0"><svg class="ic"><use href="#i-haken"/></svg></span>Flächennachweis</h2>
+    <div class="klein-text">Welche Fläche wurde wann bearbeitet? Aus der Aufzeichnung des Schleppers berechnet oder von Hand eingetragen.</div>
+    <p id="nwLeer" style="margin:12px 0 0">Zuerst unter „Einlesen“ ein Feld einlesen, zeichnen oder vom Amt holen. Für die berechnete Fläche zusätzlich den kompletten Ordner TASKDATA vom Terminal.</p>
+    <div id="nwVorschlaege"></div>
+    <div class="zeile" id="nwNeuZeile"><button class="primaer" id="nwNeu"><svg class="ic"><use href="#i-plus"/></svg>Arbeitsgang eintragen</button></div>
+    <div id="nwInhalt" hidden>
+      <div class="zwei">
+        <div><label for="nwJahr">Jahr</label><select id="nwJahr" autocomplete="off"></select></div>
+        <div><label for="nwGang">Arbeitsgang</label><select id="nwGang" autocomplete="off"></select></div>
+      </div>
+      <div class="ergebnis" id="nwSumme" role="status"></div>
+      <div id="nwListe"></div>
+      <div id="nwLegende" class="klein-text" hidden></div>
+      <div class="zeile">
+        <button id="nwCsv"><svg class="ic"><use href="#i-table"/></svg>Excel/CSV</button>
+        <button id="nwDruck"><svg class="ic"><use href="#i-druck"/></svg>Drucken / PDF</button>
+        <button id="nwAbschluss"><svg class="ic"><use href="#i-download"/></svg>Jahresabschluss</button>
+      </div>
+      <ul class="hinweise" id="nwSicherung"></ul>
+    </div>
+  </section>
+
   <section class="karte" role="tabpanel" data-bereich="ausgeben" aria-labelledby="reiter-ausgeben">
     <h2><span class="kachel klein f-1"><svg class="ic"><use href="#i-merge"/></svg></span>Zusammenführen und ausgeben</h2>
     <div class="klein-text">Alle angehakten Ebenen kommen zusammen in eine Datei, mit einheitlichen Feldern (Name, Art, Fläche, Menge, Einheit, Kultur/Baumart, Datum, Quelle).</div>
@@ -403,6 +458,7 @@
     </div>
     <div class="klein-text" id="zielHinweis" style="margin-top:8px"></div>
     <label style="display:flex;gap:10px;align-items:center;color:var(--text);margin-top:12px"><input type="checkbox" id="alsEbene">Zusätzlich als neue Ebene in der App behalten</label>
+    <label class="haken" id="ohneNummerBox" hidden><input type="checkbox" id="ohneNummer" checked>Unternehmensnummer aus dem Antrag weglassen (ud_id)</label>
     <div class="ergebnis" id="auswahlSumme">Noch keine Ebene ausgewählt.</div>
     <div class="zeile"><button class="primaer" id="ausgeben"><svg class="ic"><use href="#i-download"/></svg>Umwandeln und herunterladen</button></div>
     <ul class="hinweise" id="ausgabeHinweise"></ul>
@@ -453,6 +509,38 @@
   </form>
 </dialog>
 
+<dialog id="nwDialog" aria-labelledby="nwTitel">
+  <form id="nwForm" novalidate>
+    <h2 id="nwTitel"></h2>
+    <label for="nwFeld">Feld</label><select id="nwFeld"></select>
+    <label for="nwArt">Arbeitsgang</label><select id="nwArt"></select>
+    <label for="nwDatum">Datum</label><input type="date" id="nwDatum">
+    <div class="zwei">
+      <div><label for="nwVon">Beginn</label><input type="time" id="nwVon"></div>
+      <div><label for="nwBis">Ende</label><input type="time" id="nwBis"></div>
+    </div>
+    <label for="nwGrundlage">Bearbeitete Fläche</label>
+    <select id="nwGrundlage"><option value="aufz">Aus der Aufzeichnung berechnen</option><option value="ganz">Ganzes Feld</option><option value="ha">Hektar selbst eingeben</option></select>
+    <div id="nwAufzBox"><div id="nwAufz"></div>
+      <label for="nwBreite">Arbeitsbreite in m</label><input type="text" inputmode="decimal" id="nwBreite" placeholder="z. B. 3" autocomplete="off">
+      <div class="klein-text" id="nwBreiteText"></div>
+    </div>
+    <div id="nwHaBox"><label for="nwHa">Bearbeitet in ha</label><input type="text" inputmode="decimal" id="nwHa" autocomplete="off"></div>
+    <div id="nwMittelBox"><h3>Mittel</h3><div id="nwMittel"></div><button type="button" class="klein" id="nwMittelNeu"><svg class="ic"><use href="#i-plus"/></svg>Mittel hinzufügen</button></div>
+    <datalist id="nwMittelListe"></datalist>
+    <h3>Weitere Angaben (freiwillig)</h3>
+    <label for="nwKultur">Kultur</label><input type="text" id="nwKultur" maxlength="80" autocomplete="off">
+    <label for="nwMaschine">Maschine und Gerät</label><input type="text" id="nwMaschine" maxlength="120" autocomplete="off">
+    <label for="nwAnwender">Ausgeführt von</label><input type="text" id="nwAnwender" maxlength="80" autocomplete="off">
+    <label for="nwKunde">Kunde</label><input type="text" id="nwKunde" maxlength="80" autocomplete="off">
+    <label for="nwNotiz">Notiz</label><input type="text" id="nwNotiz" maxlength="300" autocomplete="off">
+    <p class="pw-fehler" id="nwFehler" role="status"></p>
+    <div class="zeile"><button type="button" id="nwAbbrechen">Abbrechen</button><button class="primaer" id="nwOk">Speichern</button></div>
+    <div class="zeile"><button type="button" id="nwLoeschen"><svg class="ic"><use href="#i-trash"/></svg>Arbeitsgang löschen</button></div>
+  </form>
+</dialog>
+<div id="druck" aria-hidden="true"></div>
+
 <dialog id="pwDialog" aria-labelledby="pwTitel">
   <form id="pwForm" novalidate>
     <h2 id="pwTitel">Verschlüsselte Sicherung</h2>
@@ -464,14 +552,17 @@
 </dialog>
 <div class="toast" id="toast"></div>
 
-<script src="js/kbs.js?v=20261228i"></script>
-<script src="js/zip.js?v=20261228i"></script>
-<script src="js/lesen.js?v=20261228i"></script>
-<script src="js/schreiben.js?v=20261228i"></script>
-<script src="js/karte.js?v=20261228i"></script>
-<script src="js/spuren.js?v=20261228i"></script>
-<script src="js/amt.js?v=20261228i"></script>
-<script src="js/tresor.js?v=20261228i"></script>
-<script src="js/app.js?v=20261228i"></script>
+<script src="js/kbs.js?v=20261228l"></script>
+<script src="js/zip.js?v=20261228l"></script>
+<script src="js/lesen.js?v=20261228l"></script>
+<script src="js/schreiben.js?v=20261228l"></script>
+<script src="js/karte.js?v=20261228l"></script>
+<script src="js/spuren.js?v=20261228l"></script>
+<script src="js/amt.js?v=20261228l"></script>
+<script src="js/tresor.js?v=20261228l"></script>
+<script src="js/nutzcode.js?v=20261228l"></script>
+<script src="js/nachweis.js?v=20261228l"></script>
+<script src="js/arbeiten.js?v=20261228l"></script>
+<script src="js/app.js?v=20261228l"></script>
 </body>
 </html>

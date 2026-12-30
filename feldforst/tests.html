@@ -38,7 +38,9 @@ async function startet(alt, was) {
   }
   throw new Error('Zeit abgelaufen: ' + was);
 }
-async function appBereit() { await startet(null, 'App startet'); w = rahmen.contentWindow; await w.FFTEST.bereit; w.confirm = () => true; }
+async function appBereit() { await startet(null, 'App startet'); w = rahmen.contentWindow; await w.FFTEST.bereit; w.confirm = () => true;
+  // Keine echten Downloads während der Tests, sonst öffnet sich jedes Mal ein Speichern-Fenster
+  w.downloads = []; w.HTMLAnchorElement.prototype.click = function () { if (this.download) w.downloads.push(this.download); else w.HTMLElement.prototype.click.call(this); }; }
 async function neuLaden(aktion) { const alt = w.FFTEST; aktion(); await startet(alt, 'App lädt neu'); await appBereit(); }
 async function appStarten() {
   if (rahmen) rahmen.remove();
@@ -364,8 +366,8 @@ gruppe('Reiter und Luftbildfarben', async t => {
   w.FFTEST.setzeDaten({ format: 'feldforst', version: 1, ebenen: [] });
   const offen = () => [...w.document.querySelectorAll('[data-bereich]')].filter(x => !x.hidden).map(x => x.dataset.bereich);
   const reiter = [...w.document.querySelectorAll('[data-reiter]')];
-  t.gleich(reiter.map(b => { b.click(); return offen().join(); }), ['einlesen', 'ebenen', 'spuren', 'ausgeben', 'sichern'], 'jeder Reiter zeigt genau seinen Bereich');
-  t.gleich(reiter.map(b => b.getAttribute('aria-selected')), ['false', 'false', 'false', 'false', 'true'], 'aktiver Reiter ist markiert');
+  t.gleich(reiter.map(b => { b.click(); return offen().join(); }), ['einlesen', 'ebenen', 'spuren', 'nachweis', 'ausgeben', 'sichern'], 'jeder Reiter zeigt genau seinen Bereich');
+  t.gleich(reiter.map(b => b.getAttribute('aria-selected')), ['false', 'false', 'false', 'false', 'false', 'true'], 'aktiver Reiter ist markiert');
   t.wahr(el('ebenenZahl').hidden, 'ohne Ebenen keine Zahl am Reiter');
   reiter[2].click(); await neuLaden(() => w.location.reload());
   t.gleich(offen(), ['spuren'], 'der zuletzt benutzte Reiter bleibt');
@@ -535,6 +537,137 @@ gruppe('Felder gruppieren und sortieren', async t => {
   await w.FFTEST.sofortSpeichern(); await neuLaden(() => w.location.reload());
   t.gleich([el('gruppieren').value, el('sortieren').value], ['stand', 'gross'], 'Ordnung bleibt nach dem Neuladen');
   setze('gruppieren', 'kultur'); setze('sortieren', 'reihe'); setze('umfang', 'eins');
+});
+
+// Aufzeichnung nach ISO 11783-10: Kopf-XML und Binärdatei. punkte: [lon, lat, an, breite mm, mg/m²]
+function aufzeichnung(punkte, opt = {}) {
+  const dlv = [opt.ohneSchalter ? null : ['008D', 2], opt.ohneBreite ? null : ['0043', 3], opt.menge ? ['0007', 4] : null].filter(Boolean);
+  const kopf = '<TIM A="" D="4"><PTN A="" B="" D=""/>' + dlv.map(d => '<DLV A="' + d[0] + '" B="" C="DET-1"/>').join('') + '</TIM>';
+  const n = 6 + 8 + 1 + 1 + dlv.length * 5, b = new ArrayBuffer(n * punkte.length), v = new DataView(b), tage = (Date.UTC(2026, 9, 5) - Date.UTC(1980, 0, 1)) / 864e5;
+  punkte.forEach((p, i) => { let q = i * n; v.setUint32(q, 8 * 36e5 + i * 1000, true); v.setUint16(q + 4, tage, true); v.setInt32(q + 6, Math.round(p[1] * 1e7), true); v.setInt32(q + 10, Math.round(p[0] * 1e7), true); v.setUint8(q + 14, 4); v.setUint8(q + 15, dlv.length); q += 16; dlv.forEach((d, k) => { v.setUint8(q, k); v.setInt32(q + 1, p[d[1]], true); q += 5; }); });
+  const td = '<ISO11783_TaskData VersionMajor="4" VersionMinor="2" DataTransferOrigin="2"><DVC A="DVC-1" B="' + (opt.geraet || 'Drille 3 m') + '" D="0"><DET A="DET-1" B="1" C="1"/>' + (opt.dpt ? '<DPT A="5" B="0044" C="3000"/>' : '') + '</DVC><TSK A="TSK1" B="' + (opt.name || 'Aussaat Hafer') + '" G="4"><DAN A="0" C="DVC-1"/><TLG A="TLG00001"/></TSK></ISO11783_TaskData>';
+  return [new File([td], 'TASKDATA.XML'), new File([kopf], 'TLG00001.XML'), new File([b], 'TLG00001.BIN')];
+}
+// Feld 200 × 90 m bei 9° O, Bahnen in Ost-West-Richtung; m → Grad
+const MX = 1 / 73897, MY = 1 / 111204, NWF = (n, x = 0, zus) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[0, 0], [200, 0], [200, 90], [0, 90], [0, 0]].map(c => [9 + (c[0] + x) * MX, 48.5 + c[1] * MY])] }, properties: Object.assign({ name: n, art: 'schlag', flaeche_ha: 1.8 }, zus) });
+const bahn = (y, menge = 0, x0 = 0, x1 = 200, breite = 3000) => { const p = []; for (let x = x0; x <= x1; x += 5) p.push([9 + x * MX, 48.5 + y * MY, x < x1 ? 1 : 0, breite, menge]); return p; };
+const nwEbene = (id, fs, zus) => Object.assign({ id, name: id, quelle: id + '.shp', format: 'Shape', art: 'schlag', farbe: '#2f6b3a', sichtbar: true, ausgewaehlt: true, features: fs }, zus);
+
+gruppe('Nachweis: Fläche berechnen', async t => {
+  await appStarten();
+  const nah = (a, b, eps, was) => t.wahr(Math.abs(a - b) <= eps, was + ' (' + a.toFixed(3) + ' statt ' + b + ')');
+  const poly = NWF('x').geometry.coordinates, R = (l, z) => w.NACHWEIS.rechnen(Object.assign({ poly, breite: 3, abschnitte: l.map(p => ({ k: p.map(c => [c[0], c[1]]), b: 3 })) }, z));
+  const alle = []; for (let y = 1.5; y < 90; y += 3) alle.push(bahn(y));
+  let r = R(alle); nah(r.soll, 1.8, 0.01, 'Feldgröße'); nah(r.fertig, r.soll, 0.012, 'lückenlos befahren = ganz bearbeitet'); nah(r.doppelt, 0, 0.012, 'ohne Überlappung');
+  r = R(alle.slice(0, 10)); nah(r.fertig, 0.6, 0.006, 'zehn von dreißig Bahnen');
+  r = R([alle[3], alle[3]]); nah(r.fertig, 0.06, 0.002, 'zweimal dieselbe Bahn zählt einmal'); nah(r.doppelt, 0.06, 0.002, 'und wird als mehrfach ausgewiesen'); nah(r.gefahren, 0.12, 0.002, 'gefahren sind es zwei');
+  r = R([bahn(90)]); nah(r.fertig, 0.03, 0.002, 'Fahrt auf der Grenze: halbe Breite innen'); nah(r.aussen, 0.03, 0.002, 'halbe Breite außerhalb');
+  r = R([bahn(140)]); t.gleich([r.fertig, r.aussen, r.benutzt.length], [0, 0, 0], 'Fahrt im Nachbarfeld zählt nicht');
+  r = R(alle, { fest: true, breite: 1.5 }); nah(r.fertig, 0.9, 0.012, 'von Hand geänderte Breite gilt für alle Abschnitte');
+  const loch = [[80, 30], [120, 30], [120, 60], [80, 60], [80, 30]].map(c => [9 + c[0] * MX, 48.5 + c[1] * MY]);
+  r = w.NACHWEIS.rechnen({ poly: [poly[0], loch], breite: 3, abschnitte: alle.map(p => ({ k: p.map(c => [c[0], c[1]]), b: 3 })) }); nah(r.soll, 1.68, 0.01, 'Hindernis zählt nicht zum Feld'); nah(r.aussen, 0.12, 0.004, 'Fahrt durchs Hindernis zählt nicht als bearbeitet');
+  const kreis = []; for (let i = 0; i <= 60; i++) kreis.push([9 + (100 + 30 * Math.cos(i / 60 * 2 * Math.PI)) * MX, 48.5 + (45 + 30 * Math.sin(i / 60 * 2 * Math.PI)) * MY]);
+  r = R([kreis]); nah(r.fertig, Math.PI * (31.5 ** 2 - 28.5 ** 2) / 1e4, 0.002, 'Kurve ohne Lücken'); nah(r.doppelt, 0, 0.001, 'Kurve ohne scheinbare Überlappung');
+});
+
+gruppe('Nachweis: Aufzeichnung einlesen', async t => {
+  await appStarten();
+  const lies = async (p, opt) => { w.FFTEST.setzeDaten({ format: 'feldforst', version: 1, ebenen: [] }); await w.FF.einlesen(aufzeichnung(p, opt)); const e = w.FF.daten().ebenen[0]; return e && e.spur; };
+  let s = await lies([...bahn(1.5), ...bahn(4.5)]);
+  t.gleich([s.abschnitte.length, s.breite, s.schalter, s.abschnitte[0].k.length], [2, 3, true, 2], 'zwei Bahnen, Breite und Schalter erkannt, gerade Strecke auf zwei Punkte gekürzt');
+  t.gleich([s.von, s.bis.slice(0, 10), s.auftrag, s.maschine], ['2026-10-05T08:00', '2026-10-05', 'Aussaat Hafer', 'Drille 3 m'], 'Zeit, Auftrag und Maschine');
+  const p = bahn(1.5); for (let i = 10; i < 20; i++) p[i][2] = 0;
+  s = await lies(p); t.gleich(s.abschnitte.map(a => a.k.map(c => Math.round((c[0] - 9) / MX))), [[0, 50], [100, 200]], 'ausgehobenes Gerät zählt nicht');
+  const steht = bahn(1.5); steht.splice(20, 0, [...steht[20]]); steht[20][2] = 1; for (let i = 21; i < steht.length; i++) steht[i][2] = 0;
+  s = await lies(steht); t.gleich(s.abschnitte.map(a => a.k.map(c => Math.round((c[0] - 9) / MX))), [[0, 100]], 'im Stand ausgeschaltet');
+  s = await lies([...bahn(1.5, 0, 0, 50), ...bahn(1.5, 0, 150, 200)].map(q => [q[0], q[1], 1, 3000, 0])); t.gleich(s.abschnitte.length, 2, 'Lücke im Empfang wird nicht überbrückt');
+  s = await lies(bahn(1.5), { ohneSchalter: true }); t.gleich([s.schalter, s.abschnitte.length], [false, 1], 'ohne Schalter: alles zählt'); t.wahr(/Schätzung/.test(el('meldungen').textContent), 'Hinweis auf Schätzung');
+  s = await lies(bahn(1.5), { ohneBreite: true, dpt: true }); t.gleich([s.breite, s.abschnitte[0].b], [3, 0], 'Breite aus den Gerätedaten');
+  const viele = []; for (let i = 0; i < 150000; i++) viele.push([9 + (i % 2000) * 0.1 * MX, 48.5 + (1.5 + 3 * Math.floor(i / 2000)) * MY, i % 2000 < 1999 ? 1 : 0, 3000, 0]);
+  s = await lies(viele); t.wahr(w.FF.daten().ebenen[0].features.length <= 100000 && Math.abs(s.abschnitte.reduce((z, a) => z + (a.k[a.k.length - 1][0] - a.k[0][0]) / MX, 0) - 75 * 199.9) < 15, '150.000 Punkte: Anzeige ausgedünnt, Abschnitte vollständig');
+});
+
+gruppe('Nachweis: Arbeitsgänge', async t => {
+  await appStarten();
+  const setze = (id, v) => { el(id).value = v; if (el(id).onchange) el(id).onchange({ target: el(id) }); };
+  const speichere = () => el('nwForm').requestSubmit();
+  w.FFTEST.setzeDaten({ format: 'feldforst', version: 1, ebenen: [nwEbene('schlepper', [NWF('Schlepperfeld', 2)]), nwEbene('antrag', [NWF('Antragsfeld', 0, { geo_id: '1', schlag_nr: 7, kultur: 'Sommerhafer' }), NWF('Nachbar', 260, { geo_id: '2', schlag_nr: 8, nutz_code: '143' })])] });
+  const l = []; for (let y = 1.5; y < 45; y += 3) l.push(...bahn(y, 15000));
+  await w.FF.einlesen(aufzeichnung(l, { menge: true }));
+  const v = () => [...el('nwVorschlaege').querySelectorAll('button')];
+  t.gleich([v().length, el('nwOffen').textContent], [1, '1'], 'ein Vorschlag, obwohl das Feld in zwei Dateien steht');
+  v()[0].click();
+  t.gleich([el('nwArt').value, el('nwDatum').value, el('nwVon').value, el('nwBreite').value, el('nwMaschine').value], ['saat', '2026-10-05', '08:00', '3', 'Drille 3 m'], 'Angaben aus der Aufzeichnung vorgeschlagen');
+  el('nwMittelNeu').click(); const m = k => el('nwMittel').lastElementChild.querySelector('[data-k=' + k + ']');
+  m('name').value = 'Hafer Test'; m('menge').value = '150'; speichere();
+  let a = w.FF.daten().arbeiten[0];
+  t.gleich([a.grenze, a.schlagNr, a.kultur, Math.round((a.umriss[0][0][0] - 9) / MX)], ['FIONA', 7, 'Sommerhafer', 0], 'es gilt die FIONA-Grenze, nicht die vom Schlepper');
+  t.wahr(!el('nwDialog').open && Math.abs(a.ergebnis.fertig - 0.9) < 0.01 && Math.abs(a.ergebnis.soll - 1.8) < 0.01, 'halbes Feld bearbeitet');
+  t.wahr(/bearbeitet 0,9 ha · offen 0,9 ha/.test(el('nwSumme').textContent) && /gesamt 13[45],?\d* kg/.test(el('nwListe').textContent), 'Liste zeigt Fläche und Gesamtmenge');
+  t.wahr(Math.abs(a.ergebnis.kg - 135) < 1.5, 'Menge aus der Aufzeichnung summiert'); t.gleich([v().length, el('nwOffen').hidden], [0, true], 'Vorschlag ist erledigt');
+  t.wahr(/noch nicht gesichert/.test(el('nwSicherung').textContent), 'Erinnerung ans Sichern');
+  // von Hand
+  el('nwNeu').click(); speichere(); t.wahr(el('nwDialog').open && /Arbeitsgang/.test(el('nwFehler').textContent), 'ohne Arbeitsgang kein Speichern');
+  setze('nwFeld', w.FF.daten().ebenen[1].id + '/1/0'); setze('nwArt', 'duengung'); setze('nwGrundlage', 'ganz'); el('nwMittelNeu').click();
+  m('name').value = 'Dünger Test'; m('menge').value = '200'; m('n').value = '27'; speichere();
+  a = w.FF.daten().arbeiten[1];
+  t.wahr(!el('nwDialog').open && /97,?\d* kg N/.test(el('nwListe').textContent) && /Noch leer: Datum, Stickstoff- oder Phosphatgehalt/.test(el('nwListe').textContent), 'freiwillige Felder blockieren nicht, Stickstoff wird gerechnet, Leeres genannt');
+  el('nwNeu').click(); setze('nwArt', 'duengung'); el('nwMittelNeu').click(); m('name').value = 'dünger test'; m('name').onchange(); t.gleich(m('n').value, '27', 'Kennzahlen des Mittels gemerkt'); el('nwAbbrechen').click();
+  const csv = w.FFTEST.NW.csv().split('\r\n'); t.gleich([csv.length, csv[1].split(';').length === csv[0].split(';').length], [3, true], 'CSV mit einer Zeile je Mittel');
+  t.wahr(/;"von Hand eingetragen";/.test(csv.join()) && /;"berechnet aus der Aufzeichnung";/.test(csv.join()), 'CSV trennt berechnet und von Hand');
+  setze('nwJahr', '2026'); t.gleich(el('nwListe').querySelectorAll('li').length, 1, 'nach Jahr filtern'); setze('nwJahr', '');
+  w.FF.daten().arbeiten[1].notiz = '=1+1<b>'; const h = w.FFTEST.NW.druckHtml();
+  t.wahr((h.match(/<section>/g) || []).length === 2 && (h.match(/<img/g) || []).length === 2 && !h.includes('<b>') && w.FFTEST.NW.csv().includes("\"'=1+1"), 'Druckansicht: eine Seite je Feld mit Karte, Eingaben unschädlich');
+  // Ebenen weg, Neuladen, Rechnen aus dem gespeicherten Umriss
+  const paket = JSON.parse(JSON.stringify(w.FFTEST.stand()));
+  el('allesLoeschen').click(); t.gleich([w.FF.daten().ebenen.length, w.FF.daten().arbeiten.length], [0, 2], 'Nachweis bleibt ohne Ebenen bestehen');
+  await w.FFTEST.sofortSpeichern(); await neuLaden(() => w.location.reload()); t.gleich(w.FF.daten().arbeiten.length, 2, 'bleibt nach dem Neuladen');
+  [...el('nwListe').querySelectorAll('[data-a=bearb]')][0].click(); speichere(); t.wahr(Math.abs(w.FF.daten().arbeiten[0].ergebnis.fertig - 0.9) < 0.01, 'Bearbeiten ohne Ebenen rechnet gleich');
+  const imp = async j => { const d = new w.DataTransfer(); d.items.add(new w.File([JSON.stringify(j)], 's.json')); el('importDatei').files = d.files; await el('importDatei').onchange({ target: { files: d.files, value: '' } }); };
+  w.confirm = () => false; await imp(paket); t.gleich(w.FF.daten().arbeiten.length, 2, 'Import dazu: nichts doppelt'); w.confirm = () => true;
+  await imp(Object.assign({}, paket, { arbeiten: [paket.arbeiten[0], { id: 'x', gang: 'saat', umriss: 'kaputt' }] })); t.gleich(w.FF.daten().arbeiten.length, 1, 'Import ersetzt und verwirft Kaputtes');
+});
+
+gruppe('Nutzcodes und Unternehmensnummer', async t => {
+  await appStarten();
+  w.FFTEST.setzeDaten({ format: 'feldforst', version: 1, ebenen: [] });
+  await w.FF.einlesen([new File([JSON.stringify({ type: 'FeatureCollection', features: [NWF('A', 0, { geo_id: '1', nutz_code: '143', ud_id: '999' })] })], 'a.geojson'), new File([JSON.stringify({ type: 'FeatureCollection', features: [NWF('B', 300, { nutz_code: '143' })] })], 'b.geojson')]);
+  t.gleich(w.FF.daten().ebenen.map(e => e.features[0].properties.kultur), ['Sommerhafer', undefined], 'Nutzcode in Klartext, aber nur beim FIONA-Export');
+  t.wahr(!el('ohneNummerBox').hidden && el('ohneNummer').checked, 'Haken zum Weglassen erscheint');
+  let blob = null; const alt = w.URL.createObjectURL; w.URL.createObjectURL = b => { blob = b; return alt.call(w.URL, b); };
+  el('ziel').value = 'geojson'; el('ziel').onchange(); el('ausgeben').click(); t.wahr(!(await blob.text()).includes('ud_id'), 'Nummer nicht in der Datei'); t.wahr(w.downloads.length === 1 && /\.geojson$/.test(w.downloads[0]), 'Datei wird angeboten');
+  el('ohneNummer').checked = false; el('ausgeben').click(); t.wahr((await blob.text()).includes('ud_id'), 'ohne Haken bleibt sie drin');
+  w.URL.createObjectURL = alt; t.gleich(w.FF.daten().ebenen[0].features[0].properties.ud_id, '999', 'Arbeitsstand unverändert');
+});
+
+gruppe('Ort und Flurstück suchen', async t => {
+  await appStarten(); w.FFTEST.setzeDaten({ format: 'feldforst', version: 1, ebenen: [] });
+  const echt = w.fetch, k = w.FFTEST.karte, urls = []; let orte = [], flst = [], kaputt = false;
+  const u = (x, y) => w.KBS.vonWgs(x, y, 25832), F = (x, y, nr) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[u(x, y), u(x + .001, y), u(x + .001, y + .001), u(x, y + .001), u(x, y)]] }, properties: { flurstueckstext: nr, gemarkung_name: 'Musterdorf', gemeinde_name: 'Musterstadt', Bezeichnung: 'Wiesen' } });
+  w.fetch = async a => { const s = String(a); urls.push(s); if (/nominatim/.test(s)) { if (kaputt) throw new Error('offline'); return new w.Response(JSON.stringify(orte)); } return new w.Response(JSON.stringify({ features: /cql_filter/.test(s) ? flst : [F(9.05, 48.5, '123/4'), F(9.052, 48.5, '124')] })); };
+  const O = (name, lon, lat) => ({ display_name: name + ', Deutschland', lon: String(lon), lat: String(lat) });
+  const suche = async x => { urls.length = 0; el('wzOrt').value = x; el('wzOrtSuchen').click(); await bis(() => !el('wzOrtSuchen').disabled && !el('wzSuchen').disabled, 'Ortssuche'); };
+  const mitte = () => { const b = k.ausschnittGrad(); return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; };
+  try {
+    w.document.querySelector('[data-wz=amt]').click(); t.gleich(urls.length, 0, 'beim Öffnen geht nichts hinaus');
+    await suche(' '); t.gleich(urls.length, 0, 'leere Eingabe wird nicht gesucht');
+    orte = [O('12345, Musterdorf, Baden-Württemberg', 9.05, 48.5)]; await suche('12345');
+    t.wahr(/q=12345/.test(urls[0]) && urls.length === 2 && Math.abs(mitte()[0] - 9.05) < .01 && Math.abs(mitte()[1] - 48.5) < .002, 'Postleitzahl: Karte springt hin und sucht gleich die Flächen');
+    t.wahr(/2 Flächen gefunden/.test(el('wzText').textContent), 'Ausschnitt ist klein genug für den Dienst');
+    orte = [O('Neudorf, Baden-Württemberg', 9.2, 48.6), O('Neudorf, Baden-Württemberg, Kreis B', 9.3, 48.7), O('Neudorf, Hessen', 9, 50)]; await suche('Neudorf');
+    t.gleich([el('wzTreffer').children.length, urls.length], [2, 1], 'mehrere Treffer zur Auswahl, nur aus Baden-Württemberg');
+    el('wzTreffer').children[1].click(); await bis(() => !el('wzSuchen').disabled, 'Flächen'); t.wahr(Math.abs(mitte()[1] - 48.7) < .002 && !el('wzTreffer').children.length, 'Auswahl springt hin');
+    orte = [O('Neudorf, Hessen', 9, 50)]; await suche('Neudorf'); t.wahr(/nicht in Baden-Württemberg/.test(el('wzText').textContent), 'anderes Bundesland wird erklärt');
+    orte = []; await suche('Xyz'); t.wahr(/Nichts gefunden/.test(el('wzText').textContent), 'kein Treffer');
+    kaputt = true; await suche('Xyz'); t.wahr(/antwortet gerade nicht/.test(el('wzText').textContent), 'Ausfall wird gemeldet'); kaputt = false;
+    el('wzQuelle').value = 'flurstueck'; el('wzQuelle').onchange(); flst = [F(9.05, 48.5, '123/4')]; await suche("Muster'dorf 123/4");
+    const cql = new URL(urls[0]).searchParams.get('cql_filter');
+    t.wahr(/ILIKE 'Muster''dorf'/.test(cql) && /zaehler=123 AND nenner=4/.test(cql) && !urls.some(s => /nominatim/.test(s)), 'Flurstück über Gemarkung und Nummer');
+    t.gleich([k.gewaehlt().length, k.gewaehlt()[0] && k.gewaehlt()[0].properties.flurstueck, el('wzFertig').disabled], [1, '123/4', false], 'gefundenes Flurstück ist schon ausgewählt');
+    flst = []; orte = [O('Hauptstraße 5, Musterdorf, Baden-Württemberg', 9.05, 48.5)]; await suche('Hauptstraße 5'); t.wahr(urls.some(s => /nominatim/.test(s)) && /gefunden/.test(el('wzText').textContent), 'ohne Flurstück wird als Adresse gesucht');
+    el('wzAbbrechen').click(); w.document.querySelector('[data-wz=feld]').click(); orte = [O('Neudorf, Hessen', 9, 50)]; await suche('Neudorf');
+    t.wahr(Math.abs(mitte()[1] - 50) < .002 && urls.length === 1, 'beim Zeichnen gilt ganz Deutschland, ohne Abfrage beim Land'); el('wzAbbrechen').click();
+  } finally { w.fetch = echt; if (!el('werkzeug').hidden) el('wzAbbrechen').click(); el('wzQuelle').value = 'fiona'; }
 });
 
 const tief = (a, b, eps) => typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= (eps || 1e-9) : JSON.stringify(a) === JSON.stringify(b);

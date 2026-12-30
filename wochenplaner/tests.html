@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wochenplaner – Tests</title>
+<style>
+  body{font-family:-apple-system,system-ui,sans-serif;margin:0;padding:16px;background:#f6f7f9;color:#2b2f36;max-width:760px}
+  h1{font-size:22px;margin:0 0 4px} .muted{color:#6b7280;font-size:14px}
+  .sum{margin:14px 0;padding:12px 14px;border-radius:12px;font-weight:600}
+  .ok{background:#dff3e4;color:#1f6b3a} .bad{background:#fbe3d6;color:#8a3b12}
+  ul{list-style:none;padding:0;margin:0} li{padding:8px 12px;border-bottom:1px solid #e5e7eb;background:#fff;font-size:14px}
+  li.f{background:#fbe3d6} li small{display:block;color:#6b7280;white-space:pre-wrap;word-break:break-word}
+  h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;margin:18px 0 6px}
+  iframe{display:none}
+</style>
+</head>
+<body>
+<h1>Wochenplaner – Tests</h1>
+<span class="muted">Lädt die App im Testmodus (nichts wird gespeichert, deine Daten bleiben unberührt) und prüft die Trainingsplanung.</span>
+<div id="sum" class="sum">Tests laufen …</div>
+<div id="out"></div>
+<iframe id="app" src="index.html?test"></iframe>
+<script>
+/* Jede Gruppe testet zusammengehörige Funktionen. Neue oder geänderte Funktionen bekommen hier ihre Tests. */
+const gruppen = [];
+const gruppe = (name, fn) => gruppen.push({name, fn});
+
+/* Vor jeder Gruppe: Plan ohne Urlaub, der vor genau 4 Wochen (Montag) begann. ti = Tag im Plan (28 = Montag, Beginn Block 2). */
+const neu = t => t.app('sp = SP.blank("2026-03-02"); sp.kurs.on = false; sp.plan = sp.plan.map(k => k === "K" ? "F" : k); ui.ssel = null; 0');
+const erledigt = (t, tage, f) => t.app(`${JSON.stringify(tage)}.forEach(i => { sp.done[i] = SP.W[sp.plan[i]].x.map((_, j) => j); sp.log[i] = {min: 30, at: 1${f == null ? "" : ", f: " + f}}; }); 0`);
+const units = t => t.app('sp.plan.slice(0, 28).map((k, i) => "FRX".includes(k) ? -1 : i).filter(i => i >= 0)');
+
+gruppe("Testmodus", t => {
+  t.wahr(t.app("TESTMODUS"), "App läuft im Testmodus");
+  const vor = localStorage.getItem("wochenplaner-daten"); t.app("save()");
+  t.gleich(localStorage.getItem("wochenplaner-daten"), vor, "Speichern ändert die echten Daten nicht");
+});
+
+gruppe("Rückblick auf 4 Wochen (rueckblick, schritt)", t => {
+  neu(t); const u = units(t);
+  t.gleich(t.app("SP._t.rueckblick(28).dd"), 0, "ohne Einträge: nichts geschafft");
+  t.gleich(t.app("SP._t.schritt(SP._t.rueckblick(28))"), 0, "ohne Einträge keine Steigerung");
+  erledigt(t, u, 1);
+  t.gleich(t.app("SP._t.rueckblick(27).q"), 1, "alles erledigt = 100 %");
+  t.gleich(t.app("SP._t.rueckblick(27).min"), u.length * 30, "Minuten zusammengezählt");
+  t.gleich(t.app("SP._t.schritt({dd: 10, q: .9, f: 1})"), 1, "gut geschafft: eine Stufe");
+  t.gleich(t.app("SP._t.schritt({dd: 10, q: .9, f: 0})"), 2, "locker geschafft: zwei Stufen");
+  t.gleich(t.app("SP._t.schritt({dd: 10, q: .9, f: 3})"), 0, "sehr hart: Stufe halten");
+  t.gleich(t.app("SP._t.schritt({dd: 5, q: .5, f: 1})"), 0, "nur die Hälfte: Stufe halten");
+});
+
+gruppe("Empfehlung (empfehlung)", t => {
+  neu(t);
+  const z = r => t.app(`SP._t.empfehlung(${JSON.stringify(r)}, 28).z`);
+  t.gleich(z({dd: 0, q: 0, f: null}), "alltag", "noch nichts trainiert");
+  t.gleich(z({dd: 3, q: .3, f: 1}), "alltag", "viel ausgefallen");
+  t.gleich(z({dd: 9, q: .9, f: 3}), "alltag", "sehr hart");
+  t.gleich(z({dd: 9, q: .9, f: 1}), "steigern", "gut geschafft");
+  t.app("sp = SP.blank(); 0");
+  t.gleich(t.app('SP._t.empfehlung({dd: 9, q: 1, f: 0}, 42).z'), "alltag", "erster Block nach dem Urlaub");
+});
+
+gruppe("Planbare Blöcke (bloecke)", t => {
+  neu(t); t.app("sp.plan.length = 56; 0");
+  t.gleich(t.app("SP._t.bloecke(28).map(b => [b.von, b.bis, b.nr, b.rest || 0])"), [[28, 56, 2, 0], [56, 84, 3, 0]], "Montag ohne Eintrag: ganzer Block plus neuer Block");
+  t.gleich(t.app("SP._t.bloecke(30).map(b => [b.von, b.bis, b.nr, b.rest || 0])"), [[35, 56, 2, 1], [56, 84, 3, 0]], "mitten im Block: Rest ab nächstem Montag");
+  t.gleich(t.app("SP._t.bloecke(55).map(b => b.von)"), [56], "letzter Tag: nur noch der neue Block");
+  t.app("sp = SP.blank(); sp.plan.length = 70; 0");
+  t.gleich(t.app("SP._t.bloecke(28).map(b => [b.von, b.nr])"), [[42, 1], [70, 2]], "im Urlaub: ab dem ersten Block danach");
+});
+
+gruppe("Wochenmuster (wochenMuster)", t => {
+  const m = (z, d, p, k) => t.app(`SP._t.wochenMuster("${z}", ${JSON.stringify(d)}, ${p}, ${JSON.stringify(k || null)})`).join("");
+  t.gleich(m("alltag", [0, 3, 5], 0), "AFFFFBF", "Alltag, Woche 1: ein Termin weniger");
+  t.gleich(m("alltag", [0, 3, 5], 1), "AFFCFBF", "Alltag, Woche 2: alle drei Tage");
+  t.gleich(m("steigern", [0, 1, 3, 4, 6], 2), "ACFJBFD", "Steigerung mit 5 Tagen");
+  t.gleich(m("steigern", [0, 1, 3, 4, 6], 3), "ACFJBFR", "Entlastung: Pause statt Zirkel");
+  t.gleich(m("alltag", [0, 3, 5], 1, {on: true, wd: 1}), "KFFAFBF", "Kurs am Montag bleibt");
+  for (let n = 1; n <= 7; n++) for (const z of ["alltag", "steigern"]) for (let p = 0; p < 4; p++) {
+    const w = m(z, [0, 1, 2, 3, 4, 5, 6].slice(0, n), p); if (!/^[ABCDJMRF]{7}$/.test(w)) t.wahr(false, `${z} ${n} Tage Woche ${p + 1}: ${w}`); }
+  t.wahr(true, "alle Kombinationen ergeben 7 gültige Tage");
+});
+
+gruppe("Block übernehmen (blockEntwurf, blockAnwenden, stufe)", t => {
+  neu(t); t.app("sp.plan.length = 56; 0");
+  t.gleich(t.app("[0, 4, 8, 12, 16].map(SP._t.stufe)"), [0, 1, 2, 3, 3], "Automatik wie bisher: jede Runde eine Stufe, höchstens 3");
+  t.app('window.__e = SP._t.blockEntwurf({von: 56, bis: 84}, "steigern", [0, 2, 4], {dd: 9, q: .9, f: 1}); SP._t.blockAnwenden(window.__e); 0');
+  t.gleich(t.app("sp.plan.length"), 84, "neuer Block angehängt");
+  t.wahr(t.app("sp.plan.every(k => SP.W[k])"), "nur gültige Tage, keine Lücken");
+  t.gleich(t.app("SP._t.stufe(8)"), 2, "Steigerung: eine Stufe über Block 2");
+  t.gleich(t.app("[8, 9, 10, 11].map(w => SP._t.WEEKT(w).s)"), [3, 3, 3, 2], "Sätze je Woche");
+  t.gleich(t.app("SP._t.WEEKT(8).t"), "Block 3 · Woche 1: Einstieg (3 Sätze)", "Wochentitel");
+  t.app('SP._t.blockAnwenden(SP._t.blockEntwurf({von: 56, bis: 84}, "alltag", [0, 2, 4], {dd: 2, q: .3, f: 1})); 0');
+  t.gleich(t.app("SP._t.stufe(8)"), 0, "Alltag: eine Stufe unter Block 2");
+  t.gleich(t.app("SP._t.stufe(12)"), 1, "danach geht die Automatik von dort weiter");
+  t.gleich(t.app('SP._t.minsFor("A", 56)'), 30, "2 Sätze: kürzeres Training");
+  const vor = t.app("sp.plan[58]"); erledigt(t, [58]);
+  t.app('SP._t.blockAnwenden(SP._t.blockEntwurf({von: 56, bis: 84}, "steigern", [1], {dd: 9, q: 1, f: 1})); 0');
+  t.gleich(t.app("sp.plan[58]"), vor, "Tag mit Eintrag bleibt unverändert");
+  t.gleich(t.app("SP.normalize(JSON.parse(JSON.stringify(sp))).wochen[8].z"), "steigern", "Planung bleibt beim Laden erhalten");
+});
+
+gruppe("Laufen und Einheit am selben Tag (extra)", t => {
+  neu(t); t.app('sp.plan[28] = "A"; sp.extra[28] = 1; 0');
+  t.wahr(t.app("SP._t.lauf(28)"), "Lauf zusätzlich geplant");
+  t.gleich(t.app("SP._t.teile(28)"), {tot: 2, dd: 0}, "zählt als zwei Einheiten");
+  t.app('sp.walks[28] = {min: 30, t: "jog", at: 1}; 0');
+  t.gleich(t.app("SP._t.teile(28)"), {tot: 2, dd: 1}, "Lauf eingetragen: eine von zwei");
+  t.wahr(!t.app("SP._t.isDone(28)"), "Training selbst bleibt offen");
+  erledigt(t, [28]);
+  t.gleich(t.app("SP._t.teile(28)"), {tot: 2, dd: 2}, "beides erledigt");
+  t.app('sp.plan[29] = "F"; sp.extra[29] = 1; 0');
+  t.wahr(!t.app("SP._t.lauf(29)"), "am freien Tag gilt kein Zusatz-Lauf");
+  t.app('sp.plan[30] = "J"; delete sp.extra[30]; 0');
+  t.wahr(t.app("SP._t.dayHtml(30)").includes('data-sp="dazu"'), "Lauftag bietet eine Einheit dazu an");
+  t.app('sp.plan[31] = "B"; delete sp.extra[31]; 0');
+  t.wahr(t.app("SP._t.dayHtml(31)").includes('data-sp="ldazu"'), "Trainingstag bietet Laufen dazu an");
+  t.gleich(t.app("SP.normalize(JSON.parse(JSON.stringify(sp))).extra[28]"), 1, "bleibt beim Laden erhalten");
+});
+
+gruppe("Bedienung im Dialog", t => {
+  const d = document.getElementById("app").contentWindow.document;
+  t.app('sp = SP.blank(iso(mondayOf(new Date(Date.now() - 28 * 864e5)))); ui.tab = "sport"; ui.ssel = null; render(); 0');
+  const vor = t.app("JSON.stringify(sp.plan)");
+  d.querySelector('[data-sp="bplan"]').click();
+  t.wahr(d.querySelector("#spbVon"), "Dialog öffnet sich");
+  d.querySelector('input[name=spbz][value=steigern]').click();
+  t.wahr(d.querySelector('input[name=spbz][value=steigern]').checked, "Ziel lässt sich wechseln");
+  d.querySelectorAll('[data-sp=btag][aria-pressed=true]:not(:disabled)').forEach(b => d.querySelector(`[data-sp=btag][data-j="${b.dataset.j}"]`).click());
+  t.wahr(d.querySelector("[data-sp=bok]").disabled, "ohne Trainingstag kein Übernehmen");
+  d.querySelector('[data-sp=btag][data-j="4"]').click();
+  d.querySelector("[data-sp=bok]").click();
+  t.wahr(t.app("Object.keys(sp.wochen).length") >= 3, "Planung gespeichert");
+  d.getElementById("tundo").click();
+  t.gleich(t.app("JSON.stringify(sp.plan)"), vor, "Rückgängig stellt den Plan wieder her");
+  t.gleich(t.app("Object.keys(sp.wochen).length"), 0, "Rückgängig entfernt die Planung");
+});
+
+/* ---------- Testlauf ---------- */
+const tief = (a, b, eps) => { if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) <= (eps || 0); return JSON.stringify(a) === JSON.stringify(b); };
+async function lauf(){
+  const w = document.getElementById("app").contentWindow;
+  if (!w.__wochenplanerTest) { document.getElementById("sum").textContent = "Die App hat den Testmodus nicht gestartet."; document.getElementById("sum").className = "sum bad"; return; }
+  let ok = 0, fail = 0, html = "";
+  for (const g of gruppen) {
+    const zeilen = [];
+    const t = {
+      app: code => w.__wochenplanerTest(code),
+      gleich(ist, soll, name, eps){ const gut = tief(ist, soll, eps); gut ? ok++ : fail++; zeilen.push({gut, name, info: gut ? "" : `erwartet: ${JSON.stringify(soll)}\nbekommen: ${JSON.stringify(ist)}`}); },
+      wahr(ist, name){ this.gleich(!!ist, true, name); }
+    };
+    try { await g.fn(t); } catch(e){ fail++; zeilen.push({gut: false, name: "Fehler in der Gruppe", info: String(e && e.stack || e)}); }
+    html += `<h2>${g.name}</h2><ul>${zeilen.map(z => `<li class="${z.gut ? "" : "f"}">${z.gut ? "✓" : "✗"} ${z.name}${z.info ? `<small>${z.info.replace(/</g, "&lt;")}</small>` : ""}</li>`).join("")}</ul>`;
+  }
+  document.getElementById("out").innerHTML = html;
+  const s = document.getElementById("sum");
+  s.textContent = fail ? `${fail} von ${ok + fail} Tests fehlgeschlagen` : `Alle ${ok} Tests bestanden`;
+  s.className = "sum " + (fail ? "bad" : "ok");
+  document.title = (fail ? "✗ " : "✓ ") + "Wochenplaner – Tests";
+}
+document.getElementById("app").addEventListener("load", () => setTimeout(lauf, 300));
+</script>
+</body>
+</html>

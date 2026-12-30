@@ -17,6 +17,7 @@
   const KBS_EIN = ['auto', 4326, 25832, 25833, 4647, 5650, 31466, 31467, 31468, 31469, 3857];
 
   let daten = { format: FORMAT, version: 1, ebenen: [] };
+  let NW = null; // Nachweis, wird unten gestartet
   let geladen = false, offen = null;
   const aufgeklappt = new Set(); // Gruppen in der Ebenenliste
 
@@ -54,7 +55,7 @@
   };
   let gespeichertMit = '';    // Kennung des zuletzt geladenen/gespeicherten Stands
   let speicherTimer = null, kette = Promise.resolve();
-  const stand = () => ({ format: FORMAT, version: 1, fahrzeuge: fahrzeuge(), fahrzeug: daten.fahrzeug || '', ebenen: daten.ebenen.map(sauber) });
+  const stand = () => ({ format: FORMAT, version: 1, fahrzeuge: fahrzeuge(), fahrzeug: daten.fahrzeug || '', arbeiten: NW.arbeiten(), mittel: daten.mittel || [], gesichert: daten.gesichert || '', arbeitenStand: daten.arbeitenStand || '', ebenen: daten.ebenen.map(sauber) });
   // Nacheinander schreiben, damit ein älterer Stand nie einen neueren überholt
   function schreiben() {
     const lauf = kette.then(async () => { await DB.setzen('daten', stand(), gespeichertMit); gespeichertMit = ''; });
@@ -69,7 +70,7 @@
   }
   function sofortSpeichern() { clearTimeout(speicherTimer); speicherTimer = null; return geladen ? schreiben() : Promise.resolve(); }
   document.addEventListener('visibilitychange', () => { if (document.hidden && speicherTimer) sofortSpeichern().catch(speicherFehler); });
-  const sauber = e => ({ id: e.id, name: e.name, quelle: e.quelle, format: e.format, art: e.art, farbe: e.farbe, sichtbar: e.sichtbar, ausgewaehlt: e.ausgewaehlt, farbeNach: e.farbeNach || '', spurVon: e.spurVon, refVon: e.refVon, features: e.features });
+  const sauber = e => ({ id: e.id, name: e.name, quelle: e.quelle, format: e.format, art: e.art, farbe: e.farbe, sichtbar: e.sichtbar, ausgewaehlt: e.ausgewaehlt, farbeNach: e.farbeNach || '', spurVon: e.spurVon, refVon: e.refVon, spur: e.spur, features: e.features });
 
   // ---------- Hilfen ----------
   const zahlFormat = (z, nk = 2) => Number(z).toLocaleString('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: nk });
@@ -116,6 +117,8 @@
         const v = p[z] !== undefined ? p[z] : passend[z] ? p[passend[z]] : undefined;
         if (v !== undefined && v !== null && v !== '') n[z] = z === 'wert' && typeof v === 'string' && !isNaN(LESEN.zahl(v)) ? LESEN.zahl(v) : v;
       }
+      // FIONA-Export: Nutzcode in Klartext. Nur dort, weil andere Länder eigene Codes haben.
+      if (n.kultur === undefined && p.nutz_code && (schl.has('geo_id') || schl.has('schlag_nr')) && NUTZCODE[+p.nutz_code]) n.kultur = NUTZCODE[+p.nutz_code];
       const g = f.geometry ? f.geometry.type : '';
       n.art = p.art || (/Polygon/.test(g) ? 'flaeche' : /Line/.test(g) ? 'linie' : 'punkt');
       const fl = flaecheHa(f.geometry);
@@ -198,6 +201,7 @@
   }
   let wz = null, hgVorher = null, amtLauf = 0;
   const inM2 = ha => zahlFormat(Math.round(ha * 10000), 0) + ' m²';
+  let ortLauf = 0;
   function wzOeffnen(art, titel) {
     if (!geladen) return false;
     if (wz) wzSchliessen();
@@ -207,6 +211,7 @@
     document.body.classList.add('werkzeug-an');
     $('werkzeug').hidden = false; $('wzTitel').textContent = titel;
     const amt = art === 'amt';
+    $('wzOrtBox').hidden = art === 'hindernis'; $('wzTreffer').innerHTML = ''; $('wzOrt').value = ''; $('wzOrtSuchen').disabled = false; ortLauf++; ortText();
     $('wzAmt').hidden = $('wzSuchen').hidden = !amt; $('wzZeichnen').hidden = $('wzZurueck').hidden = amt;
     $('info').style.display = 'none';
     $('kartenKarte').scrollIntoView({ block: 'start' });
@@ -265,7 +270,7 @@
   function amtStart() {
     if (!wzOeffnen('amt', 'Amtliche Fläche holen')) return;
     karte.waehlen([], amtText); amtText();
-    $('wzText').textContent = 'Karte an dein Feld schieben, heranzoomen und „Hier suchen“ tippen. Dabei geht der Kartenausschnitt an den Dienst des Landes, sonst nichts.';
+    $('wzText').textContent = 'Postleitzahl oder Ort eingeben. Oder die Karte selbst an dein Feld schieben, heranzoomen und „Hier suchen“ tippen.';
   }
   function amtText() {
     const g = karte.gewaehlt();
@@ -274,14 +279,50 @@
     if (g.length) $('wzText').textContent = g.length + (g.length === 1 ? ' Fläche' : ' Flächen') + ' gewählt: ' + zahlFormat(g.reduce((s, f) => s + flaecheHa(f.geometry), 0), 2) + ' ha (' + [...new Set(g.map(f => f.properties.kurz))].slice(0, 4).join(', ') + ')';
     else if (wz && wz.anzahl) $('wzText').textContent = wz.anzahl + (wz.mehr ? ' Flächen, es gibt noch mehr. Näher heranzoomen, wenn deine fehlt.' : ' Flächen gefunden.') + ' Deine Fläche antippen, mehrere sind möglich.';
   }
-  async function amtSuchen() {
+  // ---------- Ort suchen ----------
+  function ortText() { $('wzOrt').placeholder = wz && wz.art === 'amt' && $('wzQuelle').value === 'flurstueck' ? 'z. B. 72636 oder Musterdorf 123/4' : 'z. B. 72636 oder Ort, Straße'; }
+  // Karte auf einen Punkt oder Umriss stellen, aber nie weiter weg, als der Dienst des Landes abfragen lässt
+  function ortZeigen(o) {
+    $('wzTreffer').innerHTML = '';
+    const amt = wz.art === 'amt', max = amt ? AMT.QUELLEN[$('wzQuelle').value].maxSeite : 3000;
+    if (o.box) karte.zeigeBox(o.box); else { const [x, y] = o.mitte, h = max / 4, dx = h / (111320 * Math.cos(y * Math.PI / 180)), dy = h / 111320; karte.zeigeBox([x - dx, y - dy, x + dx, y + dy]); }
+    if (o.box) karte.zoom(0.4);
+    const b = karte.ausschnittGrad(), seite = Math.max((b[2] - b[0]) * 111320 * Math.cos(b[1] * Math.PI / 180), (b[3] - b[1]) * 111320);
+    if (seite > max * 0.93) karte.zoom(seite / (max * 0.93));
+    if (amt) amtSuchen(o.flurstueck ? f => f.properties.flurstueck === o.flurstueck && f.properties.gemarkung === o.gemarkung : null);
+    else $('wzText').textContent = 'Karte steht bei: ' + o.name.split(', ').slice(0, 2).join(', ') + '. An dein Feld schieben, heranzoomen und die Ecken der Reihe nach antippen.';
+  }
+  async function ortSuchen() {
+    const text = $('wzOrt').value.trim(), lauf = ++ortLauf, offen = wz;
+    if (text.length < 2) { $('wzText').textContent = 'Bitte Postleitzahl oder Ort eingeben.'; $('wzOrt').focus(); return; }
+    const amt = wz.art === 'amt', weg = () => lauf !== ortLauf || wz !== offen;
+    $('wzOrtSuchen').disabled = true; $('wzTreffer').innerHTML = ''; $('wzText').textContent = 'Ort wird gesucht …';
+    try {
+      let l = [];
+      if (amt && $('wzQuelle').value === 'flurstueck') l = await AMT.flurstueckSuchen(text).catch(() => []);
+      if (!l.length) l = await AMT.ortSuchen(text);
+      if (weg()) return;
+      if (amt) { const bw = l.filter(o => o.box || /Baden-Württemberg/.test(o.name)); if (l.length && !bw.length) { $('wzText').textContent = 'Dieser Ort liegt nicht in Baden-Württemberg. Dort gibt es hier keine amtlichen Flächen, du kannst das Feld aber zeichnen.'; return; } l = bw; }
+      if (!l.length) $('wzText').textContent = 'Nichts gefunden. Bitte die Schreibweise prüfen oder nur die Postleitzahl eingeben.';
+      else if (l.length === 1) ortZeigen(l[0]);
+      else {
+        $('wzText').textContent = 'Mehrere Treffer, bitte auswählen:';
+        for (const o of l) { const b = document.createElement('button'); b.className = 'seite klein'; b.textContent = o.name; b.onclick = () => ortZeigen(o); $('wzTreffer').append(b); }
+      }
+    } catch (e) { if (!weg()) $('wzText').textContent = 'Die Ortssuche antwortet gerade nicht. Karte bitte von Hand verschieben (' + e.message + ').'; }
+    finally { if (lauf === ortLauf) $('wzOrtSuchen').disabled = false; }
+  }
+  $('wzOrtSuchen').onclick = ortSuchen;
+  $('wzOrt').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); if (!$('wzOrtSuchen').disabled) ortSuchen(); } };
+
+  async function amtSuchen(vorwahl) {
     const lauf = ++amtLauf, art = $('wzQuelle').value, jahr = +$('wzJahr').value;
     $('wzSuchen').disabled = true; $('wzText').textContent = 'Wird gesucht …';
     try {
       const { features, mehr } = await AMT.laden(art, jahr, karte.ausschnittGrad());
       if (lauf !== amtLauf || !wz) return;
       Object.assign(wz, { quelle: art, jahr, anzahl: features.length, mehr });
-      karte.waehlen(features, amtText); quellenZeigen(); amtText();
+      karte.waehlen(features, amtText, vorwahl ? features.map((f, i) => vorwahl(f) ? i : -1).filter(i => i >= 0) : []); quellenZeigen(); amtText();
       if (!features.length) $('wzText').textContent = 'Hier gibt es keine Flächen in dieser Quelle. ' + (art === 'fiona' ? 'Anderes Jahr oder Flurstücke probieren.' : 'Der Dienst deckt nur Baden-Württemberg ab.');
     } catch (e) { if (lauf === amtLauf && wz) $('wzText').textContent = e.message; }
     finally { $('wzSuchen').disabled = false; }
@@ -303,8 +344,8 @@
   document.querySelectorAll('[data-wz]').forEach(b => { b.onclick = () => b.dataset.wz === 'amt' ? amtStart() : zeichnenStart(b.dataset.wz); });
   $('wzAbbrechen').onclick = wzSchliessen;
   $('wzZurueck').onclick = () => karte.eckeZurueck();
-  $('wzSuchen').onclick = amtSuchen;
-  $('wzQuelle').onchange = $('wzJahr').onchange = () => { amtLauf++; $('wzSuchen').disabled = false; wz.anzahl = 0; karte.waehlen([], amtText); amtText(); $('wzText').textContent = '„Hier suchen“ tippen.'; };
+  $('wzSuchen').onclick = () => amtSuchen();
+  $('wzQuelle').onchange = $('wzJahr').onchange = () => { amtLauf++; $('wzSuchen').disabled = false; wz.anzahl = 0; karte.waehlen([], amtText); amtText(); ortText(); $('wzText').textContent = '„Hier suchen“ tippen.'; };
   $('wzFertig').onclick = () => wz && (wz.art === 'amt' ? amtFertig() : zeichnenFertig());
   $('standort').onclick = () => {
     if (!navigator.geolocation) { toast('Dieser Browser kennt keinen Standort'); return; }
@@ -453,8 +494,8 @@
       const lon = x.poly[0].map(c => c[0]), lat = x.poly[0].map(c => c[1]);
       const box = [lon.reduce((a, b) => Math.min(a, b)), lat.reduce((a, b) => Math.min(a, b)), lon.reduce((a, b) => Math.max(a, b)), lat.reduce((a, b) => Math.max(a, b))];
       const gleich = l.find(y => box.every((v, i) => Math.abs(v - y.box[i]) < 0.0001));
-      if (gleich) { gleich.ebenen.push(x.e); gleich.ids.push(x.id); }
-      else l.push(Object.assign(x, { box, ebenen: [x.e], ids: [x.id], name: String(x.f.properties.name || 'Feld') }));
+      if (gleich) { gleich.ebenen.push(x.e); gleich.ids.push(x.id); gleich.varianten.push(x); }
+      else l.push(Object.assign(x, { box, varianten: [x], ebenen: [x.e], ids: [x.id], name: String(x.f.properties.name || 'Feld') }));
     }
     return feldOrdnen(l);
   }
@@ -465,6 +506,7 @@
     $('feldWahl').innerHTML = option('', 'Alle ' + l.length + ' Felder') + feldOptionen(l);
     $('feldWahl').value = feldAktiv;
     ansichtFiltern(l);
+    if (NW) NW.zeigen();
     karte.setzeFelder(l.length > 1 ? l.filter(x => x.ebenen.some(e => e.sichtbar)) : []);
     return l;
   }
@@ -622,6 +664,7 @@
     anzeigen();
     spurenAnzeigen();
     quellenZeigen();
+    NW.zeigen();
     speichern();
   }
 
@@ -675,6 +718,7 @@
     const st = statistik(fs);
     $('auswahlSumme').textContent = sel.length ? sel.length + (sel.length === 1 ? ' Ebene' : ' Ebenen') + ' ausgewählt: ' + st.text + (st.flN ? ' · ' + zahlFormat(st.ha, 2) + ' ha' : '') : 'Noch keine Ebene ausgewählt.';
     $('ausgeben').disabled = !sel.length;
+    $('ohneNummerBox').hidden = !fs.some(f => 'ud_id' in f.properties);
     if (!$('dateiname').value && sel.length === 1) $('dateiname').placeholder = sel[0].name;
   }
   function zielGeaendert() {
@@ -701,6 +745,7 @@
     const name = ($('dateiname').value.trim() || (sel.length === 1 ? sel[0].name : 'zusammengefuehrt')).replace(/[\\/:*?"<>|]+/g, '_');
     let features = sel.flatMap(e => e.features.map(f => ({ type: 'Feature', geometry: f.geometry, properties: Object.assign({}, f.properties, sel.length > 1 ? { ebene: e.name } : {}) })));
     const hinweise = [];
+    if ($('ohneNummer').checked && features.some(f => 'ud_id' in f.properties)) { for (const f of features) delete f.properties.ud_id; hinweise.push('Die Unternehmensnummer (ud_id) ist nicht in der Datei.'); }
     try {
       if (z === 'geojson') herunterladen(SCHREIBEN.geojson(features, { kbs, name }), name + '.geojson');
       else if (z === 'csv') herunterladen(SCHREIBEN.csv(features, { kbs }), name + '.csv');
@@ -960,7 +1005,7 @@
   };
 
   // ---------- Sichern ----------
-  $('export').onclick = () => herunterladen(new Blob([JSON.stringify(Object.assign(stand(), { exportiert: new Date().toISOString() }))], { type: 'application/json' }), 'feldforst-' + new Date().toISOString().slice(0, 10) + '.json');
+  $('export').onclick = () => { daten.gesichert = new Date().toISOString(); speichern(); NW.zeigen(); herunterladen(new Blob([JSON.stringify(Object.assign(stand(), { exportiert: new Date().toISOString() }))], { type: 'application/json' }), 'feldforst-' + new Date().toISOString().slice(0, 10) + '.json'); };
   $('importKnopf').onclick = () => $('importDatei').click();
   $('importDatei').onchange = async ev => {
     const f = ev.target.files[0]; ev.target.value = '';
@@ -976,8 +1021,10 @@
       j.ebenen.forEach(e => { if (!/^#[0-9a-f]{6}$/i.test(e.farbe)) e.farbe = FARBEN[0]; });
       // Fahrzeuge aus der Datei dazunehmen, vorhandene behalten
       for (const f of fahrzeugePruefen(j.fahrzeuge)) if (!fahrzeuge().some(x => x.id === f.id)) fahrzeuge().push(f);
-      if (daten.ebenen.length && !confirm('Den aktuellen Arbeitsstand durch die Datei ersetzen? (Abbrechen = Ebenen hinzufügen)')) daten.ebenen.push(...j.ebenen.map(e => Object.assign(e, { id: neueId() })));
+      const dazu = (daten.ebenen.length || NW.arbeiten().length) && !confirm('Den aktuellen Arbeitsstand durch die Datei ersetzen? (Abbrechen = hinzufügen)');
+      if (dazu) daten.ebenen.push(...j.ebenen.map(e => Object.assign(e, { id: neueId() })));
       else daten.ebenen = j.ebenen;
+      NW.uebernehmen(j, dazu);
       aktualisieren(); ansichtWaehlen();
       toast('Arbeitsstand importiert');
     } catch { toast('Import fehlgeschlagen – keine gültige Feld-&-Forst-Datei'); }
@@ -988,7 +1035,7 @@
     const csv = z.map(r => r.map(w => typeof w === 'number' ? String(Math.round(w * 10000) / 10000).replace('.', ',') : '"' + String(w || '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
     herunterladen(new Blob(['﻿' + csv], { type: 'text/csv' }), 'feldforst-uebersicht.csv');
   };
-  $('allesLoeschen').onclick = () => { if (daten.ebenen.length && confirm('Alle Ebenen löschen? Vorher exportieren, wenn du sie noch brauchst.')) { daten.ebenen = []; offen = null; aktualisieren(); zeigeInfo(null); } };
+  $('allesLoeschen').onclick = () => { if (daten.ebenen.length && confirm('Alle Ebenen löschen? Vorher exportieren, wenn du sie noch brauchst.' + (NW.arbeiten().length ? ' Eingetragene Arbeitsgänge im Nachweis bleiben erhalten.' : ''))) { daten.ebenen = []; offen = null; aktualisieren(); zeigeInfo(null); } };
 
   // ---------- Früher verschlüsselte Stände öffnen ----------
   // Der Passwortschutz ist ausgebaut. Stände und Sicherungen aus der Zeit davor lassen sich noch öffnen.
@@ -1034,6 +1081,9 @@
     try { await DB.loeschen('daten'); location.reload(); } catch (e) { $('sperreFehler').textContent = 'Löschen fehlgeschlagen: ' + e.message; }
   };
 
+  // ---------- Nachweis (js/arbeiten.js) ----------
+  NW = ARBEITEN.starten({ $, esc, ic, option, toast, neueId, zahlFormat, herunterladen, karte, daten: () => daten, feldListe, feldOptionen, feldZeigen, feldAktiv: () => feldAktiv, mitHindernissen, flaecheHa, speichern, reiterZeigen, fahrzeugGewaehlt, stand });
+
   // ---------- Start ----------
   $('kbsEin').innerHTML = KBS_EIN.map(k => k === 'auto' ? option('auto', 'Automatisch erkennen') : option(k, KBS.LISTE[k].name + ' (EPSG ' + k + ')')).join('');
   zielGeaendert();
@@ -1041,9 +1091,10 @@
   if (hg) { $('hintergrund').value = hg; karte.hintergrund(hg); }
   function zeigeStand(d) {
     if (d && Array.isArray(d.ebenen)) daten = d;
+    for (const e of daten.ebenen) if (e.features.some(f => f.properties.nutz_code && f.properties.kultur === undefined)) normalisieren(e, e.quelle); // früher eingelesene Antragsflächen
     geladen = true;
     fahrzeugAnwenden();
-    karte.setzeEbenen(daten.ebenen); legende(); anzeigen(); spurenAnzeigen(); quellenZeigen();
+    karte.setzeEbenen(daten.ebenen); legende(); anzeigen(); spurenAnzeigen(); quellenZeigen(); NW.zeigen();
     let f = ''; try { f = localStorage.getItem(FELD_KEY) || ''; } catch { /* egal */ }
     if (f && feldListe().length > 1 && feldListe().some(x => x.id === f)) feldZeigen(f);
     else if (daten.ebenen.length) ansichtWaehlen();
@@ -1057,5 +1108,5 @@
     meldungen([{ text: 'Der gespeicherte Stand konnte nicht geladen werden (' + e.message + '). Damit nichts überschrieben wird, ist das Einlesen gesperrt. Bitte die Seite neu laden.', fehler: true }]);
   });
   window.FF = { daten: () => daten, einlesen };
-  if (TESTMODUS) window.FFTEST = { bereit, DB, sofortSpeichern, normalisieren, stand, karte, geladen: () => geladen, setzeDaten: d => { daten = d; aktualisieren(); } };
+  if (TESTMODUS) window.FFTEST = { bereit, DB, sofortSpeichern, normalisieren, stand, karte, geladen: () => geladen, NW, setzeDaten: d => { daten = d; aktualisieren(); } };
 })();

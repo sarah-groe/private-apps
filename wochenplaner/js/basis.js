@@ -1,6 +1,9 @@
 /* Wochenplaner – gemeinsame Helfer und Speicher.
    Alle Daten liegen nur in diesem Browser (localStorage). Sichern über Export/Import. */
 const SPEICHER = "wochenplaner-daten";
+/* Testmodus (tests.html lädt index.html?test): nichts wird gelesen oder gespeichert */
+const TESTMODUS = new URLSearchParams(location.search).has("test");
+if (TESTMODUS) window.__wochenplanerTest = code => (0, eval)(code);
 
 /* state = Essen (Plan, Vorräte, Rezepte, Personen), hh = Haushalt (Aufgaben, Routine) */
 let state = null;
@@ -21,10 +24,12 @@ function isoWeek(d) { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(),
 
 /* ---------- Speichern ---------- */
 function loadAll() {
+  if (TESTMODUS) return null;
   try { const d = JSON.parse(localStorage.getItem(SPEICHER)); if (d && d.format === "wochenplaner") return d; } catch (e) {}
   return null;
 }
 function save() {
+  if (TESTMODUS) return;
   try { localStorage.setItem(SPEICHER, JSON.stringify({ format: "wochenplaner", version: 1, essen: state, haushalt: hh, sport: sp, einstellungen: cfg })); }
   catch (e) { toast("Speichern fehlgeschlagen. Bitte Daten exportieren."); return; }
   if (typeof AB !== "undefined") AB.track();

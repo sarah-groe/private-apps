@@ -31,6 +31,7 @@
     let hg = 'topplus', ebenen = [], auswahl = null;
     let felder = []; // {id, name, m: [x0, y0, x1, y1] in Web Mercator}: Marken, wenn die Felder in der Übersicht zu klein sind
     // Werkzeug: {typ:'zeichnen', p:[[x,y] in Web Mercator], onAendern} oder {typ:'wahl', features, gewaehlt:Set, onAendern}
+    let bild = null; // {canvas, m: Box in Mercator}: Flächennachweis über den Ebenen
     let nur = null; // Set von Features, die gezeigt werden; null = alle
     let wz = null, ziehe = -1, zusatz = '';
     const kacheln = new Map();
@@ -202,6 +203,10 @@
           }
         });
       }
+      if (bild) {
+        const [x0, y0] = zuBild(bild.m[0], bild.m[3]), [x1, y1] = zuBild(bild.m[2], bild.m[1]);
+        ctx.globalAlpha = 0.85; ctx.imageSmoothingEnabled = false; ctx.drawImage(bild.canvas, x0, y0, x1 - x0, y1 - y0); ctx.imageSmoothingEnabled = true; ctx.globalAlpha = 1;
+      }
       if (wz) { werkzeugZeichnen(); return; }
       const belegt = [];
       for (const f of felderKlein(120)) {
@@ -359,13 +364,14 @@
         zeigeMerc([x0, y0, x1, y1]);
       },
       zeichnen(ring, onAendern) { auswahl = null; ziehe = -1; wz = { typ: 'zeichnen', p: (ring || []).map(c => KBS.mercVor(c[0], c[1])), onAendern }; planen(); },
-      waehlen(features, onAendern) { auswahl = null; ziehe = -1; wz = { typ: 'wahl', features, gewaehlt: new Set(), onAendern }; planen(); },
+      waehlen(features, onAendern, vorwahl) { auswahl = null; ziehe = -1; wz = { typ: 'wahl', features, gewaehlt: new Set(vorwahl || []), onAendern }; planen(); },
       werkzeugEnde() { wz = null; ziehe = -1; planen(); },
       ecken: () => wz && wz.typ === 'zeichnen' ? wz.p.map(c => KBS.mercZurueck(c[0], c[1]).map(v => Math.round(v * 1e8) / 1e8)) : [],
       eckeZurueck() { if (wz && wz.p) { wz.p.pop(); wz.onAendern(); planen(); } },
       gewaehlt: () => wz && wz.typ === 'wahl' ? [...wz.gewaehlt].map(i => wz.features[i]) : [],
       zusatzQuelle(t) { zusatz = t; planen(); },
       nurZeigen(menge) { nur = menge; if (nur && auswahl && !nur.has(auswahl.feature)) auswahl = null; planen(); },
+      ueberlagern(canvas, box) { bild = canvas ? { canvas, m: boxMerc(box) } : null; planen(); },
       // Boxen in Grad: [Länge min, Breite min, Länge max, Breite max]
       setzeFelder(liste) { felder = liste.map(f => ({ id: f.id, name: f.name, m: boxMerc(f.box) })); planen(); },
       zeigeBoxen(l) { if (l.length) zeigeMerc(huelle(l.map(boxMerc))); },
