@@ -15,16 +15,16 @@ Lokale App zum Umwandeln und Zusammenführen von Agrar- und Forst-Geodaten. Es g
 - `tests.html` – Testseite. Lädt `index.html?test` mit eigener Datenbank „feldforst-test“. Bei jeder Änderung ergänzen, vor dem Commit müssen alle Tests grün sein.
 - `js/app.js` – Oberfläche, gemeinsames Datenformat, Speichern, Export/Import. `window.FF` nur zum Testen.
 
-## Entscheidungen (mit Sarah geklärt, Dezember 2026)
+## Entscheidungen (geklärt)
 - **Keine fremden Bibliotheken:** Karte, ZIP und Umrechnung selbst geschrieben.
-- **Design: Ausnahme von `_vorlage/`.** Sarah wollte hier ausdrücklich ein Land- und Forst-Design statt der einheitlichen App-Gestaltung: Waldgrün (Kopf), Wiesengrün (Hauptknöpfe), Weizen/Ocker, Erde, Holz, Leinen-Hintergrund. Kachelklassen `f-0`…`f-5` sind hier Naturtöne (Wiese, Erde, Weizen, Wald, Wasser, Holz). Weiter: Linien-Symbole als SVG, keine Emojis, kein Rosa.
+- **Design: Ausnahme von `_vorlage/`.** Gewünscht ist hier ausdrücklich ein Land- und Forst-Design statt der einheitlichen App-Gestaltung: Waldgrün (Kopf), Wiesengrün (Hauptknöpfe), Weizen/Ocker, Erde, Holz, Leinen-Hintergrund. Kachelklassen `f-0`…`f-5` sind hier Naturtöne (Wiese, Erde, Weizen, Wald, Wasser, Holz). Weiter: Linien-Symbole als SVG, keine Emojis, kein Rosa.
 - **Speichern in IndexedDB** („feldforst“, Store „kv“, Schlüssel „daten“), Ausnahme von localStorage wie bei der Lesespur, weil Ertragsdaten groß sind. Ohne IndexedDB: localStorage. Hintergrundwahl in localStorage „feldforst-hintergrund“.
 - **Antragsformate:** Die Länder-Antragsprogramme (z. B. DIANAweb Sachsen, ELAN NRW, Agrarantrag Brandenburg) lesen „eigene Geometrien“ als Shape-ZIP (.shp, .shx, .dbf, .prj) ein, in ETRS89/UTM 32N (EPSG 25832) oder 33N (25833). DIANAweb: höchstens 500 Geometrien, 1.500 Stützpunkte je Geometrie. Darum Ziel „Shape für den Agrarantrag“: nur Flächen, Grundfelder (name, flaeche_ha, kultur, art), Prüfhinweise. Bayern nutzt im KULAP-Antrag teils GeoPackage, das ist (noch) nicht eingebaut, weil es SQLite bräuchte.
-- **Forst-Formate:** Sarah wusste noch nicht, welche genau. StanForD 2010 HPR ist nach dem Standard eingebaut. ELDAT läuft über die allgemeine XML-Erkennung (Elemente mit lat/lon bzw. Rechtswert/Hochwert, „polter“ im Namen → Art Polter). Mit echten Beispieldateien verfeinern.
+- **Forst-Formate:** Noch offen, welche genau. StanForD 2010 HPR ist nach dem Standard eingebaut. ELDAT läuft über die allgemeine XML-Erkennung (Elemente mit lat/lon bzw. Rechtswert/Hochwert, „polter“ im Namen → Art Polter). Mit echten Beispieldateien verfeinern.
 - Testdaten nie in den App-Ordner; selbst erzeugte liegen nur im Scratchpad.
 
 ## Passwortschutz (ausgebaut am 28.12.2026)
-- War kurz online und wurde auf Sarahs Wunsch entfernt, weil auf dem eigenen Gerät derzeit nicht nötig. Die volle Fassung steht in Commit 1e8c97a.
+- War kurz online und wurde auf Wunsch entfernt, weil auf dem eigenen Gerät derzeit nicht nötig. Die volle Fassung steht in Commit 1e8c97a.
 - Geblieben ist nur das Öffnen: Ein verschlüsselter Stand (`format:"feldforst-verschluesselt"`) wird einmal entsperrt und dann unverschlüsselt gespeichert; verschlüsselte Sicherungen lassen sich importieren.
 - `DB.setzen` schreibt nur, wenn der gespeicherte Stand noch dieselbe Kennung (Salz, sonst '') hat. So überschreibt kein offener Tab einen verschlüsselten Stand.
 - Solange `geladen` false ist (noch verschlüsselt oder Ladefehler), wird nichts eingelesen oder gespeichert.

@@ -141,6 +141,9 @@ const FORMEN = {
     { k: 'name', l: 'Name', pflicht: true, halb: true }, { k: 'plaetze', l: 'Plätze', typ: 'zahl', halb: true, pflicht: true }, { k: 'notiz', l: 'Notiz' }] },
   geschenke: { name: 'Geschenk', felder: () => [
     { k: 'von', l: 'Von wem', pflicht: true, vorschlaege: [...alleWerte('personen', 'name'), ...alleWerte('personen', 'gruppe')] }, { k: 'betrag', l: 'Geldbetrag in €', typ: 'geld' }, { k: 'was', l: 'Geschenk oder Notiz' }, { k: 'dank', l: 'Danksagung verschickt', typ: 'haken' }] },
+  gespraeche: { name: 'Gespräch', felder: s => [
+    { k: 'am', l: 'Datum', typ: 'datum', halb: true }, { k: 'art', l: 'Art', typ: 'wahl', halb: true, opt: paare(GESPRAECH) }, { k: 'wer', l: 'Mit wem', vorschlaege: [finde('angebote', s.angebotId)?.kontakt, ...alleWerte('gespraeche', 'wer')] },
+    { k: 'text', l: 'Was wurde besprochen', typ: 'lang', zeilen: 5, pflicht: true }, { k: 'zusage', l: 'Das wurde uns zugesagt', typ: 'haken', hilfe: 'Zusagen gleicht ihr vor der Unterschrift mit dem Vertrag ab.' }] },
   notizen: { name: 'Notiz', felder: () => [
     { k: 'titel', l: 'Titel', pflicht: true }, { k: 'text', l: 'Text', typ: 'lang', zeilen: 6 }, { k: 'link', l: 'Link', typ: 'web' }] }
 };
@@ -149,6 +152,7 @@ function vorgabe(liste, d) {
   return {
     personen: { art: 'erw', statusH: b === 'p' ? 'nein' : 'geplant', statusP: b === 'p' ? 'geplant' : 'nein' }, posten: { bereich: b, kategorie: 'sonstiges', art: 'fest' },
     zahlungen: { postenId: d.posten }, angebote: { bereich: b, kategorie: ui.angebotKat || 'location', status: 'anfragen', art: 'fest' }, aufgaben: { bereich: b }, ablauf: { bereich: b },
+    gespraeche: { angebotId: d.angebot, am: heute(), art: 'telefon' },
     tische: { name: 'Tisch ' + (daten.tische.length + 1), plaetze: 8 }
   }[liste] || {};
 }
@@ -171,6 +175,7 @@ function satzSpeichern(liste, id, fest, w) {
   if (liste === 'termine' && !hochzeitsTermin()) einstSetzen({ terminId: s.id });
   if (liste === 'zahlungen') ui.offen.add(s.postenId);
   speichern();
+  if (liste === 'gespraeche') gespraecheFenster(s.angebotId);
   if (liste === 'angebote' && s.status === 'gebucht' && !daten.posten.some(p => p.angebotId === s.id)) buchenFenster(s.id);
   return s;
 }
@@ -192,6 +197,7 @@ function satzFormular(liste, id, d = {}) {
 function buchenFenster(id) {
   const a = finde('angebote', id), passt = daten.posten.filter(p => p.bereich === a.bereich && p.kategorie === a.kategorie && !p.angebotId), k = endpreis(a);
   oeffnen(a.anbieter + ' buchen', `<p>${k == null ? 'Es ist noch kein Preis eingetragen. Ihr könnt ihn später am Angebot ergänzen.' : `Der Preis von <b>${euro(k)}</b> kommt ins Budget. In welchen Posten?`}</p>
+    ${offeneZusagen(id).length ? `<div class="hinweis"><b>Steht das im Vertrag?</b><br>${offeneZusagen(id).map(g => esc(g.text)).join('<br>')}</div>` : ''}
     <div class="knoepfe" style="flex-direction:column">${passt.map(p => knopf('buchenin', p.name + (p.plan == null ? '' : ` (geplant ${euro(p.plan)})`), 'euro', '', { id, posten: p.id })).join('')}${knopf('buchenin', 'Neuer Posten im Budget', 'plus', passt.length ? '' : 'primaer', { id })}${knopf('nurbuchen', 'Nur als gebucht markieren', 'check', '', { id })}</div>`);
 }
 function budgetFenster(b) {
@@ -213,6 +219,47 @@ function personenAnlegen({ namen, ...rest }) {
   });
   return l.length;
 }
+/* ---------- Texte an Anbieter und Gespräche ---------- */
+/* entwurf.texte merkt sich je Art, was schon geändert wurde, solange das Fenster nicht neu geöffnet wird */
+let entwurf = null;
+function schreibenFenster(id, art) {
+  const a = finde('angebote', id);
+  if (!entwurf || entwurf.id !== id) entwurf = { id, texte: {} };
+  entwurf.art = art; const t = entwurf.texte[art] ??= mailText(a, art), liste = leistungenVon(a.bereich, a.kategorie).some(l => l.prio !== 'egal');
+  const tipp = art === 'anfrage' && !liste ? `<div class="hinweis">Legt zuerst fest, was ihr braucht. Dann fragt der Text gleich danach.<br>${knopf('leistungen', 'Muss und Wunsch', 'liste', 'klein', { b: a.bereich, k: a.kategorie })}</div>`
+    : art === 'zusagen' ? '<div class="hinweis">Eine Zusage kann schon verbindlich sein. Erst senden, wenn Preis, Termin und Leistungen geklärt sind.</div>' : '';
+  oeffnen('Schreiben an ' + a.anbieter, `<div class="felder"><div class="feld"><label for="mailart">Was wollt ihr schreiben?</label><select id="mailart">${optionen(MAILART, art)}</select></div></div>${tipp}<div class="felder">
+    <div class="feld"><label for="mailbetreff">Betreff</label><input id="mailbetreff" autocomplete="off" value="${esc(t.betreff)}"></div>
+    <div class="feld"><label for="mailtext">Text</label><textarea id="mailtext" rows="14">${esc(t.text)}</textarea><small id="mailfehlt" class="spaet"></small></div></div>
+    ${mailOk(a.mail) ? '' : '<p class="leise">Es ist keine E-Mail-Adresse eingetragen. Kopiert den Text, zum Beispiel für ein Kontaktformular.</p>'}`,
+    knopf('mailkopieren', 'Kopieren', 'copy', mailOk(a.mail) ? '' : 'primaer') + (mailOk(a.mail) ? knopf('mailoeffnen', 'E-Mail öffnen', 'brief', 'primaer') : ''));
+  const merken = () => {
+    t.betreff = $('mailbetreff').value; t.text = $('mailtext').value;
+    const luecken = (t.betreff + '\n' + t.text).match(/\[[^\]\n]+\]/g); $('mailfehlt').textContent = luecken ? 'Bitte noch ergänzen: ' + luecken.join(', ') : '';
+  };
+  $('mailbetreff').oninput = $('mailtext').oninput = merken; merken();
+  $('mailart').onchange = e => schreibenFenster(id, e.target.value);
+}
+function verschicktFenster(weg) {
+  const { id, art } = entwurf, a = finde('angebote', id);
+  oeffnen('Abgeschickt?', `<p>Die App kann nicht sehen, ob die Nachricht an ${esc(a.anbieter)} wirklich verschickt wurde.</p>
+    <div class="knoepfe" style="flex-direction:column">${knopf('mailweg', 'Ja, abgeschickt', 'check', 'primaer', { id: weg })}${knopf('mailzurueck', 'Zurück zum Text', 'edit')}${knopf('zu', 'Nein, später', '')}</div>`);
+}
+async function mailKopieren() {
+  const e = $('mailtext'); let ok = false;
+  try { await navigator.clipboard.writeText(e.value); ok = true; } catch { e.focus(); e.select(); try { ok = document.execCommand('copy'); } catch {} }
+  if (!ok) { toast('Kopieren klappt hier nicht. Bitte den markierten Text von Hand kopieren.'); return; }
+  verschicktFenster('nachricht'); toast('Text kopiert.');
+}
+function mailWeg(weg) {
+  const { id, art } = entwurf; entwurf = null; schliessen();
+  mitRueckgaengig(VERSCHICKT[art] + '. Im Verlauf notiert.', () => verschickt(id, art, weg));
+  if (art === 'zusagen' && finde('angebote', id).status !== 'gebucht') AKTION.buchen({ id });
+}
+function gespraecheFenster(id) {
+  oeffnen('Gespräche: ' + finde('angebote', id).anbieter, gespraecheHtml(id), knopf('form', 'Gespräch notieren', 'plus', 'primaer', { liste: 'gespraeche', angebot: id }));
+}
+
 /* ---------- Leistungen ---------- */
 function leistungenFenster(b, k) {
   const l = leistungenVon(b, k), neu = leistungenVorschlag(b, k).some(v => !finde('leistungen', v.id) && !(v.id in daten.geloescht));
@@ -337,6 +384,9 @@ const AKTION = {
   leistungen: d => leistungenFenster(d.b, d.k), leistungenangebot: d => angebotLeistungen(d.id),
   leistungvorschlag: d => { vorschlaegeUebernehmen('leistungen', leistungenVorschlag(d.b, d.k)); speichern(); leistungenFenster(d.b, d.k); },
   leistungweg: d => { const l = finde('leistungen', d.id), { bereich: b, kategorie: k } = l; mitPreisabgleich(() => loesche('leistungen', d.id)); speichern(); leistungenFenster(b, k); },
+  schreiben: d => { entwurf = null; schreibenFenster(d.id, mailArtFuer(finde('angebote', d.id))); }, mailkopieren: mailKopieren, mailzurueck: () => schreibenFenster(entwurf.id, entwurf.art), mailweg: d => mailWeg(d.id),
+  mailoeffnen: () => { const t = entwurf.texte[entwurf.art]; location.href = mailLink(finde('angebote', entwurf.id).mail, t.betreff, t.text); verschicktFenster('mail'); },
+  gespraeche: d => gespraecheFenster(d.id), imvertrag: d => { umschalten('gespraeche', d.id, 'vertrag'); gespraecheFenster(finde('gespraeche', d.id).angebotId); },
   vergleich: d => oeffnen('Vergleich: ' + kat(d.k)[0], vergleichHtml(d.b, d.k), `<button type="button" class="primaer" data-a="zu">Schließen</button>`),
   angefragt: d => { felderSetzen(finde('angebote', d.id), { status: 'angefragt', angefragtAm: heute() }); speichern(); toast(`Erinnerung zum Nachfragen in ${NACHFASSEN_TAGE} Tagen.`); },
   buchen: d => daten.posten.some(p => p.angebotId === d.id) ? AKTION.nurbuchen(d) : buchenFenster(d.id),

@@ -174,6 +174,40 @@ gruppe("Preisformular", t => {
   t.app("schliessen(); 0");
 });
 
+gruppe("Texte an Anbieter", t => {
+  neu(t); const A = (w = {}) => t.app(`setze("angebote", "a", ${JSON.stringify({bereich: "h", kategorie: "essen", anbieter: "Küche Muster", status: "anfragen", art: "fest", ...w})}); 0`), m = art => t.app(`mailText(finde("angebote", "a"), "${art}")`), hat = (art, ...x) => x.every(y => m(art).text.includes(y));
+  A(); t.wahr(hat("anfrage", "Guten Tag,", "steht noch nicht fest", "[Eure Namen]") && !/Wir rechnen mit/.test(m("anfrage").text), "ohne Angaben entsteht trotzdem ein Text");
+  t.app('einstSetzen({name1: "Anna", name2: "Ben", budget_h: 54321}); setze("termine", "t1", {datum: plusTage(heute(), 200)}); setze("termine", "t2", {datum: plusTage(heute(), 250)}); setze("termine", "t3", {datum: plusTage(heute(), -5)}); setze("termine", "t4", {datum: plusTage(heute(), 300), nurMonat: true}); personenAnlegen({namen: "Geheim Gast\\nKind Gast, 5\\nBaby Gast, 1", art: "erw", statusH: "zugesagt"}); 0');
+  const tag = id => t.app(`tagLang(finde("termine", "${id}").datum)`);
+  A({kontakt: "Kim Koch", frei_t2: "belegt"}); t.wahr(hat("anfrage", "Guten Tag Kim Koch,", "- " + tag("t1"), "(Tag noch offen)", "Anna und Ben"), "Ansprechperson, Wunschtermine und Namen");
+  t.wahr(!hat("anfrage", tag("t2")) && !hat("anfrage", tag("t3")), "ohne belegte und vergangene Termine");
+  t.wahr(hat("anfrage", "etwa 3 Personen, davon 2 Kinder (1 im Alter von 0 bis 3 Jahren, 1 im Alter von 4 bis 12 Jahren)", "Preise für Kinder", "Mindestumsatz"), "Personen mit Altersstufen");
+  t.wahr(t.app('Object.keys(MAILART).every(x => Object.keys(KATEGORIEN).every(k => ["h", "p"].every(b => { const r = mailText({...finde("angebote", "a"), kategorie: k, bereich: b, proGast: 77}, x), s = r.betreff + r.text; return !/Geheim|Gast,|54321|54\\.321|77|undefined|null|NaN/.test(s); })))'), "nie Budget, Preise oder Gästenamen, in allen Kategorien");
+  t.app('einstSetzen({terminId: "t1", terminFix: true}); 0'); t.wahr(hat("anfrage", "Die Hochzeit ist am " + tag("t1")) && !hat("anfrage", "infrage"), "fester Termin steht allein"); t.wahr(/ am \d/.test(m("anfrage").betreff), "und im Betreff");
+  t.app('setze("leistungen", "m", {bereich: "h", kategorie: "essen", name: "Personal", prio: "muss"}); setze("leistungen", "w", {bereich: "h", kategorie: "essen", name: "Snack", prio: "wunsch"}); setze("leistungen", "e", {bereich: "h", kategorie: "essen", name: "Egalding", prio: "egal"}); 0');
+  t.wahr(hat("anfrage", "auf jeden Fall:\n- Personal", "außerdem:\n- Snack") && !hat("anfrage", "Egalding"), "fragt nach Muss und Wunsch");
+  A({status: "erhalten", preis: 100, l_m: "drin", l_w: "extra", frei_t1: "frei"}); t.wahr(hat("rueckfragen", "Snack: Wie hoch ist der Aufpreis?") && !hat("rueckfragen", "Personal") && !hat("rueckfragen", "Endpreis"), "Rückfragen nur zu Offenem");
+  t.wahr(hat("zusagen", "- Personal", "schriftliche Bestätigung"), "Zusage nennt Vereinbartes");
+  t.gleich(t.app('mailLink("a+b@c.de", "Ä & B", "x\\ny")'), "mailto:a%2Bb@c.de?subject=%C3%84%20%26%20B&body=x%0D%0Ay", "Link fürs Mailprogramm");
+  A({status: "anfragen", mail: "a@b.de"}); t.app('AKTION.schreiben({id: "a"}); $("mailtext").value = "Eigener Text [Lücke]"; $("mailtext").dispatchEvent(new Event("input")); 0');
+  t.wahr(t.app('$("mailfehlt").textContent.includes("[Lücke]")'), "Hinweis auf Lücken");
+  t.app('verschicktFenster("mail"); AKTION.mailzurueck(); 0'); t.gleich(t.app('$("mailtext").value'), "Eigener Text [Lücke]", "Änderungen bleiben beim Zurückgehen");
+  t.gleich(t.app('finde("angebote", "a").status'), "anfragen", "ohne Bestätigung ändert sich nichts");
+  t.app('verschicktFenster("mail"); AKTION.mailweg({id: "mail"}); 0'); t.gleich(t.app('[finde("angebote", "a").status, finde("angebote", "a").angefragtAm === heute(), gespraecheVon("a").map(g => g.text)]'), ["angefragt", true, ["Anfrage geschickt"]], "nach Bestätigung angefragt und notiert");
+  t.app('verschickt("a", "nachfragen"); 0'); t.gleich(t.app('tageBis(nachfassen(finde("angebote", "a")))'), 14, "nach dem Nachfragen neue Erinnerung");
+  t.app('verschickt("a", "absagen"); 0'); t.gleich(t.app('finde("angebote", "a").status'), "abgelehnt", "Absage");
+  t.app("schliessen(); 0");
+});
+
+gruppe("Gesprächsnotizen", t => {
+  neu(t); t.app('setze("angebote", "a", {bereich: "h", kategorie: "foto", anbieter: "A", status: "erhalten", art: "fest", preis: 5}); setze("gespraeche", "g1", {angebotId: "a", am: "2027-01-01", art: "telefon", text: "alt"}); setze("gespraeche", "g2", {angebotId: "a", am: "2027-02-01", art: "treffen", text: "Anfahrt kostenlos", zusage: true}); 0');
+  t.gleich(t.app('gespraecheVon("a").map(g => g.id)'), ["g2", "g1"], "neueste zuerst"); t.app('buchenFenster("a"); 0'); t.wahr(t.app('fenster.textContent.includes("Anfahrt kostenlos")'), "beim Buchen an offene Zusagen erinnern");
+  t.app('AKTION.imvertrag({id: "g2"}); 0'); t.gleich(t.app('offeneZusagen("a").length'), 0, "Zusage steht im Vertrag");
+  t.app('AKTION.form({liste: "gespraeche", angebot: "a"}); $("f-text").value = "neu"; $("form").requestSubmit(); 0'); t.gleich(t.app('[gespraecheVon("a").length, fenster.open, fenster.textContent.includes("neu")]'), [3, true, true], "anlegen und zurück zum Verlauf");
+  t.app('window.alt = kopie(daten); loesche("angebote", "a"); setze("gespraeche", "g9", {angebotId: "a", text: "Waise"}); 0'); t.gleich(t.app('[mischen(daten, alt).angebote.length, mischen(daten, alt).gespraeche.length]'), [0, 0], "mit dem Angebot gelöscht, auch beim Zusammenführen");
+  t.app("schliessen(); 0");
+});
+
 gruppe("Steht an", t => {
   neu(t); termin(t, 40);
   t.app(`setze("aufgaben", "a", {bereich: "h", titel: "A", tage: -30}); setze("aufgaben", "b", {bereich: "h", titel: "B", tage: 0}); setze("aufgaben", "c", {bereich: "h", titel: "C", tage: -60, erledigt: true});
@@ -258,7 +292,7 @@ gruppe("Ansichten", t => {
   t.gleich(t.app('gehe("start"); Object.keys(SEITEN).filter(s => { const k = document.querySelector(`.bereiche [data-id="${s}"] .kachel`); if (!k) return false; const f = getComputedStyle(k).backgroundColor; gehe(s); const gleich = getComputedStyle($("kopf")).backgroundColor === f; gehe("start"); return !gleich; })'), [], "Unterseiten haben die Farbe ihrer Kachel");
   t.app('gehe("polter"); gehe("start"); 0'); t.gleich(t.app("document.body.dataset.farbe || null"), null, "Übersicht behält ihr Blau");
   let bilder = 0; for (const s of t.app("Object.keys(ANSICHT)")) { t.app(`gehe("${s}"); 0`); bilder += t.app('document.querySelectorAll("#main img").length'); }
-  const imFenster = t.app('setze("angebote", "o2", {bereich: "h", kategorie: "foto", anbieter: "<img src=x>", art: "fest", preis: 5, status: "erhalten"}); AKTION.vergleich({b: "h", k: "foto"}); document.querySelectorAll("#fenster img").length'); bilder += imFenster; t.app('AKTION.leistungen({b: "h", k: "foto"}); 0'); bilder += t.app('document.querySelectorAll("#fenster img").length'); t.app("schliessen(); 0");
+  const imFenster = t.app('setze("angebote", "o2", {bereich: "h", kategorie: "foto", anbieter: "<img src=x>", art: "fest", preis: 5, status: "erhalten"}); AKTION.vergleich({b: "h", k: "foto"}); document.querySelectorAll("#fenster img").length'); bilder += imFenster; t.app('setze("gespraeche", "gx", {angebotId: "o2", wer: "<img src=x>", text: "<img src=x>", zusage: true}); AKTION.gespraeche({id: "o2"}); document.querySelectorAll("#fenster img").length'); bilder += t.app('AKTION.schreiben({id: "o2"}); document.querySelectorAll("#fenster img").length'); t.app('AKTION.leistungen({b: "h", k: "foto"}); 0'); bilder += t.app('document.querySelectorAll("#fenster img").length'); t.app("schliessen(); 0");
   t.gleich(bilder, 0, "HTML in Eingaben wird nicht ausgeführt");
   t.gleich(t.app('linkHtml("javascript:alert(1)")'), "", "nur Web-Links werden verlinkt");
   t.wahr(t.app('[...document.querySelectorAll("use")].every(u => document.querySelector(u.getAttribute("href")))'), "alle Symbole vorhanden"); neu(t);

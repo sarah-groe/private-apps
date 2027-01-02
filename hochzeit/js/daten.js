@@ -6,7 +6,7 @@ const FORMAT = 'hochzeitsplaner';
 const TESTMODUS = new URLSearchParams(location.search).has('test');
 if (TESTMODUS) window.__hochzeitTest = code => (0, eval)(code);
 
-const LISTEN = ['termine', 'personen', 'posten', 'zahlungen', 'angebote', 'aufgaben', 'ablauf', 'mitbringen', 'tische', 'geschenke', 'notizen', 'leistungen'];
+const LISTEN = ['termine', 'personen', 'posten', 'zahlungen', 'angebote', 'aufgaben', 'ablauf', 'mitbringen', 'tische', 'geschenke', 'notizen', 'leistungen', 'gespraeche'];
 
 /* ---------- Auswahlwerte ---------- */
 const BEREICH = { h: 'Hochzeit', p: 'Polterabend' };
@@ -15,6 +15,7 @@ const ANGEBOT = { anfragen: 'Noch anfragen', angefragt: 'Angefragt', erhalten: '
 const PRIO = { muss: 'Muss', wunsch: 'Wunsch', egal: 'Egal' };
 const STAND = { drin: 'Enthalten', extra: 'Kostet extra', nein: 'Gibt es nicht' };
 const BASIS = { erwartet: 'Alle ohne Absage', zugesagt: 'Nur Zusagen', schaetzung: 'Geschätzte Zahl' };
+const GESPRAECH = { telefon: 'Telefon', mail: 'E-Mail', treffen: 'Treffen', nachricht: 'Nachricht' };
 const NACHFASSEN_TAGE = 14;
 
 /* ---------- Kleine Helfer ---------- */
@@ -99,6 +100,7 @@ function loesche(liste, id) {
   const s = finde(liste, id);
   if (!s) return;
   if (liste === 'posten') daten.zahlungen.filter(z => z.postenId === id).forEach(z => loesche('zahlungen', z.id));
+  if (liste === 'angebote') daten.gespraeche.filter(g => g.angebotId === id).forEach(g => loesche('gespraeche', g.id));
   if (liste === 'tische') daten.personen.filter(p => p.tischId === id).forEach(p => felderSetzen(p, { tischId: null }));
   if (liste === 'termine' && einst('terminId') === id) einstSetzen({ terminId: null, terminFix: false });
   daten[liste] = daten[liste].filter(x => x.id !== id);
@@ -127,9 +129,9 @@ function mischen(a, b) {
     [...a[l].map(s => mb.has(s.id) ? satzMischen(s, mb.get(s.id)) : kopie(s)), ...b[l].filter(s => !ma.has(s.id)).map(kopie)]
       .forEach(s => { if (s.id in r.geloescht) { if (r.geloescht[s.id] >= juengste(s)) return; delete r.geloescht[s.id]; } r[l].push(s); });
   });
-  /* Zahlungen ohne Posten gibt es nicht */
-  const posten = new Set(r.posten.map(p => p.id));
-  r.zahlungen = r.zahlungen.filter(z => posten.has(z.postenId) || (r.geloescht[z.id] = Math.max(Date.now(), juengste(z) + 1), false));
+  /* Zahlungen ohne Posten und Gespräche ohne Angebot gibt es nicht */
+  const ohneWaisen = (kind, feld, eltern) => { const da = new Set(r[eltern].map(x => x.id)); r[kind] = r[kind].filter(z => da.has(z[feld]) || (r.geloescht[z.id] = Math.max(Date.now(), juengste(z) + 1), false)); };
+  ohneWaisen('zahlungen', 'postenId', 'posten'); ohneWaisen('gespraeche', 'angebotId', 'angebote');
   return r;
 }
 
@@ -258,6 +260,18 @@ function nachfassen(a) {
   if (a.status !== 'angefragt') return null;
   if (istDatum(a.nachfassenAm)) return a.nachfassenAm;
   return istDatum(a.angefragtAm) ? plusTage(a.angefragtAm, NACHFASSEN_TAGE) : null;
+}
+/* Gespräche zu einem Angebot, neueste zuerst. zusage: wurde zugesagt · vertrag: steht so im Vertrag */
+const gespraecheVon = id => daten.gespraeche.filter(g => g.angebotId === id).sort((x, y) => (y.am || '').localeCompare(x.am || '') || juengste(y) - juengste(x));
+const offeneZusagen = id => gespraecheVon(id).filter(g => g.zusage && !g.vertrag);
+/* Nachricht wurde verschickt: Stand nachziehen und im Verlauf festhalten. Zusagen wird getrennt gebucht. */
+const VERSCHICKT = { anfrage: 'Anfrage geschickt', nachfragen: 'Nachgefragt', rueckfragen: 'Rückfragen geschickt', zusagen: 'Zusage geschickt', absagen: 'Absage geschickt' };
+function verschickt(id, art, weg = 'mail') {
+  const a = finde('angebote', id);
+  if (art === 'anfrage') felderSetzen(a, { angefragtAm: heute(), nachfassenAm: null, ...(a.status === 'anfragen' ? { status: 'angefragt' } : {}) });
+  if (art === 'nachfragen') felderSetzen(a, { nachfassenAm: plusTage(heute(), NACHFASSEN_TAGE) });
+  if (art === 'absagen') felderSetzen(a, { status: 'abgelehnt' });
+  setze('gespraeche', null, { angebotId: id, am: heute(), art: weg, text: VERSCHICKT[art] });
 }
 /* ---------- Leistungen: Muss und Wunsch ----------
    Liste je Bereich und Kategorie. Am Angebot stehen dazu l_<id> (STAND), lb_<id> (Betrag) und lg_<id> (Betrag gilt pro Gast). */

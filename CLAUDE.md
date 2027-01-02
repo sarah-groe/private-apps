@@ -31,4 +31,5 @@ Diese Datei gilt für jede App in diesem Ordner. Jede App liegt in einem eigenen
 - Neue Apps immer aus `_vorlage/` kopieren.
 - Bei offenen Punkten nachfragen statt Annahmen zu treffen.
 - Jede App bekommt eine README.md mit kurzer Anleitung (Nutzen, Installieren aufs Handy, Sichern).
+- Anforderungslisten (`ANFORDERUNGEN.md`), READMEs, Tests und Commit-Texte enthalten keine Namen und keine persönlichen Daten: keine echten Termine, Orte, Preise oder Entscheidungen, die etwas über die Person verraten. Anforderungen allgemein formulieren, Beispiele erfinden.
 - Besonderheiten einer App stehen in der CLAUDE.md in ihrem eigenen Ordner.

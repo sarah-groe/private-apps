@@ -7,6 +7,7 @@ Es gelten zusätzlich die Regeln aus der `CLAUDE.md` im Hauptordner.
 - `js/daten.js` – Daten, Berechnungen, Zusammenführen (ohne Oberfläche)
 - `js/vorlagen.js` – Kategorien und Vorschlagslisten
 - `js/ansichten.js` – Ansichten als HTML-Text (`ANSICHT`), Eingaben immer durch `esc()`
+- `js/texte.js` – Texte an Anbieter (`mailText`), feste Bausteine. Nie Budget, Preise oder Gästenamen in den Text. Fehlendes steht in `[eckigen Klammern]`.
 - `js/app.js` – Formulare (`FORMEN`), Aktionen (`AKTION`, über `data-a`), Export und Import
 - `tests.html` – Tests, lädt `index.html?test` (speichert nichts). Bei jeder Änderung ergänzen, vor dem Commit alle grün.
 
@@ -23,6 +24,8 @@ Es gelten zusätzlich die Regeln aus der `CLAUDE.md` im Hauptordner.
 - Jeder Satz hat `id` und `f` (`{feld: Zeitstempel}`), Werte sind immer einfach (kein Objekt, keine Liste). Nur über `setze`, `felderSetzen`, `einstSetzen` und `loesche` ändern, sonst fehlt der Zeitstempel fürs Zusammenführen.
 - `geloescht` merkt sich Löschungen (`{id: Zeitstempel}`).
 - Vorschläge haben feste ids und Zeitstempel 1, damit zwei Handys keine Doppelten erzeugen. Bestehende ids in `js/vorlagen.js` nie ändern. Auch die Reihenfolge von Posten und Ablauf bestimmt die id: Neues nur anhängen.
+- `gespraeche` gehören zu `angebotId` und werden mit dem Angebot gelöscht. `zusage`: wurde zugesagt, `vertrag`: steht so im Vertrag.
+- Nachrichten: Erst nach „Ja, abgeschickt“ ändert `verschickt` den Stand. Ob wirklich gesendet wurde, kann die App nicht wissen.
 - `frei_<terminId>` am Angebot: `frei` oder `belegt` für diesen Wunschtermin.
 
 ## Berechnungen

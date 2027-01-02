@@ -1,7 +1,7 @@
 # Anforderungen: Hochzeitsplaner
 
-Stand: 02.01.2027. Status: **In Entwicklung. Fertig: 1.1, 1.2, 1.4, A1 bis A4.**
-Dieses Repo ist öffentlich: keine Namen, Adressen, Preise oder Termine aus der echten Planung hier ablegen.
+Stand: 02.01.2027. Status: **In Entwicklung. Fertig: 1.1, 1.2, 1.4, 1.11, 1.12, A1 bis A4.**
+Hier stehen nur Anforderungen an die App, keine Namen und keine persönlichen Daten (Regel in der `CLAUDE.md` im Hauptordner).
 
 Kennzeichnung: **[E]** = gewünscht und entschieden, **[V]** = Vorschlag, noch nicht bestätigt, **[O]** = offene Frage.
 Aufwand: klein, mittel, groß (grobe Einschätzung).
@@ -19,7 +19,7 @@ Aufwand: klein, mittel, groß (grobe Einschätzung).
 - **[E]** Beim Anlegen mehrerer Personen steht das Alter hinter dem Namen, z. B. „Mia Muster, 5“. Zeilen ohne Zahl sind Erwachsene, so lassen sich ganze Familien in einem Schritt anlegen.
 - Kosten pro Gast rechnen mit dem Preis der jeweiligen Stufe.
 - Gästeliste zeigt die Anzahl je Stufe (für Caterer, Kinderstühle, Kinderteller).
-- **[E]** Gemeinsame Stufen für alles, am einzelnen Angebot änderbar (Caterer und Hotels haben oft eigene Grenzen). Entschieden am 02.01.2027.
+- **[E]** Gemeinsame Stufen für alles, am einzelnen Angebot änderbar (Caterer und Hotels haben oft eigene Grenzen).
 
 ### 1.3 Haushalte [E], mittel
 - Paare und Familien zu einem Haushalt zusammenfassen: eine Einladung, eine Adresse.
@@ -48,7 +48,7 @@ Aufwand: klein, mittel, groß (grobe Einschätzung).
 - **[V]** Personen aus der Gästeliste wählen, auch ganze Haushalte oder Gruppen. Vorschlagsliste mit üblichen Motiven. Als Text an den Fotografen schicken.
 
 ### 1.8 Junggesellenabschied [E], klein
-- **[E]** Die Trauzeugen planen ihn als Überraschung. Deshalb kein eigener Bereich, kein Datum, kein Budget und keine Aufgaben.
+- **[E]** Kein eigener Bereich, kein Datum, kein Budget und keine Aufgaben, weil er oft eine Überraschung ist.
 - **[E]** Nur festhalten, wer eingeladen werden soll.
 - **[V]** Als Markierung bei der Person in der Gästeliste, getrennt nach Partner:in 1 und 2, falls es zwei Feiern gibt. Auch über „Mehrere Gäste ändern“ (1.1) setzbar.
 - **[V]** Namen mit Telefonnummern als Text an die Trauzeugen schicken.
@@ -64,7 +64,7 @@ Aufwand: klein, mittel, groß (grobe Einschätzung).
 - **[V]** Je Eintrag, wer es einpackt oder dabeihat.
 - **[V]** Gehört in den Hochzeitsplaner, nicht in die App „Packlisten“: Dort fehlt der Austausch zu zweit über das Zusammenführen.
 
-### 1.11 Anfrage per E-Mail erzeugen [E], mittel
+### 1.11 Anfrage per E-Mail erzeugen [E], fertig
 - Die App schreibt den Text für die Anfrage aus den vorhandenen Angaben: Anbieter und Ansprechperson, Wunschtermine, Personenzahl mit Kindern je Altersstufe, Ort und eure Namen.
 - Passend zur Kategorie fragt der Text nach allem, was ein Muss oder Wunsch ist (A2, A3), nach Endpreis mit Mehrwertsteuer, Zusatzkosten, Anzahlung und Stornofristen. So sind die Antworten vergleichbar.
 - **[V]** Ein Knopf öffnet das Mailprogramm mit Empfänger, Betreff und Text. Der Text ist vorher änderbar, abschicken müsst ihr selbst. Ohne E-Mail-Adresse: Text kopieren, z. B. für ein Kontaktformular.
@@ -73,7 +73,7 @@ Aufwand: klein, mittel, groß (grobe Einschätzung).
 - **[V]** Budget und Gästenamen stehen nie im Text. Wer das Budget nennt, bekommt oft ein Angebot genau in dieser Höhe.
 - Arbeitet mit festen Textbausteinen, ohne Internet und ohne KI-Dienst.
 
-### 1.12 Gesprächsnotizen je Anbieter [E], klein
+### 1.12 Gesprächsnotizen je Anbieter [E], fertig
 - Verlauf mit Datum, Art (Telefon, E-Mail, Treffen) und was zugesagt wurde, neueste zuerst.
 - **[V]** Zusagen markieren, damit man sie vor der Unterschrift mit dem Vertrag abgleichen kann.
 
@@ -153,7 +153,7 @@ Alle Zahlen sind erfunden.
 **B3 Wer kann wann, klein.** Für wichtige Personen (Eltern, Geschwister, Trauzeugen) je Termin: kann, kann nicht, unklar. Gehört in den Terminvergleich, der günstigste Termin nützt nichts ohne sie.
 
 **B4 Kalenderhinweise, klein.** Wochentag, Feiertage und Brückentage je Termin. Feiertage kann die App ohne Internet berechnen, Schulferien tragt ihr selbst als Notiz ein.
-- **[E]** Es gelten die Feiertage von Baden-Württemberg.
+- **[E]** Das Bundesland für die Feiertage ist in den Einstellungen wählbar.
 
 ### C. Budget gestalten
 
@@ -219,7 +219,7 @@ Das würde einen Server oder eine Cloud brauchen und widerspricht den Regeln fü
 ## 5. Vorgeschlagene Reihenfolge [V]
 1. Haushalte (1.3), dabei gleich die Markierung für den Junggesellenabschied (1.8). Haushalte zuerst, weil sonst viele einzeln eingetragene Gäste nachzuarbeiten sind.
 2. **Fertig.** Kostenrechnung in einem Zug: Altersstufen (1.2), Mindestumsatz und Pauschalen (1.4), Endpreis und Leistungen (A1, A2), Muss und Wunsch (A3)
-3. Anfrage per E-Mail (1.11) und Gesprächsnotizen (1.12). Braucht die Leistungsliste aus Schritt 2.
+3. **Fertig.** Anfrage per E-Mail (1.11) und Gesprächsnotizen (1.12). Braucht die Leistungsliste aus Schritt 2.
 4. Terminvergleich (B1, B2), dazu C1 und C2
 5. Rückmeldefrist (1.5), baut auf den Haushalten auf
 6. Hochzeitsreise (1.17), nutzt den Vergleich aus Schritt 2

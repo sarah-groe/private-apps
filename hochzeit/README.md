@@ -7,9 +7,11 @@ Alles für die Hochzeit an einem Ort: Budget, Gäste, Angebote, Aufgaben, Tagesa
 2. **Aufgaben:** „Vorschläge“ legt eine fertige Liste an, von „Budget festlegen“ bis „Danksagungen verschicken“. Eigene Aufgaben ergänzen, Erledigtes abhaken.
 3. **Gäste:** Einzeln oder mit „Mehrere hinzufügen“ (ein Name pro Zeile, bei Kindern mit Alter: „Mia Muster, 5“). Zusagen direkt in der Liste umstellen, getrennt für Hochzeit und Polterabend. Mit „Mehrere ändern“ wählt ihr Personen einzeln, gruppenweise oder alle aus und ändert z. B. Status, Gruppe oder Tisch gemeinsam.
 4. **Budget:** Gesamtbudget festlegen, Posten anlegen, Anzahlungen mit Frist und Zahler eintragen. Preise pro Gast rechnen mit der Personenzahl und den Altersstufen der Kinder. Die Stufen ändert ihr unter „Einstellungen und Sicherung“, am einzelnen Angebot sind eigene Grenzen möglich. Ob alle ohne Absage, nur Zusagen oder eine geschätzte Zahl gilt, stellt ihr im Budget ein.
-5. **Angebote:** Anbieter eintragen und mit „Heute angefragt“ markieren. Nach 14 Tagen ohne Antwort erinnert die App ans Nachfragen. Angebote stehen je Kategorie nach Endpreis sortiert. „Buchen“ übernimmt ihn ins Budget.
+5. **Angebote:** Anbieter eintragen und „Anfrage schreiben“ antippen. Den Text erstellt die App aus Terminen, Gästezahl und dem, was ihr braucht. Ihr könnt ihn ändern und schickt ihn selbst ab, per E-Mail oder kopiert. Schon angefragt? Dann „Heute angefragt“. Nach 14 Tagen ohne Antwort erinnert die App ans Nachfragen. Angebote stehen je Kategorie nach Endpreis sortiert. „Buchen“ übernimmt ihn ins Budget.
    - **Weitere Preisangaben** im Formular: Grundpreis, Mindestumsatz, Nebenkosten und Preise ohne Mehrwertsteuer.
    - **Muss und Wunsch:** je Kategorie festlegen, was ihr braucht. Beim Angebot unter „Leistungen“ eintragen, was enthalten ist oder extra kostet. Nötige Extras zählen zum Endpreis.
+   - **Schreiben:** auch zum Nachfragen, für Rückfragen, Zusagen und Absagen.
+   - **Gespräche:** festhalten, was besprochen wurde. Zusagen markieren und vor der Unterschrift mit dem Vertrag abgleichen.
    - **Vergleichen:** alle Angebote nebeneinander, mit offenen Fragen und der Gästezahl, ab der ein anderes Angebot günstiger wird. „Günstigstes“ ist nur, was alles Nötige bietet.
 6. **Polterabend:** Eigenes Datum, eigene Gäste, eigenes Budget, Aufgaben, Mitbringliste, Angebote und Ablauf. „Hochzeitsgäste übernehmen“ spart das doppelte Eintippen.
 

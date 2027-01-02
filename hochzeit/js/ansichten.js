@@ -203,8 +203,8 @@ function angebotHtml(a, billig) {
     preisText({ ...a, ...extrasVon(a) }), frei === 'frei' && a.status !== 'abgelehnt' ? 'an eurem Termin frei' : frei === 'belegt' ? '<span class="spaet">an eurem Termin belegt</span>' : '', esc(a.leistung))}</small>${hatListe && a.status !== 'abgelehnt' ? `<small>${bewertungText(a)}</small>` : ''}</button>
   <span class="betrag">${k == null ? '' : euro(k)}${billig ? '<br><span class="marke gut">Günstigstes</span>' : ''}</span>
   <div style="flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span class="marke ${MARKE[a.status] ?? ''}">${esc(ANGEBOT[a.status] || a.status)}</span>
-  ${a.status === 'anfragen' ? knopf('angefragt', 'Heute angefragt', 'check', 'klein', { id: a.id }) : a.status === 'angefragt' ? knopf('form', 'Angebot eintragen', 'edit', 'klein', { liste: 'angebote', id: a.id, status: 'erhalten' }) : a.status === 'erhalten' ? knopf('buchen', 'Buchen', 'check', 'klein primaer', { id: a.id }) : ''}${hatListe && a.status !== 'abgelehnt' ? knopf('leistungenangebot', 'Leistungen', 'check', 'klein', { id: a.id }) : ''}
-  <span class="leise">${teile(a.tel ? `<a href="tel:${esc(String(a.tel).replace(/[^\d+]/g, ''))}">Anrufen</a>` : '', /^[^\s@?&]+@[^\s@?&]+$/.test(a.mail || '') ? `<a href="mailto:${esc(a.mail)}">E-Mail</a>` : '', linkHtml(a.web))}</span></div></div>`;
+  ${a.status === 'anfragen' ? knopf('schreiben', 'Anfrage schreiben', 'brief', 'klein primaer', { id: a.id }) + knopf('angefragt', 'Heute angefragt', 'check', 'klein', { id: a.id }) : a.status === 'angefragt' ? knopf('form', 'Angebot eintragen', 'edit', 'klein', { liste: 'angebote', id: a.id, status: 'erhalten' }) : a.status === 'erhalten' ? knopf('buchen', 'Buchen', 'check', 'klein primaer', { id: a.id }) : ''}${hatListe && a.status !== 'abgelehnt' ? knopf('leistungenangebot', 'Leistungen', 'check', 'klein', { id: a.id }) : ''}${a.status === 'anfragen' ? '' : knopf('schreiben', 'Schreiben', 'brief', 'klein', { id: a.id })}${knopf('gespraeche', 'Gespräche' + (gespraecheVon(a.id).length ? ` (${gespraecheVon(a.id).length})` : ''), 'notiz', 'klein', { id: a.id })}
+  <span class="leise">${teile(a.tel ? `<a href="tel:${esc(String(a.tel).replace(/[^\d+]/g, ''))}">Anrufen</a>` : '', mailOk(a.mail) ? `<a href="mailto:${esc(a.mail)}">E-Mail</a>` : '', linkHtml(a.web))}</span></div></div>`;
 }
 
 const namen = l => esc(l.map(x => x.name).join(', '));
@@ -212,6 +212,12 @@ function bewertungText(a) {
   const w = bewertung(a);
   return teile(w.fehlt.length ? `<span class="spaet">Nötiges fehlt: ${namen(w.fehlt)}</span>` : '', w.offen.length ? `<span class="spaet">Noch klären: ${namen(w.offen)}</span>` : '', w.ok && leistungenVon(a.bereich, a.kategorie).some(l => l.prio === 'muss') ? 'alles Nötige dabei' : '',
     w.wuensche ? `${w.drin.length} von ${mehrzahl(w.wuensche, 'Wunsch', 'Wünschen')} enthalten` : '', w.extra.length ? 'dazu möglich: ' + w.extra.map(l => `${esc(l.name)} für ${euro(aufpreis(a, l))}`).join(', ') : '');
+}
+function gespraecheHtml(id) {
+  const l = gespraecheVon(id), offen = offeneZusagen(id).length;
+  return `${offen ? `<div class="hinweis">${offen === 1 ? 'Eine Zusage steht' : offen + ' Zusagen stehen'} noch nicht im Vertrag. Vor der Unterschrift abgleichen.</div>` : ''}
+  ${l.map(g => `<div class="z" style="align-items:flex-start"><button type="button" class="text" data-a="form" data-liste="gespraeche" data-id="${esc(g.id)}"><small>${teile(datumT(g.am), esc(GESPRAECH[g.art] || g.art), esc(g.wer), g.zusage ? '<b>Zusage</b>' : '')}</small><span class="mehrzeilig">${esc(g.text)}</span></button>
+  ${g.zusage ? `<button type="button" class="klein" aria-pressed="${!!g.vertrag}" data-a="imvertrag" data-id="${esc(g.id)}">${g.vertrag ? ic('check') + 'Im Vertrag' : 'Im Vertrag?'}</button>` : ''}</div>`).join('') || leerText('Noch keine Gespräche. Haltet fest, was ihr besprochen habt und was euch zugesagt wurde.')}`;
 }
 /* Tabelle aller Angebote einer Kategorie, günstigstes zuerst */
 function vergleichHtml(b, k) {
