@@ -1,0 +1,33 @@
+# Hochzeitsplaner – Besonderheiten
+
+Es gelten zusätzlich die Regeln aus der `CLAUDE.md` im Hauptordner.
+
+## Dateien
+- `index.html` – Gerüst, CSS, Symbolsatz
+- `js/daten.js` – Daten, Berechnungen, Zusammenführen (ohne Oberfläche)
+- `js/vorlagen.js` – Kategorien und Vorschlagslisten
+- `js/ansichten.js` – Ansichten als HTML-Text (`ANSICHT`), Eingaben immer durch `esc()`
+- `js/app.js` – Formulare (`FORMEN`), Aktionen (`AKTION`, über `data-a`), Export und Import
+- `tests.html` – Tests, lädt `index.html?test` (speichert nichts). Bei jeder Änderung ergänzen, vor dem Commit alle grün.
+
+## Entscheidungen
+- Zu zweit genutzt, Austausch nur per Datei, kein Online-Abgleich.
+- Der Hochzeitstermin ist variabel: mehrere Wunschtermine, einer davon ist der Planungsstand (vorläufig oder fest). Fristen nie als Datum speichern, sondern als Abstand (`tage`).
+- Der Polterabend hat ein eigenes Budget. Personen gibt es nur einmal, mit `statusH` und `statusP`.
+- Jede Seite hat die Farbe ihrer Kachel in der Übersicht (`SEITEN`, drittes Feld) für Kopf, aktive Reiter und Navigation. Hauptknöpfe bleiben blau, Ergebnisse grün.
+- Einträge zeigen farbige Symbole. `symbolFuer` in `js/vorlagen.js` leitet sie aus dem Titel ab, beim Ablauf geht das Feld `symbol` vor. Gäste: Farbe nach Zugehörigkeit, Kinder grün.
+
+## Daten (localStorage `hochzeit-daten`)
+- Listen: siehe `LISTEN` in `js/daten.js`. `bereich` ist `h` (Hochzeit) oder `p` (Polterabend).
+- Jeder Satz hat `id` und `f` (`{feld: Zeitstempel}`), Werte sind immer einfach (kein Objekt, keine Liste). Nur über `setze`, `felderSetzen`, `einstSetzen` und `loesche` ändern, sonst fehlt der Zeitstempel fürs Zusammenführen.
+- `geloescht` merkt sich Löschungen (`{id: Zeitstempel}`).
+- Vorschläge haben feste ids und Zeitstempel 1, damit zwei Handys keine Doppelten erzeugen. Bestehende ids in `js/vorlagen.js` nie ändern. Auch die Reihenfolge von Posten und Ablauf bestimmt die id: Neues nur anhängen.
+- `frei_<terminId>` am Angebot: `frei` oder `belegt` für diesen Wunschtermin.
+
+## Berechnungen
+- Frist: `faellig` (festes Datum) geht vor, sonst Datum des Fests plus `tage`. Ist nur der Monat bekannt, gilt der 15.
+- Polterabend: `polterDatum`, sonst Hochzeit minus `polterTage` (Standard 1).
+- Personenzahl `anzahl(bereich)`: alle ohne Absage (Standard), nur Zusagen oder geschätzt.
+- Erwartete Kosten je Posten: tatsächlicher Preis, sonst geplanter Betrag. Budgetrest = Budget − (bezahlt + noch offen).
+- Nachfragen: `nachfassenAm`, sonst 14 Tage nach `angefragtAm`.
+- Ändert sich der Preis eines gebuchten Angebots, zieht der Posten mit, solange sein Preis nicht von Hand geändert wurde.

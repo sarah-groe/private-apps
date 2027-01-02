@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hochzeitsplaner – Tests</title>
+<style>
+  body{font-family:-apple-system,system-ui,sans-serif;margin:0;padding:16px;background:#f6f7f9;color:#2b2f36;max-width:760px}
+  h1{font-size:22px;margin:0 0 4px} .muted{color:#6b7280;font-size:14px}
+  .sum{margin:14px 0;padding:12px 14px;border-radius:12px;font-weight:600}
+  .ok{background:#dff3e4;color:#1f6b3a} .bad{background:#fbe3d6;color:#8a3b12}
+  ul{list-style:none;padding:0;margin:0} li{padding:8px 12px;border-bottom:1px solid #e5e7eb;background:#fff;font-size:14px}
+  li.f{background:#fbe3d6} li small{display:block;color:#6b7280;white-space:pre-wrap;word-break:break-word}
+  h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;margin:18px 0 6px}
+  iframe{display:none}
+</style>
+</head>
+<body>
+<h1>Hochzeitsplaner – Tests</h1>
+<span class="muted">Lädt die App im Testmodus (nichts wird gespeichert, deine Daten bleiben unberührt) und prüft Berechnungen, Zusammenführen und Ansichten.</span>
+<div id="sum" class="sum">Tests laufen …</div>
+<div id="out"></div>
+<iframe id="app" src="index.html?test"></iframe>
+<script>
+/* Jede Gruppe testet zusammengehörige Funktionen. Neue oder geänderte Funktionen bekommen hier ihre Tests. */
+const gruppen = [];
+const gruppe = (name, fn) => gruppen.push({name, fn});
+
+
+const neu = t => t.app('schliessen(); daten = leer(); ui.offen.clear(); gehe("start"); 0');
+/* Termin in n Tagen ab heute */
+const termin = (t, n) => t.app(`einstSetzen({terminId: setze("termine", "t1", {datum: plusTage(heute(), ${n})}).id}); 0`);
+
+gruppe("Testmodus und Eingaben", t => {
+  neu(t); t.wahr(t.app("TESTMODUS"), "App läuft im Testmodus");
+  const vor = localStorage.getItem("hochzeit-daten"); t.app('setze("notizen", null, {titel: "x"}); speichern(); 0');
+  t.gleich(localStorage.getItem("hochzeit-daten"), vor, "Speichern ändert die echten Daten nicht");
+  t.gleich(t.app('["1.250,50", "1250.5", "12.000", "80 €", ""].map(zahl)'), [1250.5, 1250.5, 12000, 80, null], "deutsche Beträge");
+  t.gleich(t.app('["abc", "-5"].map(x => Number.isNaN(zahl(x)))'), [true, true], "ungültige Beträge werden erkannt");
+  t.gleich(t.app('plusTage("2027-03-27", 2)'), "2027-03-29", "Datum über die Zeitumstellung");
+  t.gleich(t.app('tageBis("2027-03-29", "2027-03-27")'), 2, "Tage über die Zeitumstellung");
+});
+
+gruppe("Variabler Termin", t => {
+  neu(t);
+  t.gleich(t.app("hochzeitsDatum()"), null, "ohne Termin kein Datum"); t.gleich(t.app("polterDatum()"), null, "ohne Termin kein Polterabend");
+  t.app('setze("aufgaben", "a", {bereich: "h", titel: "A", tage: -30}); setze("aufgaben", "b", {bereich: "h", titel: "B", tage: -30, faellig: "2027-01-05"}); setze("aufgaben", "p", {bereich: "p", titel: "P", tage: -7}); 0');
+  t.gleich(t.app('frist(finde("aufgaben", "a"))'), null, "ohne Termin keine Frist");
+  t.app('setze("termine", "t1", {datum: "2027-06-12"}); setze("termine", "t2", {datum: "2027-09-01", nurMonat: true}); einstSetzen({terminId: "t1"}); 0');
+  t.gleich(t.app('["a", "b", "p"].map(i => frist(finde("aufgaben", i)))'), ["2027-05-13", "2027-01-05", "2027-06-04"], "Fristen aus Termin, festem Datum und Polterabend");
+  t.app('einstSetzen({terminId: "t2"}); 0');
+  t.gleich(t.app("hochzeitsDatum()"), "2027-09-15", "nur Monat bekannt: Monatsmitte");
+  t.gleich(t.app('["a", "b"].map(i => frist(finde("aufgaben", i)))'), ["2027-08-16", "2027-01-05"], "Fristen wandern mit, feste bleiben");
+  t.app('einstSetzen({polterTage: 7}); 0'); t.gleich(t.app("polterDatum()"), "2027-09-08", "Polterabend wandert mit");
+  t.app('einstSetzen({polterDatum: "2027-08-28"}); 0'); t.gleich(t.app("polterDatum()"), "2027-08-28", "festes Datum für den Polterabend geht vor");
+  t.app('loesche("termine", "t2"); 0'); t.gleich(t.app("hochzeitsDatum()"), null, "gelöschter Termin wird nicht mehr benutzt");
+  t.gleich(t.app('phaseName(phase({bereich: "h", tage: -365}))+"|"+phaseName(phase({bereich: "h", tage: 0}))+"|"+phaseName(phase({bereich: "h", tage: 5}))+"|"+phaseName(phase({bereich: "h"}))'), "12 bis 9 Monate vorher|Am Tag selbst|Danach|Ohne Zuordnung", "Zeitabschnitte");
+});
+
+gruppe("Gäste und Personenzahl", t => {
+  neu(t); t.app('einstSetzen({schaetz_h: 80}); 0');
+  t.gleich(t.app('anzahl("h").ges'), 80, "leere Liste: geschätzte Zahl");
+  t.gleich(t.app('personenAnlegen({namen: "Anna\\n\\n Ben \\nCleo", art: "erw", statusH: "geplant", statusP: "nein"})'), 3, "mehrere Namen, leere Zeilen zählen nicht");
+  t.app('daten.personen[0].statusH = "zugesagt"; daten.personen[1].statusH = "abgesagt"; daten.personen[2].art = "kind"; 0');
+  t.gleich(t.app('anzahl("h")'), {erw: 1, kind: 1, ges: 2, geschaetzt: false}, "alle ohne Absage, Kinder getrennt");
+  t.app('einstSetzen({basis_h: "zugesagt"}); 0'); t.gleich(t.app('anzahl("h").ges'), 1, "nur Zusagen");
+  t.app('einstSetzen({basis_h: "schaetzung"}); 0'); t.gleich(t.app('anzahl("h").ges'), 80, "geschätzte Zahl gewählt");
+  t.gleich(t.app('[gaesteUebernehmen(), gaesteZahlen("p").geplant, gaesteUebernehmen()]'), [2, 2, 0], "Hochzeitsgäste zum Polterabend, ohne Absagen und nur einmal");
+  t.gleich(t.app('gaesteZahlen("h")'), {nein: 0, geplant: 1, eingeladen: 0, zugesagt: 1, abgesagt: 1, offen: 1, gesamt: 3}, "Status für die Hochzeit bleibt unverändert");
+});
+
+gruppe("Budget", t => {
+  neu(t);
+  t.app(`personenAnlegen({namen: "A\\nB\\nC", statusH: "zugesagt"}); daten.personen[2].art = "kind"; einstSetzen({budget_h: 1000, budget_p: 50});
+    setze("posten", "e", {bereich: "h", name: "Essen", plan: 200, art: "gast", proGast: 80.5, proKind: 30}); setze("posten", "f", {bereich: "h", name: "Foto", plan: 500}); setze("posten", "x", {bereich: "p", name: "Fass", art: "fest", preis: 90});
+    setze("zahlungen", "z1", {postenId: "f", betrag: 100, bezahlt: true, wer: "Eltern"}); setze("zahlungen", "z2", {postenId: "f", betrag: 400, wer: "Eltern"}); setze("zahlungen", "z3", {postenId: "e", betrag: 50, bezahlt: true}); 0`);
+  t.gleich(t.app('kosten(finde("posten", "e"))'), 191, "Kosten pro Gast und Kind");
+  t.gleich(t.app('kosten({bereich: "h", art: "gast", proGast: 10})'), 30, "ohne Kinderpreis zählt der Gästepreis");
+  t.gleich(t.app('budgetZahlen("h")'), {plan: 700, erwartet: 691, bezahlt: 150, offen: 541, budget: 1000, gebraucht: 691, rest: 309}, "Summen der Hochzeit");
+  t.gleich(t.app('budgetZahlen("p").rest'), -40, "Polterabend hat ein eigenes Budget");
+  t.gleich(t.app('jeZahler("h")'), [{wer: "Eltern", bezahlt: 100, offen: 400}, {wer: "Ohne Angabe", bezahlt: 50, offen: 0}], "Summen je Zahler");
+  t.app('setze("zahlungen", "z1", {betrag: 600}); 0');
+  t.gleich(t.app('[postenZahlen(finde("posten", "f")).zuviel, budgetZahlen("h").rest]'), [100, 209], "mehr bezahlt als erwartet zählt gegen das Budget");
+  t.app('loesche("posten", "f"); 0'); t.gleich(t.app('daten.zahlungen.map(z => z.id)'), ["z3"], "Posten löschen nimmt seine Zahlungen mit");
+});
+
+gruppe("Angebote", t => {
+  neu(t);
+  t.app(`setze("angebote", "a", {bereich: "h", kategorie: "foto", anbieter: "Eins", status: "erhalten", art: "fest", preis: 1500}); setze("posten", "p", {bereich: "h", kategorie: "foto", name: "Fotograf", plan: 1200}); 0`);
+  t.gleich(t.app('guenstigstes("h", "foto")'), null, "ein Angebot: kein Vergleich");
+  t.app('setze("angebote", "b", {bereich: "h", kategorie: "foto", anbieter: "Zwei", status: "erhalten", art: "fest", preis: 1300}); setze("angebote", "c", {bereich: "h", kategorie: "foto", anbieter: "Drei", status: "abgelehnt", art: "fest", preis: 900}); 0');
+  t.gleich(t.app('guenstigstes("h", "foto")'), "b", "günstigstes ohne abgelehnte");
+  t.app('setze("termine", "t1", {datum: "2027-06-12"}); einstSetzen({terminId: "t1"}); setze("angebote", "e", {bereich: "h", kategorie: "foto", anbieter: "Fünf", status: "erhalten", art: "fest", preis: 1000, frei_t1: "belegt"}); 0');
+  t.gleich(t.app('guenstigstes("h", "foto")'), "b", "am Termin belegte Anbieter zählen nicht");
+  t.app('buchen("a", "p"); 0'); t.gleich(t.app('[finde("angebote", "a").status, finde("posten", "p").preis, finde("posten", "p").plan, daten.posten.length]'), ["gebucht", 1500, 1200, 1], "Buchen übernimmt den Preis, der Plan bleibt");
+  t.app('angebotSpeichern("a", {preis: 1600}); 0'); t.gleich(t.app('finde("posten", "p").preis'), 1600, "neuer Angebotspreis zieht im Budget mit");
+  t.app('setze("posten", "p", {preis: 1650}); angebotSpeichern("a", {preis: 1700}); 0'); t.gleich(t.app('finde("posten", "p").preis'), 1650, "von Hand angepasster Preis bleibt");
+  t.app('buchen("b"); 0'); t.gleich(t.app('daten.posten[1].name + daten.posten[1].preis'), "Zwei1300", "Buchen ohne Posten legt einen an");
+  t.app('setze("angebote", "d", {bereich: "h", kategorie: "foto", anbieter: "Vier"}); setze("posten", "q", {bereich: "h", art: "fest", preis: 70}); buchen("d", "q"); 0'); t.gleich(t.app('finde("posten", "q").preis'), 70, "Angebot ohne Preis löscht keinen Preis im Budget");
+  t.gleich(t.app('[nachfassen({status: "angefragt", angefragtAm: "2027-01-01"}), nachfassen({status: "angefragt", angefragtAm: "2027-01-01", nachfassenAm: "2027-01-05"}), nachfassen({status: "erhalten", angefragtAm: "2027-01-01"})]'), ["2027-01-15", "2027-01-05", null], "Nachfragen nach 14 Tagen, eigenes Datum oder gar nicht");
+});
+
+gruppe("Steht an", t => {
+  neu(t); termin(t, 40);
+  t.app(`setze("aufgaben", "a", {bereich: "h", titel: "A", tage: -30}); setze("aufgaben", "b", {bereich: "h", titel: "B", tage: 0}); setze("aufgaben", "c", {bereich: "h", titel: "C", tage: -60, erledigt: true});
+    setze("posten", "p", {bereich: "h", name: "DJ"}); setze("zahlungen", "z", {postenId: "p", betrag: 5, faellig: plusTage(heute(), 3)}); setze("angebote", "o", {bereich: "h", anbieter: "O", status: "angefragt", angefragtAm: plusTage(heute(), -20)}); 0`);
+  t.gleich(t.app('anstehend("h").map(x => x.art)'), ["nachfassen", "zahlung", "aufgabe"], "sortiert, ohne Erledigtes und ohne ferne Fristen");
+  t.app('setze("zahlungen", "z", {faellig: plusTage(heute(), 13)}); setze("aufgaben", "a", {tage: -45}); 0'); t.gleich(t.app('anstehend("h").map(x => x.art)'), ["nachfassen", "zahlung", "aufgabe"], "überfällige Aufgaben verdrängen keine Zahlungen");
+  t.gleich(t.app('anstehend("p")'), [], "Polterabend getrennt");
+});
+
+gruppe("Vorschläge", t => {
+  neu(t);
+  t.gleich(t.app('[vorschlaegeUebernehmen("aufgaben", aufgabenVorschlag("h")), vorschlaegeUebernehmen("aufgaben", aufgabenVorschlag("h"))]'), [33, 0], "zweimal übernehmen erzeugt nichts doppelt");
+  t.app('loesche("aufgaben", "v-aufgabe-h-01"); 0'); t.gleich(t.app('vorschlaegeUebernehmen("aufgaben", aufgabenVorschlag("h"))'), 0, "gelöschter Vorschlag kommt nicht zurück");
+  t.wahr(t.app('["h", "p"].every(b => postenVorschlag(b).every(p => KATEGORIEN[p.kategorie]))'), "alle Posten haben eine bekannte Kategorie");
+});
+
+gruppe("Symbole", t => {
+  neu(t); const s = (x, g) => t.app(`symbolFuer(${JSON.stringify(x)}, ${JSON.stringify(g || null)}, "uhr")[0]`);
+  t.gleich(t.app('ABLAUF_VORSCHLAG.h.map(x => symbolFuer(x[1], null, "uhr")[1])'), ["schere", "kleidung", "herz", "essen", "kamera", "torte", "essen", "musik", "essen"], "Ablauf der Hochzeit");
+  t.gleich(t.app('ABLAUF_VORSCHLAG.p.map(x => symbolFuer(x[1], null, "uhr")[1])'), ["technik", "gaeste", "scherben", "scherben", "essen", "musik"], "Ablauf des Polterabends");
+  t.gleich([s("Trauzeugen fragen"), s("Ringe aussuchen"), s("Geschirr zurückbringen"), s("Adressen sammeln"), s("")], ["Gäste", "Ringe", "Uhr", "Uhr", "Uhr"], "ähnliche Wörter werden nicht verwechselt");
+  t.gleich([s("Gruppenfotos", "musik"), s("Gruppenfotos", "gibtsnicht")], ["Musik", "Foto und Film"], "selbst gewähltes Symbol geht vor, unbekanntes zählt nicht");
+  t.app('setze("ablauf", "x", {bereich: "h", titel: "Spiel", zeit: "20:00"}); AKTION.form({liste: "ablauf", id: "x"}); $("f-symbol").value = "blumen"; $("form").requestSubmit(); gehe("ablauf"); 0');
+  t.gleich(t.app('document.querySelector("#main .z .kachel use").getAttribute("href")'), "#i-blume", "gewähltes Symbol wird gespeichert und angezeigt");
+  t.wahr(t.app('Object.values(SYMBOLE).every(s => $("i-" + s[1]))'), "alle wählbaren Symbole gibt es");
+});
+
+gruppe("Zusammenführen", t => {
+  neu(t);
+  t.app(`setze("personen", "x", {name: "Anna", statusH: "geplant"}); setze("personen", "y", {name: "Ben"}); setze("posten", "p", {name: "DJ"}); window.A = kopie(daten); window.B = kopie(daten);
+    const spaeter = (d, l, id, w, ms) => { const s = d[l].find(x => x.id === id); Object.keys(w).forEach(k => { s[k] = w[k]; s.f[k] = Date.now() + ms; }); }; window.spaeter = spaeter;
+    spaeter(A, "personen", "x", {statusH: "zugesagt"}, 1000); spaeter(B, "personen", "x", {kost: "vegan"}, 2000); spaeter(A, "personen", "y", {name: "Benno"}, 1000); spaeter(B, "personen", "y", {name: "Benedikt"}, 2000); 0`);
+  t.gleich(t.app('mischen(A, B).personen.map(p => [p.name, p.statusH, p.kost])'), [["Anna", "zugesagt", "vegan"], ["Benedikt", null, null]], "verschiedene Felder bleiben beide, gleiches Feld: neuere Änderung", 0);
+  t.wahr(t.app('const o = d => LISTEN.map(l => d[l].map(s => JSON.stringify(Object.entries(s).filter(e => e[0] !== "f").sort())).sort()); JSON.stringify(o(mischen(A, B))) === JSON.stringify(o(mischen(B, A)))'), "beide Richtungen ergeben dasselbe");
+  t.gleich(t.app('A.personen = A.personen.filter(p => p.id !== "x"); A.geloescht.x = Date.now() + 5000; mischen(A, B).personen.map(p => p.id)'), ["y"], "Gelöschtes bleibt gelöscht");
+  t.gleich(t.app('spaeter(B, "personen", "x", {notiz: "neu"}, 9000); mischen(A, B).personen.map(p => p.id).sort()'), ["x", "y"], "nach dem Löschen noch geändert: bleibt");
+  t.gleich(t.app('A.posten = []; A.geloescht.p = Date.now() + 5000; B.zahlungen.push({id: "z", postenId: "p", betrag: 1, f: {betrag: 1}}); mischen(A, B).zahlungen.length'), 0, "keine Zahlung ohne Posten");
+  t.app('daten = leer(); vorschlaegeUebernehmen("aufgaben", aufgabenVorschlag("h")); window.C = kopie(daten); setze("aufgaben", "v-aufgabe-h-01", {erledigt: true}); 0');
+  t.gleich(t.app('const m = mischen(C, daten); [m.aufgaben.length, m.aufgaben.find(a => a.id === "v-aufgabe-h-01").erledigt]'), [33, true], "Vorschläge auf beiden Geräten: keine Doppelten, Erledigtes bleibt");
+});
+
+gruppe("Import und Export", t => {
+  neu(t);
+  t.gleich(t.app('[pruefen(null), pruefen([]), pruefen({eintraege: []})]'), [null, null, null], "fremde Dateien werden abgelehnt");
+  t.gleich(t.app('pruefen({format: FORMAT, personen: [{id: "a", name: "A"}, {id: "a"}, {name: "ohne id"}, null, {id: "<b>"}], posten: "x"}).personen.length'), 1, "kaputte und doppelte Sätze fallen weg");
+  t.app('setze("personen", "a", {name: "A", statusH: "zugesagt"}); setze("posten", "p", {bereich: "h", name: "Torte", kategorie: "torte", plan: 1.5}); 0');
+  t.wahr(t.app('JSON.stringify(pruefen(JSON.parse(exportText()))) === JSON.stringify(daten)'), "Export und Import ergeben denselben Stand");
+  t.gleich(t.app('csvText([["=1+1", 1.5, null, "a\\"b"]])'), '\ufeff"\'=1+1";"1,50";"";"a""b"', "CSV: Komma, Anführungszeichen, keine Formeln");
+  t.gleich(t.app('["gaeste", "budget", "angebote"].map(a => csvZeilen(a).every((z, i, l) => z.length === l[0].length))'), [true, true, true], "CSV-Zeilen passen zur Kopfzeile");
+});
+
+gruppe("Sitzplan und Ablauf", t => {
+  neu(t); t.app('setze("tische", "t", {name: "Tisch 1", plaetze: 2}); setze("personen", "a", {name: "A", statusH: "zugesagt", tischId: "t"}); setze("personen", "b", {name: "B", statusH: "zugesagt"}); 0');
+  t.gleich(t.app('[amTisch("t").length, ohneTisch().length]'), [1, 1], "zugeordnet und ohne Platz");
+  t.app('setze("personen", "a", {statusH: "abgesagt"}); 0'); t.gleich(t.app('amTisch("t").length'), 0, "Absage macht den Platz frei");
+  t.app('setze("personen", "a", {statusH: "zugesagt"}); loesche("tische", "t"); 0'); t.gleich(t.app("ohneTisch().length"), 2, "Tisch gelöscht: Gäste wieder ohne Platz");
+  t.app('["00:30", "14:00", "09:00"].forEach(z => setze("ablauf", null, {bereich: "h", zeit: z, titel: z})); 0'); t.gleich(t.app('ablaufVon("h").map(x => x.zeit)'), ["09:00", "14:00", "00:30"], "nach Mitternacht steht am Ende");
+});
+
+gruppe("Formulare", t => {
+  neu(t);
+  t.app('AKTION.form({liste: "personen", b: "h"}); $("form").requestSubmit(); 0'); t.gleich(t.app("[daten.personen.length, fenster.open]"), [0, true], "Pflichtfeld leer: nichts gespeichert, Fenster bleibt offen");
+  t.app('$("f-name").value = "Dora"; $("form").requestSubmit(); 0'); t.gleich(t.app("[daten.personen[0].name, daten.personen[0].statusH, fenster.open]"), ["Dora", "geplant", false], "Person gespeichert");
+  t.app('AKTION.form({liste: "aufgaben", b: "p"}); $("f-titel").value = "X"; $("form").requestSubmit(); 0'); t.gleich(t.app("[daten.aufgaben[0].bereich, daten.aufgaben[0].tage]"), ["p", null], "ohne Frist und Datum speicherbar");
+  t.app('AKTION.form({liste: "posten", b: "h"}); $("f-name").value = "Y"; $("f-plan").value = "abc"; $("form").requestSubmit(); 0'); t.gleich(t.app("daten.posten.length"), 0, "ungültiger Betrag wird nicht gespeichert"); t.app("schliessen(); 0");
+  t.app('AKTION.form({liste: "personen", id: daten.personen[0].id}); AKTION.formloeschen(); 0'); t.gleich(t.app("daten.personen.length"), 0, "löschen");
+  t.app('$("tundo").click(); 0'); t.gleich(t.app("[daten.personen.length, Object.keys(daten.geloescht).length]"), [1, 0], "Rückgängig holt die Person zurück");
+  for (const l of t.app("Object.keys(FORMEN)")) { t.app(`AKTION.form({liste: "${l}", b: "h"}); 0`); t.wahr(t.app('fenster.open && $("form").noValidate'), "Formular öffnet, Browser blockiert nicht: " + l); t.app("schliessen(); 0"); }
+});
+
+gruppe("Ansichten", t => {
+  neu(t);
+  const alle = name => { for (const s of t.app("Object.keys(ANSICHT)")) { t.app(`gehe("${s}"); 0`); t.wahr(!/undefined|NaN|\[object/.test(t.app('$("main").innerHTML')), name + ": " + s); }
+    for (const p of t.app("Object.keys(POLTER)")) { t.app(`gehe("polter", "${p}"); 0`); t.wahr(!/undefined|NaN|\[object/.test(t.app('$("main").innerHTML')), name + ": Polterabend " + p); } };
+  t.wahr(t.app('anstehendHtml([])').includes("Ohne Termin"), "ohne Termin: Hinweis statt „nichts steht an“");
+  alle("leer"); termin(t, 100); t.wahr(t.app('anstehendHtml([])').includes("nichts an"), "mit Termin: nichts steht an");
+  const boese = "<img src=x onerror=1>";
+  t.app(`["h", "p"].forEach(b => { vorschlaegeUebernehmen("aufgaben", aufgabenVorschlag(b)); vorschlaegeUebernehmen("posten", postenVorschlag(b)); vorschlaegeUebernehmen("ablauf", ablaufVorschlag(b)); });
+    const x = ${JSON.stringify(boese)}; setze("personen", "a", {name: x, gruppe: x, kost: x, allergien: x, rolle: x, statusH: "zugesagt", statusP: "zugesagt"}); setze("tische", "t", {name: x, plaetze: 1, notiz: x}); setze("geschenke", "g", {von: x, was: x, betrag: 5}); setze("notizen", "n", {titel: x, text: x, link: "javascript:alert(1)"});
+    setze("mitbringen", "m", {titel: x, wer: x, menge: x}); ["h", "p"].forEach(b => setze("angebote", "o" + b, {bereich: b, kategorie: "foto", anbieter: x, status: "erhalten", art: "fest", preis: 9, leistung: x, sterne: 3, tel: x, mail: x, web: x})); setze("zahlungen", "z", {postenId: "v-posten-h-01", betrag: 5, name: x, wer: x, faellig: heute()}); 0`);
+  alle("gefüllt");
+  t.gleich(t.app('gehe("start"); Object.keys(SEITEN).filter(s => { const k = document.querySelector(`.bereiche [data-id="${s}"] .kachel`); if (!k) return false; const f = getComputedStyle(k).backgroundColor; gehe(s); const gleich = getComputedStyle($("kopf")).backgroundColor === f; gehe("start"); return !gleich; })'), [], "Unterseiten haben die Farbe ihrer Kachel");
+  t.app('gehe("polter"); gehe("start"); 0'); t.gleich(t.app("document.body.dataset.farbe || null"), null, "Übersicht behält ihr Blau");
+  let bilder = 0; for (const s of t.app("Object.keys(ANSICHT)")) { t.app(`gehe("${s}"); 0`); bilder += t.app('document.querySelectorAll("#main img").length'); }
+  t.gleich(bilder, 0, "HTML in Eingaben wird nicht ausgeführt");
+  t.gleich(t.app('linkHtml("javascript:alert(1)")'), "", "nur Web-Links werden verlinkt");
+  t.wahr(t.app('[...document.querySelectorAll("use")].every(u => document.querySelector(u.getAttribute("href")))'), "alle Symbole vorhanden"); neu(t);
+});
+
+const tief = (a, b, eps) => { if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) <= (eps || 0); return JSON.stringify(a) === JSON.stringify(b); };
+async function lauf(){
+  const w = document.getElementById("app").contentWindow;
+  if (!w.__hochzeitTest) { document.getElementById("sum").textContent = "Die App hat den Testmodus nicht gestartet."; document.getElementById("sum").className = "sum bad"; return; }
+  let ok = 0, fail = 0, html = "";
+  for (const g of gruppen) {
+    const zeilen = [];
+    const t = {
+      app: code => w.__hochzeitTest(code),
+      gleich(ist, soll, name, eps){ const gut = tief(ist, soll, eps); gut ? ok++ : fail++; zeilen.push({gut, name, info: gut ? "" : `erwartet: ${JSON.stringify(soll)}\nbekommen: ${JSON.stringify(ist)}`}); },
+      wahr(ist, name){ this.gleich(!!ist, true, name); }
+    };
+    try { await g.fn(t); } catch(e){ fail++; zeilen.push({gut: false, name: "Fehler in der Gruppe", info: String(e && e.stack || e)}); }
+    html += `<h2>${g.name}</h2><ul>${zeilen.map(z => `<li class="${z.gut ? "" : "f"}">${z.gut ? "✓" : "✗"} ${z.name}${z.info ? `<small>${z.info.replace(/</g, "&lt;")}</small>` : ""}</li>`).join("")}</ul>`;
+  }
+  document.getElementById("out").innerHTML = html;
+  const s = document.getElementById("sum");
+  s.textContent = fail ? `${fail} von ${ok + fail} Tests fehlgeschlagen` : `Alle ${ok} Tests bestanden`;
+  s.className = "sum " + (fail ? "bad" : "ok");
+  document.title = (fail ? "✗ " : "✓ ") + "Hochzeitsplaner – Tests";
+}
+document.getElementById("app").addEventListener("load", () => setTimeout(lauf, 300));
+</script>
+</body>
+</html>
