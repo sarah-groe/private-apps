@@ -203,15 +203,16 @@ function anzahl(b) {
 }
 
 /* ---------- Kosten ----------
-   art 'fest': preis
+   art 'fest': preis + grund
    art 'gast': grund + proGast × Erwachsene + proK1 … proK3 × Kinder je Stufe, mindestens mindest (€) bzw. mindestPers (Personen)
-   Dazu zusatz (weitere feste Kosten) und extraFix/extraGast (nötige Extras aus der Leistungsliste). netto: Mehrwertsteuer kommt dazu.
+   grund sind die freiwilligen Fixkosten. Dazu zusatz (weitere feste Kosten) und extraFix/extraGast (nötige Extras aus der Leistungsliste). netto: Mehrwertsteuer kommt dazu.
    Leerer Kinderpreis = Preis pro Gast. proKind ist das alte Feld vor den Altersstufen. */
 const PREISFELDER = ['art', 'preis', 'proGast', 'proKind', 'proK1', 'proK2', 'proK3', 'grund', 'mindest', 'mindestPers', 'zusatz', 'netto', 'mwst', 'eigeneStufen', 's1', 's2', 's3', 'extraFix', 'extraGast'];
 const preisWie = s => Object.fromEntries(PREISFELDER.map(k => [k, s[k] === false ? null : s[k] ?? null]));
-/* erwachsene: rechnet statt mit der Gästeliste mit so vielen Erwachsenen */
-function rechnung(s, erwachsene) {
-  const g = grenzen(s), n = erwachsene == null ? stufenZahlen(s.bereich, g) : { erw: erwachsene, kinder: g.map(() => 0), ges: erwachsene };
+/* wer: nichts = Gästeliste · Zahl = so viele Erwachsene · { plus: n } = Gästeliste und n Erwachsene mehr oder weniger */
+function rechnung(s, wer) {
+  const g = grenzen(s), n = typeof wer === 'number' ? { erw: wer, kinder: g.map(() => 0), ges: wer } : stufenZahlen(s.bereich, g);
+  if (wer && wer.plus) { const plus = Math.max(-n.erw, wer.plus); n.erw += plus; n.ges += plus; }
   let summe, mindestGreift = false;
   if (s.art === 'gast') {
     if (s.proGast == null && s.grund == null) return null;
@@ -220,14 +221,14 @@ function rechnung(s, erwachsene) {
     if (s.mindestPers > n.ges) { summe += (s.mindestPers - n.ges) * voll; mindestGreift = true; }
     if (s.mindest > summe) { summe = s.mindest; mindestGreift = true; }
   } else {
-    if (s.preis == null) return null;
-    summe = s.preis;
+    if (s.preis == null && s.grund == null) return null;
+    summe = (s.preis ?? 0) + (s.grund ?? 0);
   }
   summe += (s.zusatz ?? 0) + (s.extraFix ?? 0) + (s.extraGast ?? 0) * n.ges;
   if (s.netto) summe *= 1 + (s.mwst ?? 19) / 100;
   return { summe: cent(summe), mindestGreift };
 }
-const kosten = (s, erwachsene) => rechnung(s, erwachsene)?.summe ?? null;
+const kosten = (s, wer) => rechnung(s, wer)?.summe ?? null;
 function postenZahlen(p) {
   const k = kosten(p), z = daten.zahlungen.filter(x => x.postenId === p.id);
   const bezahlt = cent(z.filter(x => x.bezahlt).reduce((s, x) => s + (x.betrag || 0), 0));
@@ -285,8 +286,14 @@ function extrasVon(a) {
   leistungenVon(a.bereich, a.kategorie).filter(l => l.prio === 'muss' && leistungStand(a, l) === 'extra').forEach(l => a['lg_' + l.id] ? gast += a['lb_' + l.id] : fix += a['lb_' + l.id]);
   return { extraFix: cent(fix) || null, extraGast: cent(gast) || null };
 }
-const preisFuerPosten = a => ({ ...preisWie(a), ...extrasVon(a) });
-const endpreis = (a, erwachsene) => kosten({ ...a, ...extrasVon(a) }, erwachsene);
+/* Preis an einem Wunschtermin: tp_<terminId> ersetzt Betrag bzw. Preis pro Gast, tf_<terminId> die Fixkosten. Ohne Angabe gilt der normale Preis. */
+function mitTermin(a, terminId = einst('terminId')) {
+  if (a.bereich !== 'h' || !terminId) return a;
+  const p = a['tp_' + terminId], f = a['tf_' + terminId], gast = a.art === 'gast';
+  return { ...a, ...(p == null ? {} : { [gast ? 'proGast' : 'preis']: p }), ...(f != null ? { grund: f } : {}) };
+}
+const preisFuerPosten = (a, terminId) => ({ ...preisWie(mitTermin(a, terminId)), ...extrasVon(a) });
+const endpreis = (a, wer, terminId) => kosten({ ...mitTermin(a, terminId), ...extrasVon(a) }, wer);
 /* Aufpreis eines einzelnen Extras für die aktuelle Gästezahl, mit Mehrwertsteuer */
 const aufpreis = (a, l) => cent(a['lb_' + l.id] * (a['lg_' + l.id] ? anzahl(a.bereich).ges : 1) * (a.netto ? 1 + (a.mwst ?? 19) / 100 : 1));
 function bewertung(a) {
@@ -296,9 +303,9 @@ function bewertung(a) {
   return r;
 }
 /* Angebote, die für den Vergleich taugen: mit Preis, nicht abgelehnt, am gewählten Termin nicht belegt */
-function vergleichbare(b, kat) {
-  const belegt = 'frei_' + einst('terminId');
-  return daten.angebote.filter(a => a.bereich === b && a.kategorie === kat && a.status !== 'abgelehnt' && !(b === 'h' && a[belegt] === 'belegt') && endpreis(a) != null);
+const belegtAm = (a, terminId) => a.bereich === 'h' && a['frei_' + terminId] === 'belegt';
+function vergleichbare(b, kat, terminId = einst('terminId')) {
+  return daten.angebote.filter(a => a.bereich === b && a.kategorie === kat && a.status !== 'abgelehnt' && !belegtAm(a, terminId) && endpreis(a, null, terminId) != null);
 }
 /* Ab wie vielen Erwachsenen a und b die Rangfolge tauschen, von n aus gesehen: { unter, ab } oder null */
 function wechsel(a, b, n) {
@@ -324,14 +331,64 @@ function buchen(angebotId, postenId) {
   return setze('posten', postenId, werte);
 }
 /* Ändert sich der Endpreis eines gebuchten Angebots, zieht der Posten mit, solange sein Preis nicht von Hand angepasst wurde */
+const gleich = (p, a) => JSON.stringify(preisWie(p)) === JSON.stringify(preisFuerPosten(a));
 function mitPreisabgleich(tun) {
-  const gleich = (p, a) => JSON.stringify(preisWie(p)) === JSON.stringify(preisFuerPosten(a));
   const folgt = daten.posten.filter(p => { const a = p.angebotId && finde('angebote', p.angebotId); return a && gleich(p, a); }).map(p => p.id);
   const r = tun();
   folgt.forEach(id => { const p = finde('posten', id), a = p && finde('angebote', p.angebotId); if (a && !gleich(p, a)) felderSetzen(p, preisFuerPosten(a)); });
   return r;
 }
 const angebotSpeichern = (id, werte) => mitPreisabgleich(() => setze('angebote', id, werte));
+
+/* ---------- Kostenstand ----------
+   Was das Fest nach heutigem Wissen kostet, Posten für Posten, für einen Wunschtermin und eine Gästezahl.
+   art: fest (gebucht oder Preis eingetragen), angebot (günstigstes offenes Angebot), plan (nur geschätzt), fehlt (kein Betrag).
+   Je Kategorie ersetzt ein offenes Angebot den größten Posten ohne Preis, damit nichts doppelt zählt. */
+function kostenStand(b, terminId = einst('terminId'), wer = null) {
+  const zeilen = [], verknuepft = new Set(daten.posten.map(p => p.angebotId).filter(Boolean));
+  const zeile = (key, name, kategorie, art, betrag, mehr = {}) => zeilen.push({ key, name, kategorie, art, betrag: cent(betrag), hoch: cent(betrag), ...mehr });
+  Object.keys(KATEGORIEN).forEach(k => {
+    const posten = daten.posten.filter(p => p.bereich === b && kat(p.kategorie) === KATEGORIEN[k]), frei = [];
+    posten.forEach(p => {
+      const a = p.angebotId && finde('angebote', p.angebotId), s = a && gleich(p, a) ? { ...p, ...preisFuerPosten(a, terminId) } : p, n = kosten(s, wer);
+      if (n == null && !a) { frei.push(p); return; }
+      const bezahlt = postenZahlen(p).bezahlt;
+      zeile(p.id, p.name, k, n != null ? 'fest' : p.plan != null ? 'plan' : 'fehlt', Math.max(n ?? p.plan ?? 0, bezahlt), a ? { anbieter: a.anbieter, belegt: belegtAm(a, terminId) } : {});
+    });
+    frei.sort((x, y) => (y.plan ?? -1) - (x.plan ?? -1) || (x.id < y.id ? -1 : 1));
+    const nimm = () => { const p = frei.shift(); return p ? [p.id, p.name, postenZahlen(p).bezahlt] : ['k_' + k, kat(k)[0], 0]; };
+    /* Gebucht, aber keinem Posten zugeordnet */
+    const gebucht = daten.angebote.filter(a => a.bereich === b && kat(a.kategorie) === KATEGORIEN[k] && a.status === 'gebucht' && !verknuepft.has(a.id) && endpreis(a, wer, terminId) != null);
+    gebucht.forEach(a => { const [key, name, bezahlt] = frei.length ? nimm() : [a.id, a.anbieter, 0]; zeile(key, name, k, 'fest', Math.max(endpreis(a, wer, terminId), bezahlt), { anbieter: a.anbieter, belegt: belegtAm(a, terminId) }); });
+    const alle = vergleichbare(b, k, terminId).filter(a => a.status !== 'gebucht'), gut = alle.filter(a => bewertung(a).ok);
+    const pool = (gut.length ? gut : alle).map(a => [a, endpreis(a, wer, terminId)]).sort((x, y) => x[1] - y[1]);
+    if (pool.length && (frei.length || (!posten.length && !gebucht.length))) {
+      const [key, name, bezahlt] = nimm();
+      zeile(key, name, k, 'angebot', Math.max(pool[0][1], bezahlt), { hoch: cent(Math.max(pool.at(-1)[1], bezahlt)), anbieter: pool[0][0].anbieter });
+    }
+    frei.forEach(p => zeile(p.id, p.name, k, p.plan == null ? 'fehlt' : 'plan', Math.max(p.plan ?? 0, postenZahlen(p).bezahlt)));
+  });
+  const summe = (...arten) => cent(zeilen.filter(z => !arten.length || arten.includes(z.art)).reduce((s, z) => s + z.betrag, 0));
+  return { zeilen, summe: summe(), fest: summe('fest'), angebot: summe('angebot'), plan: summe('plan', 'fehlt'), hoch: cent(zeilen.reduce((s, z) => s + z.hoch, 0)), fehlt: zeilen.filter(z => z.art === 'fehlt') };
+}
+/* Wunschtermine mit Kosten. luecken: Hier ist kein Anbieter frei oder mit Preis, an einem anderen Termin schon. Solche Termine sähen sonst zu günstig aus. */
+function terminVergleich() {
+  const akt = einst('terminId'), l = daten.termine.filter(t => istDatum(t.datum) && (t.datum >= heute() || t.id === akt)).sort((x, y) => x.datum.localeCompare(y.datum));
+  const r = l.map(t => ({ t, ...kostenStand('h', t.id) })), echt = new Map();
+  r.forEach(x => x.zeilen.forEach(z => { if (z.art === 'fest' || z.art === 'angebot') echt.set(z.key, z); }));
+  r.forEach(x => {
+    x.luecken = [...echt.values()].filter(z => !x.zeilen.some(y => y.key === z.key && (y.art === 'fest' || y.art === 'angebot')));
+    x.belegt = x.zeilen.filter(z => z.belegt); x.ok = !x.luecken.length && !x.belegt.length;
+  });
+  const gut = r.filter(x => x.ok), min = gut.length ? Math.min(...gut.map(x => x.summe)) : null;
+  return { l: r, min, guenstig: min == null ? [] : gut.filter(x => x.summe === min) };
+}
+/* Was ein weiterer erwachsener Gast kostet und die Summen bei anderen Gästezahlen */
+const gastMehr = b => cent(kostenStand(b, undefined, { plus: 1 }).summe - kostenStand(b).summe);
+function gaesteStufen(b) {
+  const n = anzahl(b), rund = Math.round(n.ges / 10) * 10, eigene = [1, 2, 3].map(i => einst('gz' + i + '_' + b)).filter(x => x > 0);
+  return [...new Set(eigene.length ? eigene : [rund - 20, rund, rund + 20])].filter(x => x > 0 && x >= n.kind).sort((x, y) => x - y).map(x => ({ n: x, summe: kostenStand(b, undefined, { plus: x - n.ges }).summe }));
+}
 
 /* ---------- Aufgaben ---------- */
 /* Festes Datum geht vor, sonst Hochzeits- bzw. Polterabend-Datum plus Abstand in Tagen */

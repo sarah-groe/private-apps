@@ -82,18 +82,17 @@ const zahlerNamen = () => ['Wir beide', einst('name1'), einst('name2'), 'Eltern'
 const bereichFeld = { k: 'bereich', l: 'Gehört zu', typ: 'wahl', opt: paare(BEREICH) };
 const katFeld = { k: 'kategorie', l: 'Kategorie', typ: 'wahl', opt: Object.entries(KATEGORIEN).map(([k, v]) => [k, v[0]]) };
 /* Preisfelder für Angebot und Posten. Seltene Angaben erscheinen erst mit „Weitere Preisangaben“. */
-const SELTEN = ['grund', 'mindestPers', 'mindest', 'zusatz', 'netto', 'mwst', 'eigeneStufen', 's1', 's2', 's3'];
+const SELTEN = ['mindestPers', 'mindest', 'zusatz', 'netto', 'mwst', 'eigeneStufen', 's1', 's2', 's3'];
 function preisFelder(s, name = 'Preis') {
   const gast = ['art', 'gast'], mehr = ['mehrPreis', true], g = grenzen(s), eigene = [gast, mehr, ['eigeneStufen', true]];
   const stufen = [0, 1, 2].filter(i => i < Math.max(g.length, grenzen().length) || s['proK' + (i + 1)] != null);
   return [
     { k: 'art', l: name, typ: 'wahl', opt: [['fest', 'Festpreis'], ['gast', 'Pro Gast']] },
-    { k: 'preis', l: 'Betrag in €', typ: 'geld', wenn: ['art', 'fest'], ph: 'z. B. 1.250' },
-    { k: 'proGast', l: 'Pro Erwachsenem in €', typ: 'geld', wenn: gast, ph: 'z. B. 85' },
+    { k: 'preis', l: 'Betrag in €', typ: 'geld', halb: true, wenn: ['art', 'fest'], ph: 'z. B. 1.250' },
+    { k: 'proGast', l: 'Pro Erwachsenem in €', typ: 'geld', halb: true, wenn: gast, ph: 'z. B. 85' }, { k: 'grund', l: 'Dazu Fixkosten in €', typ: 'geld', halb: true, ph: 'keine' },
     ...stufen.map(i => ({ k: 'proK' + (i + 1), l: (stufenNamen(g)[i] || 'Kinderstufe ' + (i + 1)) + ' in €', typ: 'geld', halb: true, wenn: gast, ph: 'voller Preis' })),
-    { k: 'mehrPreis', l: 'Weitere Preisangaben', typ: 'haken', hilfe: 'Grundpreis, Mindestumsatz, Nebenkosten, Mehrwertsteuer' },
+    { k: 'mehrPreis', l: 'Weitere Preisangaben', typ: 'haken', hilfe: 'Mindestumsatz, Nebenkosten, Mehrwertsteuer' },
     { k: 'zusatz', l: 'Nebenkosten in €', typ: 'geld', wenn: mehr, hilfe: 'Was immer dazukommt: Anfahrt, Personal, Reinigung, Korkgeld.' },
-    { k: 'grund', l: 'Grundpreis in €', typ: 'geld', wenn: [gast, mehr], hilfe: 'Zum Beispiel Raummiete, zusätzlich zum Preis pro Gast.' },
     { k: 'mindest', l: 'Mindestumsatz in €', typ: 'geld', halb: true, wenn: [gast, mehr] }, { k: 'mindestPers', l: 'Mindestzahl Personen', typ: 'zahl', halb: true, wenn: [gast, mehr] },
     { k: 'netto', l: 'Preise sind ohne Mehrwertsteuer', typ: 'haken', wenn: mehr }, { k: 'mwst', l: 'Mehrwertsteuer', typ: 'wahl', opt: [['19', '19 %'], ['7', '7 %']], wenn: [mehr, ['netto', true]] },
     { k: 'eigeneStufen', l: 'Andere Altersgrenzen für Kinder', typ: 'haken', wenn: [gast, mehr] },
@@ -127,7 +126,8 @@ const FORMEN = {
     { k: 'anbieter', l: 'Anbieter', pflicht: true }, { ...katFeld, halb: true }, { k: 'status', l: 'Stand', halb: true, typ: 'wahl', opt: paare(ANGEBOT) },
     ...preisFelder(s), { k: 'leistung', l: 'Beschreibung', typ: 'lang', zeilen: 2 },
     { k: 'angefragtAm', l: 'Angefragt am', typ: 'datum', halb: true }, { k: 'nachfassenAm', l: 'Nachfragen am', typ: 'datum', halb: true }, { k: 'terminAm', l: 'Termin vor Ort', typ: 'datum', halb: true }, { k: 'gueltigBis', l: 'Angebot gültig bis', typ: 'datum', halb: true },
-    ...daten.termine.filter(t => istDatum(t.datum)).sort((a, b) => a.datum.localeCompare(b.datum)).map(t => ({ k: 'frei_' + t.id, l: (t.nurMonat ? 'Frei im ' : 'Frei am ') + datumT(t.datum, t.nurMonat ? { month: 'long', year: 'numeric' } : { day: 'numeric', month: 'short', year: 'numeric' }) + '?', halb: true, typ: 'wahl', opt: [['', 'Unbekannt'], ['frei', 'Frei'], ['belegt', 'Belegt']] })),
+    ...daten.termine.filter(t => istDatum(t.datum)).sort((a, b) => a.datum.localeCompare(b.datum)).flatMap((t, i) => [{ k: 'frei_' + t.id, l: (t.nurMonat ? 'Frei im ' : 'Frei am ') + datumT(t.datum, t.nurMonat ? { month: 'long', year: 'numeric' } : { day: 'numeric', month: 'short', year: 'numeric' }) + '?', typ: 'wahl', opt: [['', 'Unbekannt'], ['frei', 'Frei'], ['belegt', 'Belegt']] },
+      ...(s.bereich === 'h' ? [{ k: 'tp_' + t.id, l: 'Anderer Preis in €', typ: 'geld', halb: true, ph: 'wie oben', hilfe: i ? '' : 'Nur ausfüllen, wenn dieser Termin anders kostet.' }, { k: 'tf_' + t.id, l: 'Andere Fixkosten in €', typ: 'geld', halb: true, ph: 'wie oben' }] : [])]),
     { k: 'sterne', l: 'Euer Eindruck', typ: 'wahl', opt: [['', 'Noch keiner'], ['5', '5 Sterne'], ['4', '4 Sterne'], ['3', '3 Sterne'], ['2', '2 Sterne'], ['1', '1 Stern']] },
     { k: 'kontakt', l: 'Ansprechperson' }, { k: 'tel', l: 'Telefon', typ: 'tel', halb: true }, { k: 'mail', l: 'E-Mail', typ: 'mail', halb: true }, { k: 'web', l: 'Webseite', typ: 'web' }, { k: 'notiz', l: 'Notiz', typ: 'lang' }, bereichFeld] },
   aufgaben: { name: 'Aufgabe', felder: s => [
@@ -172,7 +172,7 @@ function umwandeln(liste, w) {
 function satzSpeichern(liste, id, fest, w) {
   umwandeln(liste, w);
   const s = liste === 'angebote' ? angebotSpeichern(id, { ...fest, ...w }) : setze(liste, id, { ...fest, ...w });
-  if (liste === 'termine' && !hochzeitsTermin()) einstSetzen({ terminId: s.id });
+  if (liste === 'termine' && !hochzeitsTermin()) mitPreisabgleich(() => einstSetzen({ terminId: s.id }));
   if (liste === 'zahlungen') ui.offen.add(s.postenId);
   speichern();
   if (liste === 'gespraeche') gespraecheFenster(s.angebotId);
@@ -190,7 +190,7 @@ function satzFormular(liste, id, d = {}) {
   const felder = F.felder(start), genannt = new Set(felder.map(f => f.k));
   const fest = alt ? {} : Object.fromEntries(Object.entries(start).filter(([k]) => !genannt.has(k)));
   formOeffnen(alt ? F.name + ' bearbeiten' : F.name + ' hinzufügen', felder, start, w => satzSpeichern(liste, id, fest, w),
-    alt && (() => mitRueckgaengig(`„${alt.name || alt.titel || alt.anbieter || alt.von || F.name}“ gelöscht.`, () => loesche(liste, id))));
+    alt && (() => mitRueckgaengig(`„${alt.name || alt.titel || alt.anbieter || alt.von || F.name}“ gelöscht.`, () => mitPreisabgleich(() => loesche(liste, id)))));
 }
 
 /* ---------- Besondere Fenster ---------- */
@@ -373,7 +373,9 @@ const AKTION = {
   bezahlen: d => { const z = finde('zahlungen', d.id); mitRueckgaengig(z.bezahlt ? 'Zahlung wieder offen.' : 'Als bezahlt markiert.', () => felderSetzen(z, { bezahlt: !z.bezahlt, bezahltAm: z.bezahlt ? null : heute() })); },
   dank: d => umschalten('geschenke', d.id, 'dank'), mitgebracht: d => umschalten('mitbringen', d.id, 'erledigt'),
   zeigen: d => satzFormular({ aufgabe: 'aufgaben', zahlung: 'zahlungen' }[d.art] || 'angebote', d.id),
-  termin: d => { einstSetzen({ terminId: d.id, terminFix: false }); speichern(); toast('Alle Fristen rechnen jetzt mit diesem Termin.'); }, terminfix: () => { einstSetzen({ terminFix: !einst('terminFix') }); speichern(); },
+  terminvergleich: () => oeffnen('Termine vergleichen', terminVergleichHtml(), `<button type="button" class="primaer" data-a="zu">Schließen</button>`),
+  gaestezahlen: d => formOeffnen('Gästezahlen vergleichen', [1, 2, 3].map(i => ({ k: `gz${i}_${d.b}`, l: `${i}. Gästezahl`, typ: 'zahl' })), daten.einst, w => { einstSetzen(w); speichern(); }),
+  termin: d => { mitPreisabgleich(() => einstSetzen({ terminId: d.id, terminFix: false })); speichern(); toast('Alle Fristen und Preise rechnen jetzt mit diesem Termin.'); }, terminfix: () => { einstSetzen({ terminFix: !einst('terminFix') }); speichern(); },
   vorschlag: d => { let n = 0; const quelle = { aufgaben: aufgabenVorschlag, posten: postenVorschlag, ablauf: ablaufVorschlag }[d.liste](d.b); mitRueckgaengig('', () => n = vorschlaegeUebernehmen(d.liste, quelle)); n ? $('tmsg').textContent = `${n} Vorschläge übernommen.` : toast('Alle Vorschläge sind schon da oder wurden gelöscht.'); },
   wahlan: () => { ui.wahl = new Set(); render(); }, wahlaus: () => { ui.wahl = null; render(); }, wahl: d => wahlUmschalten([d.id]),
   wahlalle: () => wahlUmschalten(gaesteSichtbar(bereich()).map(p => p.id)), wahlgruppe: d => wahlUmschalten(gaesteSichtbar(bereich()).filter(p => gruppeVon(p) === d.id).map(p => p.id)),

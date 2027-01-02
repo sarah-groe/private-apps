@@ -96,7 +96,27 @@ function vTermine() {
     ${frei.length || belegt.length ? `<p class="leise">${frei.length ? 'Frei: ' + esc(frei.map(a => a.anbieter).join(', ')) : ''}${frei.length && belegt.length ? '<br>' : ''}${belegt.length ? '<span class="spaet">Belegt: ' + esc(belegt.map(a => a.anbieter).join(', ')) + '</span>' : ''}</p>` : ''}
     <div class="knoepfe" style="margin-bottom:0">${t.id !== akt ? knopf('termin', 'Damit planen', 'check', 'klein', { id: t.id }) : t.nurMonat ? '' : fix ? knopf('terminfix', 'Doch wieder offen', 'refresh', 'klein') : knopf('terminfix', 'Termin steht fest', 'check', 'klein')}</div></div>`;
   }).join('') || leerText('Noch keine Wunschtermine.')}
+  ${l.length > 1 ? knopf('terminvergleich', 'Termine vergleichen', 'table', 'voll') : ''}
   ${knopf('form', 'Wunschtermin hinzufügen', 'plus', 'primaer voll', { liste: 'termine' })}`;
+}
+
+function terminVergleichHtml() {
+  const { l, min, guenstig } = terminVergleich(), budget = einst('budget_h'), n = anzahl('h'), keys = new Map();
+  l.forEach(x => x.zeilen.forEach(z => keys.set(z.key, z)));
+  const zeile = (name, f, kl = '') => `<tr class="${kl}"><th scope="row">${name}</th>${l.map(x => `<td>${f(x)}</td>`).join('')}</tr>`;
+  const anbieter = daten.angebote.filter(a => a.bereich === 'h' && a.status !== 'abgelehnt'), wer = (x, s) => esc(anbieter.filter(a => (a['frei_' + x.t.id] || '') === s).map(a => a.anbieter).join(', '));
+  const echt = x => x.summe ? Math.round((x.fest + x.angebot) / x.summe * 100) + ' %' : '–', gleich = guenstig.length === l.length;
+  const zelle = (x, key) => { const z = x.zeilen.find(y => y.key === key); return !z || z.art === 'fehlt' ? '<span class="leise">fehlt</span>' : `${euro(z.betrag)}<small class="${z.belegt ? 'spaet' : 'leise'}">${z.belegt ? 'gebucht, aber belegt' : z.art === 'plan' ? 'geschätzt' : esc(z.anbieter || 'fester Preis')}</small>`; };
+  return `<p class="leise">Gerechnet mit ${mehrzahl(n.ges, 'Person', 'Personen')}, ohne Polterabend. Je Kategorie zählt das gebuchte oder das günstigste freie Angebot, sonst euer geplanter Betrag.</p>
+  ${!l.some(x => x.summe) ? '<div class="hinweis">Es gibt noch keine Beträge. Tragt Angebote oder geplante Kosten ein.</div>' : min == null ? '<div class="hinweis">An jedem Termin fehlt noch etwas. Ein fairer Vergleich geht erst, wenn für einen Termin alle Anbieter frei sind.</div>'
+    : gleich ? `<div class="hinweis">Nach heutigem Stand kosten alle Termine gleich viel: ${euro(min)}. Tragt beim Angebot ein, was ein anderer Termin kostet und ob er frei ist.</div>` : `<div class="ergebnis">Am günstigsten nach heutigem Stand: ${guenstig.map(x => esc(terminText(x.t))).join(' und ')}, ${euro(min)}</div>`}
+  <div class="tabelle"><table><thead><tr><th></th>${l.map(x => `<th scope="col">${esc(x.t.nurMonat ? datumT(x.t.datum, { month: 'short', year: 'numeric' }) : datumT(x.t.datum, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}${x.t.id === einst('terminId') ? '<br><span class="marke f-0">geplant</span>' : ''}</th>`).join('')}</tr></thead><tbody>
+  ${zeile('Kosten', x => `<b>${euro(x.summe)}</b>`, 'gruen')}${min == null || gleich ? '' : zeile('Unterschied', x => !x.ok ? '<span class="spaet">unvollständig</span>' : x.summe === min ? '–' : '+ ' + euro(cent(x.summe - min)))}
+  ${budget == null ? '' : zeile('Vom Budget übrig', x => x.summe > budget ? `<span class="spaet">${euro(cent(x.summe - budget))} zu viel</span>` : euro(cent(budget - x.summe)))}${zeile('Echte Preise', echt)}${zeile('Zeit bis dahin', x => x.t.datum < heute() ? 'vorbei' : mehrzahl(Math.round(tageBis(x.t.datum) / 30.4), 'Monat', 'Monate'))}
+  ${l.some(x => x.luecken.length) ? zeile('Kein Anbieter frei', x => x.luecken.length ? `<span class="spaet">${esc(x.luecken.map(z => z.name).join(', '))}</span>` : '–') : ''}
+  <tr><th class="zwischen">Anbieter</th><td colspan="${l.length}"></td></tr>${zeile('Frei', x => wer(x, 'frei') || '–')}${zeile('Belegt', x => wer(x, 'belegt') || '–')}${zeile('Noch fragen', x => wer(x, '') || '–')}
+  <tr><th class="zwischen">Einzeln</th><td colspan="${l.length}"></td></tr>${[...keys.values()].filter(z => l.some(x => x.zeilen.some(y => y.key === z.key && y.art !== 'fehlt'))).map(z => zeile(esc(z.name), x => zelle(x, z.key))).join('')}</tbody></table></div>
+  <p class="leise">„Echte Preise“ zeigt, wie viel der Summe aus Angeboten oder festen Preisen stammt. Der Rest ist geschätzt.</p>`;
 }
 
 /* ---------- Aufgaben ---------- */
@@ -156,14 +176,30 @@ function vBudget(b) {
   <p class="leise" style="margin:0 0 10px">Dunkel: bezahlt. Hell: noch zu zahlen.</p>
   <div class="zahlen vier" style="margin:0">${wert(euro(z.gebraucht), 'erwartete Kosten')}${wert(euro(z.bezahlt), 'bezahlt')}${wert(euro(z.offen), 'noch zu zahlen')}${z.rest == null ? wert(euro(z.plan), 'eingeplant') : wert(euro(Math.abs(z.rest)), ueber ? 'über dem Budget' : 'übrig', ueber)}</div></div>
   <div class="karte"><div class="kopfzeile"><div>Kosten pro Gast rechnen mit <b>${mehrzahl(n.ges, 'Person', 'Personen')}</b><div class="leise">${n.geschaetzt ? 'Geschätzte Zahl' : BASIS[basisVon(b)] + (n.kind ? `, davon ${mehrzahl(n.kind, 'Kind', 'Kinder')}` : '')}</div></div>${knopf('budget', 'Ändern', 'edit', 'klein', { b })}</div></div>
+  ${kostenStandHtml(b)}
   <div class="knoepfe">${knopf('form', 'Posten', 'plus', 'primaer', { liste: 'posten', b })}${knopf('vorschlag', 'Vorschläge', 'liste', '', { liste: 'posten', b })}</div>
   ${alle.map(postenHtml).join('') || leerText('Noch keine Posten. Die Vorschläge legen die üblichen Posten ohne Beträge an.')}
   ${zahler.length ? `<div class="karte"><h2>Wer bezahlt</h2>${zahler.map(w => `<div class="z">${kachel('person', 3)}<span class="text">${esc(w.wer)}<small>${teile('bezahlt ' + euro(w.bezahlt), w.offen ? 'offen ' + euro(w.offen) : '')}</small></span><span class="betrag">${euro(cent(w.bezahlt + w.offen))}</span></div>`).join('')}</div>` : ''}`;
 }
+/* Zwei Karten zum Aufklappen: wie sicher die Summe ist und was die Gästezahl ausmacht */
+function kostenStandHtml(b) {
+  const s = kostenStand(b), n = anzahl(b), budget = einst('budget_' + b);
+  if (!s.summe) return '';
+  const klapp = (id, sym, f, titel, kurz, inhalt) => `<details class="karte posten" data-klapp="${id}"${ui.offen.has(id) ? ' open' : ''}><summary>${kachel(sym, f)}<span class="text" style="flex:1;min-width:0">${titel}<small class="leise" style="display:block">${kurz}</small></span></summary>${inhalt}</details>`;
+  const z = (name, hilfe, betrag) => `<div class="z"><span class="text">${name}<small>${hilfe}</small></span><span class="betrag">${euro(betrag)}</span></div>`;
+  const spanne = s.hoch > s.summe, reicht = budget == null ? '' : s.hoch <= budget ? `<div class="ergebnis">Euer Budget reicht${spanne ? ' auch mit den teuersten offenen Angeboten' : ''}.</div>` : s.summe <= budget ? `<div class="hinweis">Mit den günstigsten Angeboten reicht das Budget, mit den teuersten fehlen ${euro(cent(s.hoch - budget))}.</div>` : `<div class="hinweis">Nach heutigem Stand fehlen ${euro(cent(s.summe - budget))}.</div>`;
+  const mehr = n.ges ? gastMehr(b) : 0;
+  return klapp('sicher_' + b, 'check', 3, 'Wie sicher ist die Summe?', `${Math.round((s.fest + s.angebot) / s.summe * 100)} % echte Preise`,
+    `${reicht}${z('Steht fest', 'gebucht oder Preis eingetragen', s.fest)}${z('Angebot liegt vor', 'günstigstes offenes Angebot', s.angebot)}${z('Nur geschätzt', 'euer geplanter Betrag', s.plan)}${z('<b>Zusammen</b>', spanne ? `mit den teuersten offenen Angeboten ${euro(s.hoch)}` : '', s.summe)}
+    ${s.fehlt.length ? `<p class="leise">Noch ohne Betrag: ${esc(s.fehlt.map(x => x.name).join(', '))}</p>` : ''}`)
+  + (n.ges ? klapp('gast_' + b, 'gaeste', 2, 'Was kostet ein Gast mehr?', mehr ? `etwa ${euro(mehr)}` : 'derzeit nichts zusätzlich',
+    `${mehr ? '' : '<p class="leise">Es ist nichts pro Gast eingetragen, oder ein Mindestbetrag gilt noch.</p>'}${gaesteStufen(b).map(x => z(mehrzahl(x.n, 'Person', 'Personen'), x.n === n.ges ? 'so viele sind es jetzt' : budget == null ? '' : x.summe > budget ? `<span class="spaet">${euro(cent(x.summe - budget))} über dem Budget</span>` : euro(cent(budget - x.summe)) + ' übrig', x.summe)).join('')}
+    <p class="leise">Kinder bleiben gleich, es ändert sich nur die Zahl der Erwachsenen.</p>${knopf('gaestezahlen', 'Gästezahlen ändern', 'edit', 'klein', { b })}`) : '');
+}
 /* Wie sich ein Preis zusammensetzt, für Angebot und Posten */
 function preisText(s) {
   const r = rechnung(s), gast = s.art === 'gast';
-  return teile(gast && s.grund != null ? euro(s.grund) + ' Grundpreis' : '', gast && s.proGast != null ? euro(s.proGast) + ' pro Gast' : '', s.zusatz ? euro(s.zusatz) + ' Nebenkosten' : '',
+  return teile(gast && s.proGast != null ? euro(s.proGast) + ' pro Gast' : '', !gast && s.grund && s.preis != null ? euro(s.preis) + ' Festpreis' : '', s.grund ? euro(s.grund) + ' Fixkosten' : '', s.zusatz ? euro(s.zusatz) + ' Nebenkosten' : '',
     s.extraFix || s.extraGast ? 'nötige Extras ' + [s.extraFix ? euro(s.extraFix) : '', s.extraGast ? euro(s.extraGast) + ' pro Gast' : ''].filter(Boolean).join(' und ') : '',
     s.netto ? `plus ${s.mwst ?? 19} % MwSt.` : '', r && r.mindestGreift ? '<span class="spaet">Mindestbetrag gilt</span>' : '');
 }
@@ -200,7 +236,7 @@ function angebotHtml(a, billig) {
   return `<div class="z" style="align-items:flex-start;flex-wrap:wrap"><button type="button" class="text" data-a="form" data-liste="angebote" data-id="${esc(a.id)}"><b>${esc(a.anbieter)}</b> ${sterne(a.sterne)}<small>${teile(
     a.status === 'angefragt' && istDatum(a.angefragtAm) ? 'angefragt am ' + datumT(a.angefragtAm) : '', n ? 'nachfragen ' + fristText(n) : '',
     a.status === 'erhalten' && istDatum(a.gueltigBis) ? `<span class="${abgelaufen ? 'spaet' : ''}">gültig bis ${datumT(a.gueltigBis)}</span>` : '', istDatum(a.terminAm) ? 'Termin vor Ort ' + datumT(a.terminAm) : '',
-    preisText({ ...a, ...extrasVon(a) }), frei === 'frei' && a.status !== 'abgelehnt' ? 'an eurem Termin frei' : frei === 'belegt' ? '<span class="spaet">an eurem Termin belegt</span>' : '', esc(a.leistung))}</small>${hatListe && a.status !== 'abgelehnt' ? `<small>${bewertungText(a)}</small>` : ''}</button>
+    preisText({ ...mitTermin(a), ...extrasVon(a) }), frei === 'frei' && a.status !== 'abgelehnt' ? 'an eurem Termin frei' : frei === 'belegt' ? '<span class="spaet">an eurem Termin belegt</span>' : '', esc(a.leistung))}</small>${hatListe && a.status !== 'abgelehnt' ? `<small>${bewertungText(a)}</small>` : ''}</button>
   <span class="betrag">${k == null ? '' : euro(k)}${billig ? '<br><span class="marke gut">Günstigstes</span>' : ''}</span>
   <div style="flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span class="marke ${MARKE[a.status] ?? ''}">${esc(ANGEBOT[a.status] || a.status)}</span>
   ${a.status === 'anfragen' ? knopf('schreiben', 'Anfrage schreiben', 'brief', 'klein primaer', { id: a.id }) + knopf('angefragt', 'Heute angefragt', 'check', 'klein', { id: a.id }) : a.status === 'angefragt' ? knopf('form', 'Angebot eintragen', 'edit', 'klein', { liste: 'angebote', id: a.id, status: 'erhalten' }) : a.status === 'erhalten' ? knopf('buchen', 'Buchen', 'check', 'klein primaer', { id: a.id }) : ''}${hatListe && a.status !== 'abgelehnt' ? knopf('leistungenangebot', 'Leistungen', 'check', 'klein', { id: a.id }) : ''}${a.status === 'anfragen' ? '' : knopf('schreiben', 'Schreiben', 'brief', 'klein', { id: a.id })}${knopf('gespraeche', 'Gespräche' + (gespraecheVon(a.id).length ? ` (${gespraecheVon(a.id).length})` : ''), 'notiz', 'klein', { id: a.id })}

@@ -136,13 +136,50 @@ gruppe("Altersstufen", t => {
 
 gruppe("Endpreis", t => {
   neu(t); const k = (x, n) => t.app(`kosten(${JSON.stringify({bereich: "h", ...x})}, ${n ?? "undefined"})`);
-  t.gleich(k({art: "gast", grund: 2000, proGast: 90}, 80), 9200, "Grundpreis plus pro Gast");
+  t.gleich(k({art: "gast", grund: 2000, proGast: 90}, 80), 9200, "Fixkosten plus pro Gast");
   t.gleich([k({art: "gast", proGast: 50, mindest: 3000}, 40), k({art: "gast", proGast: 50, mindest: 3000}, 70)], [3000, 3500], "Mindestumsatz");
   t.gleich(k({art: "gast", proGast: 50, mindestPers: 60}, 40), 3000, "Mindestzahl an Personen");
   t.gleich([k({art: "fest", preis: 1000, zusatz: 50}), k({art: "fest", preis: 1000, netto: true}), k({art: "fest", preis: 1000, netto: true, mwst: 7})], [1050, 1190, 1070], "Nebenkosten und Mehrwertsteuer");
   t.gleich([k({art: "fest", zusatz: 50}), k({art: "gast", mindest: 500})], [null, null], "ohne Preis kein Endpreis");
   t.app('window.A = {art: "gast", grund: 2000, proGast: 90, bereich: "h"}; window.B = {art: "gast", grund: 4500, proGast: 60, bereich: "h"}; 0');
   t.gleich(t.app("[wechsel(A, B, 80), wechsel(B, A, 100), wechsel(A, A, 50)]"), [{unter: null, ab: 84}, {unter: 83, ab: null}, null], "ab wann sich die Rangfolge dreht");
+});
+
+gruppe("Angebot mit Fixkosten", t => {
+  neu(t); t.app('einstSetzen({basis_h: "schaetzung", schaetz_h: 10}); AKTION.form({liste: "angebote", b: "h"}); $("f-anbieter").value = "A"; $("f-art").value = "gast"; $("form").dispatchEvent(new Event("change")); 0');
+  t.gleich(t.app('[$("f-grund").closest(".feld").hidden, $("f-mehrPreis").checked]'), [false, false], "Fixkosten sind ohne weitere Angaben sichtbar");
+  t.app('$("f-proGast").value = "50"; $("form").requestSubmit(); 0'); t.gleich(t.app("endpreis(daten.angebote[0])"), 500, "Fixkosten dürfen leer bleiben");
+  t.app('AKTION.form({liste: "angebote", id: daten.angebote[0].id}); $("f-grund").value = "300"; $("form").requestSubmit(); 0'); t.gleich(t.app("endpreis(daten.angebote[0])"), 800, "mit Fixkosten");
+  t.app('AKTION.form({liste: "angebote", id: daten.angebote[0].id}); $("f-art").value = "fest"; $("form").dispatchEvent(new Event("change")); 0'); t.wahr(t.app('!$("f-grund").closest(".feld").hidden'), "auch beim Festpreis sichtbar");
+  t.app('$("f-preis").value = "1000"; $("form").requestSubmit(); 0'); t.gleich(t.app("endpreis(daten.angebote[0])"), 1300, "Festpreis plus Fixkosten");
+  t.app('setze("termine", "t1", {datum: plusTage(heute(), 50)}); setze("angebote", daten.angebote[0].id, {tf_t1: 100}); 0'); t.gleich(t.app('endpreis(daten.angebote[0], null, "t1")'), 1100, "andere Fixkosten am Termin, auch beim Festpreis");
+});
+
+gruppe("Terminvergleich", t => {
+  neu(t); t.app(`einstSetzen({basis_h: "schaetzung", schaetz_h: 10, budget_h: 5000}); ["t1", "t2", "t3"].forEach((i, n) => setze("termine", i, {datum: plusTage(heute(), 100 + n)})); setze("termine", "alt", {datum: plusTage(heute(), -9)}); einstSetzen({terminId: "t1"});
+    setze("posten", "pl", {bereich: "h", kategorie: "location", name: "Location", art: "fest", plan: 3000}); setze("posten", "pf", {bereich: "h", kategorie: "foto", name: "Foto", art: "fest", plan: 500});
+    setze("angebote", "a", {bereich: "h", kategorie: "location", anbieter: "A", status: "erhalten", art: "gast", proGast: 100, grund: 1000, tp_t2: 80, tf_t2: 500, frei_t3: "belegt"}); 0`);
+  t.gleich(t.app('["t1", "t2", "t3"].map(i => endpreis(finde("angebote", "a"), null, i))'), [2000, 1300, 2000], "anderer Preis und andere Fixkosten je Termin");
+  t.gleich(t.app('terminVergleich().l.map(x => [x.t.id, x.summe, x.ok])'), [["t1", 2500, true], ["t2", 1800, true], ["t3", 3500, false]], "Summe je Termin, ohne vergangene, belegt zählt als Lücke");
+  t.gleich(t.app('terminVergleich().guenstig.map(x => x.t.id)'), ["t2"], "günstigster Termin");
+  t.app('setze("angebote", "a", {proGast: 900, tp_t2: null, tf_t2: null}); 0'); t.gleich(t.app('terminVergleich().guenstig.map(x => x.t.id)'), ["t1", "t2"], "ein Termin ohne freien Anbieter wird nie günstigster");
+  t.app('setze("angebote", "a", {proGast: 100, tp_t2: 80}); buchen("a", "pl"); AKTION.termin({id: "t2"}); 0'); t.gleich(t.app('kosten(finde("posten", "pl"))'), 1800, "gebuchter Posten folgt dem Terminwechsel");
+  t.gleich(t.app('[terminVergleich().l[0].summe, terminVergleich().l[2].belegt.length]'), [2500, 1], "gebuchte Anbieter je Termin gerechnet, Belegung gemeldet");
+  t.app('felderSetzen(finde("posten", "pl"), {proGast: 1}); AKTION.termin({id: "t1"}); 0'); t.gleich(t.app('finde("posten", "pl").proGast'), 1, "von Hand geänderter Preis bleibt");
+  t.wahr(!/undefined|NaN/.test(t.app("terminVergleichHtml()")), "Ansicht"); t.app("daten.angebote = []; daten.posten = []; 0"); t.wahr(!/undefined|NaN/.test(t.app("terminVergleichHtml()")), "Ansicht ohne Beträge");
+});
+
+gruppe("Kostenstand", t => {
+  neu(t); t.app(`einstSetzen({basis_h: "schaetzung", schaetz_h: 50, budget_h: 9000}); const P = (i, w) => setze("posten", i, {bereich: "h", art: "fest", name: i, ...w}), O = (i, w) => setze("angebote", i, {bereich: "h", anbieter: i, status: "erhalten", art: "fest", ...w});
+    P("essen", {kategorie: "essen", plan: 4000}); P("getraenke", {kategorie: "essen", plan: 1000}); P("ringe", {kategorie: "ringe", preis: 800}); P("deko", {kategorie: "deko"}); O("x", {kategorie: "essen", art: "gast", proGast: 60}); O("y", {kategorie: "essen", preis: 3500}); O("dj", {kategorie: "musik", preis: 700}); O("nein", {kategorie: "foto", preis: 99, status: "abgelehnt"}); 0`);
+  t.gleich(t.app('(s => [s.summe, s.hoch, s.fest, s.angebot, s.plan, s.fehlt.map(z => z.name)])(kostenStand("h"))'), [5500, 6000, 800, 3700, 1000, ["deko"]], "aufgeteilt, Angebot ersetzt nur einen Posten") ;
+  t.app('setze("angebote", "y", {preis: 3500}); setze("leistungen", "m", {bereich: "h", kategorie: "essen", name: "m", prio: "muss"}); setze("angebote", "y", {l_m: "drin"}); 0'); t.gleich(t.app('kostenStand("h").angebot'), 4200, "Angebot mit allem Nötigen geht vor");
+  t.app('loesche("leistungen", "m"); loesche("angebote", "y"); 0'); t.gleich(t.app('gastMehr("h")'), 60, "ein Gast mehr");
+  t.gleich(t.app('gaesteStufen("h").map(x => [x.n, x.summe])'), [[30, 4300], [50, 5500], [70, 6700]], "Gästezahlen vorgeschlagen");
+  t.app('einstSetzen({gz1_h: 100}); 0'); t.gleich(t.app('gaesteStufen("h")'), [{n: 100, summe: 8500}], "eigene Gästezahl");
+  t.app('setze("angebote", "x", {mindest: 4000}); 0'); t.gleich(t.app('gastMehr("h")'), 0, "unter dem Mindestbetrag kostet ein Gast nichts");
+  t.app('setze("zahlungen", "z", {postenId: "deko", betrag: 50, bezahlt: true}); setze("angebote", "dj", {status: "gebucht"}); 0'); t.gleich(t.app('(s => [s.fest, s.plan])(kostenStand("h"))'), [1500, 1050], "Bezahltes und gebuchte Angebote ohne Posten zählen");
+  t.app('daten.angebote = []; 0'); t.gleich(t.app('kostenStand("h").summe === budgetZahlen("h").gebraucht'), true, "ohne Angebote gleich wie im Budget");
 });
 
 gruppe("Muss und Wunsch", t => {

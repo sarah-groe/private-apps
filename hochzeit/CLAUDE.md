@@ -35,6 +35,9 @@ Es gelten zusätzlich die Regeln aus der `CLAUDE.md` im Hauptordner.
 - Altersstufen: `grenzen(satz)` (gemeinsam `stufe1`–`stufe3` in `einst`, am Preis mit `eigeneStufen` und `s1`–`s3`), Standard 3 und 12. `geburt` geht vor `alter`, `alter` vor `art`. Kind ohne Alter zählt zur höchsten Stufe. Immer `istKind(p)` nutzen, nie `p.art` direkt.
 - Kosten: `rechnung(satz)` rechnet Posten und Angebote gleich, Felder in `PREISFELDER`. `proKind` ist das alte Feld vor den Altersstufen und gilt nur noch als Rückfall.
 - Angebote immer mit `endpreis(a)` rechnen, nicht mit `kosten(a)`: Nur dann zählen nötige Extras mit.
+- Preis je Wunschtermin: `tp_<terminId>` (Betrag bzw. Preis pro Gast) und `tf_<terminId>` (Fixkosten) am Angebot, nur Hochzeit. `endpreis(a, wer, terminId)` rechnet ohne Angabe mit dem geplanten Termin. Terminwechsel deshalb durch `mitPreisabgleich`.
+- `kostenStand(bereich, terminId, wer)`: Kosten je Posten, aufgeteilt in fest, Angebot, geschätzt, fehlt. Grundlage für Terminvergleich, „Wie sicher ist die Summe?“ und „Was kostet ein Gast mehr?“. Je Kategorie ersetzt ein offenes Angebot nur einen Posten.
+- `terminVergleich`: Ein Termin mit Lücke (kein freier Anbieter, wo es an anderen Terminen einen gibt) oder belegter Buchung wird nie als günstigster genannt.
 - Leistungen: Liste `leistungen` (`prio` muss, wunsch, egal). Am Angebot `l_<id>` (`drin`, `extra`, `nein`), `lb_<id>` (Betrag), `lg_<id>` (pro Gast). ids deshalb nur aus Buchstaben, Ziffern und `_`. Ohne Antwort oder ohne Betrag gilt „offen“.
 - `guenstigstes`: nur Angebote, die jedes Muss erfüllen, ab zwei vergleichbaren Angeboten. Keine Punkte und keine Gesamtnote.
 - Erwartete Kosten je Posten: tatsächlicher Preis, sonst geplanter Betrag. Budgetrest = Budget − (bezahlt + noch offen).

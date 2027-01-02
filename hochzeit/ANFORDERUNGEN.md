@@ -1,6 +1,6 @@
 # Anforderungen: Hochzeitsplaner
 
-Stand: 02.01.2027. Status: **In Entwicklung. Fertig: 1.1, 1.2, 1.4, 1.11, 1.12, A1 bis A4.**
+Stand: 02.01.2027. Status: **In Entwicklung. Fertig: 1.1, 1.2, 1.4, 1.11, 1.12, A1 bis A4, B1, B2, C1, C2.**
 Hier stehen nur Anforderungen an die App, keine Namen und keine persönlichen Daten (Regel in der `CLAUDE.md` im Hauptordner).
 
 Kennzeichnung: **[E]** = gewünscht und entschieden, **[V]** = Vorschlag, noch nicht bestätigt, **[O]** = offene Frage.
@@ -28,7 +28,7 @@ Aufwand: klein, mittel, groß (grobe Einschätzung).
 - **[E]** Die Gruppe (Familie, Freunde, Verein) bleibt und sortiert die Liste. Der Haushalt kommt als eigenes Feld dazu und steht für die Einladung.
 
 ### 1.4 Mindestumsatz und Pauschalen [E], fertig
-- Preis aus Grundpreis plus Preis pro Gast zusammensetzen.
+- Freiwillige Fixkosten bei jedem Angebot, beim Festpreis und beim Preis pro Gast.
 - Mindestzahl an Personen oder Mindestumsatz angeben. Liegt die Rechnung darunter, zählt der Mindestbetrag, mit Hinweis im Budget.
 - Gilt für Angebote und Budgetposten.
 
@@ -142,9 +142,9 @@ Alle Zahlen sind erfunden.
 
 ### B. Termine durchrechnen
 
-**B1 Preis je Wunschtermin, mittel.** Am Angebot je Termin: frei oder belegt (gibt es schon) und ein abweichender Preis, z. B. für Freitag, Winter oder Nebensaison. Ohne Eintrag gilt der normale Preis.
+**B1 Preis je Wunschtermin, fertig.** Am Angebot je Termin: frei oder belegt (gibt es schon) und ein abweichender Preis, z. B. für Freitag, Winter oder Nebensaison. Ohne Eintrag gilt der normale Preis.
 
-**B2 Terminvergleich, mittel.** Alle Wunschtermine nebeneinander:
+**B2 Terminvergleich, fertig.** Alle Wunschtermine nebeneinander:
 - Gesamtkosten und Unterschied zum günstigsten Termin
 - welche Wunschanbieter frei, belegt oder noch nicht gefragt sind
 - Restbudget und Zeit bis dahin
@@ -157,9 +157,9 @@ Alle Zahlen sind erfunden.
 
 ### C. Budget gestalten
 
-**C1 Wie sicher ist die Summe, klein.** Kosten aufgeteilt in gebucht, Angebot liegt vor und nur geschätzt. Dazu eine Spanne: mit den günstigsten und mit den teuersten offenen Angeboten. Zeigt, ob das Budget auch im ungünstigen Fall reicht.
+**C1 Wie sicher ist die Summe, fertig.** Kosten aufgeteilt in gebucht, Angebot liegt vor und nur geschätzt. Dazu eine Spanne: mit den günstigsten und mit den teuersten offenen Angeboten. Zeigt, ob das Budget auch im ungünstigen Fall reicht.
 
-**C2 Was kostet ein Gast mehr, klein.** Betrag pro zusätzlichem Gast und Kosten bei selbst gewählten Gästezahlen, z. B. 60, 80, 100. Hilft bei der Frage, wen ihr einladet.
+**C2 Was kostet ein Gast mehr, fertig.** Betrag pro zusätzlichem Gast und Kosten bei selbst gewählten Gästezahlen, z. B. 60, 80, 100. Hilft bei der Frage, wen ihr einladet.
 
 **C3 Varianten, groß.** Termin, Gästezahl und je Kategorie ein Angebot zu einer Variante zusammenstellen und zwei bis drei Varianten vergleichen, z. B. „Sommer, 100 Gäste“ gegen „Freitag im Oktober, 70 Gäste“. Per Knopf zum Planungsstand machen. Baut auf A1, B1 und C2 auf.
 
@@ -220,7 +220,7 @@ Das würde einen Server oder eine Cloud brauchen und widerspricht den Regeln fü
 1. Haushalte (1.3), dabei gleich die Markierung für den Junggesellenabschied (1.8). Haushalte zuerst, weil sonst viele einzeln eingetragene Gäste nachzuarbeiten sind.
 2. **Fertig.** Kostenrechnung in einem Zug: Altersstufen (1.2), Mindestumsatz und Pauschalen (1.4), Endpreis und Leistungen (A1, A2), Muss und Wunsch (A3)
 3. **Fertig.** Anfrage per E-Mail (1.11) und Gesprächsnotizen (1.12). Braucht die Leistungsliste aus Schritt 2.
-4. Terminvergleich (B1, B2), dazu C1 und C2
+4. **Fertig.** Terminvergleich (B1, B2), dazu C1 und C2
 5. Rückmeldefrist (1.5), baut auf den Haushalten auf
 6. Hochzeitsreise (1.17), nutzt den Vergleich aus Schritt 2
 7. Vorbereitung: Standesamt (1.13), Kleid und Anzug (1.14), Einkaufs- und Dekoliste (1.9), Infos für Gäste (1.15)
