@@ -115,6 +115,17 @@
   select.s-zugesagt, select.s-gebucht { background: var(--ergebnis); }
   .hinweis { background: var(--hinweis); color: #6b3510; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; line-height: 1.45; }
   .sterne { display: inline-flex; color: #b98a1c; vertical-align: -2px; } .sterne .ic { width: 15px; height: 15px; } .sterne .an { fill: #f3d27a; }
+  /* Vergleichstabelle: erste Spalte bleibt beim Wischen stehen */
+  .tabelle { overflow-x: auto; margin: 12px -18px; padding: 0 18px; }
+  table { border-collapse: collapse; font-size: .92rem; min-width: 100%; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--rand); vertical-align: top; }
+  td { min-width: 104px; font-variant-numeric: tabular-nums; }
+  tbody th:first-child, thead th:first-child { position: sticky; left: -18px; background: #fff; font-weight: 500; min-width: 138px; max-width: 150px; overflow-wrap: anywhere; }
+  tr.gruen td, tr.gruen th:first-child { background: var(--ergebnis); }
+  th.zwischen { color: #666a71; font-size: .82rem; padding-top: 16px; }
+  .ja { color: #1d6e43; } .nur-vorlesen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .paar { display: flex; flex-wrap: nowrap; gap: 8px; margin: 8px 0; } .paar button { flex: 1; width: auto; padding-left: 8px; padding-right: 8px; white-space: nowrap; font-size: .9rem; }
+  ul.punkte { margin: 6px 0; padding-left: 20px; line-height: 1.5; }
   /* Startseite */
   .countdown { display: flex; align-items: center; gap: 14px; }
   .countdown .zahlgross { font-size: 2.1rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -126,6 +137,9 @@
   .chips::-webkit-scrollbar { display: none; }
   .chips button { flex: none; border-radius: 22px; padding: 8px 14px; font-size: .93rem; }
   .chips button[aria-pressed=true] { background: var(--seite); border-color: var(--seite); color: var(--seite-text); font-weight: 600; }
+  .kopfzeile h3 { min-width: 0; overflow-wrap: anywhere; } .kopfzeile .nackt { flex: none; color: var(--seite-text); }
+  .auswahl { position: sticky; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 4; display: flex; align-items: center; gap: 8px; background: #fff; border: 2px solid var(--seite); border-radius: 14px; padding: 8px 8px 8px 16px; min-height: 64px; box-shadow: 0 4px 16px rgba(40, 52, 66, .16); }
+  .auswahl > div { flex: 1; min-width: 0; }
   details.posten > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; min-height: 44px; }
   details.posten > summary::-webkit-details-marker { display: none; }
   details.posten[open] > summary { margin-bottom: 8px; }

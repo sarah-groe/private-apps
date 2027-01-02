@@ -16,6 +16,7 @@ Es gelten zusätzlich die Regeln aus der `CLAUDE.md` im Hauptordner.
 - Der Polterabend hat ein eigenes Budget. Personen gibt es nur einmal, mit `statusH` und `statusP`.
 - Jede Seite hat die Farbe ihrer Kachel in der Übersicht (`SEITEN`, drittes Feld) für Kopf, aktive Reiter und Navigation. Hauptknöpfe bleiben blau, Ergebnisse grün.
 - Einträge zeigen farbige Symbole. `symbolFuer` in `js/vorlagen.js` leitet sie aus dem Titel ab, beim Ablauf geht das Feld `symbol` vor. Gäste: Farbe nach Zugehörigkeit, Kinder grün.
+- Massenänderung der Gäste: `ui.wahl` (Auswahl), `massenAendern`. „Nicht ändern“ ist der Wert `_`, „-“ leert ein Textfeld. Die Auswahl bleibt beim Filtern erhalten, Ausgeblendete werden angezeigt.
 
 ## Daten (localStorage `hochzeit-daten`)
 - Listen: siehe `LISTEN` in `js/daten.js`. `bereich` ist `h` (Hochzeit) oder `p` (Polterabend).
@@ -28,6 +29,11 @@ Es gelten zusätzlich die Regeln aus der `CLAUDE.md` im Hauptordner.
 - Frist: `faellig` (festes Datum) geht vor, sonst Datum des Fests plus `tage`. Ist nur der Monat bekannt, gilt der 15.
 - Polterabend: `polterDatum`, sonst Hochzeit minus `polterTage` (Standard 1).
 - Personenzahl `anzahl(bereich)`: alle ohne Absage (Standard), nur Zusagen oder geschätzt.
+- Altersstufen: `grenzen(satz)` (gemeinsam `stufe1`–`stufe3` in `einst`, am Preis mit `eigeneStufen` und `s1`–`s3`), Standard 3 und 12. `geburt` geht vor `alter`, `alter` vor `art`. Kind ohne Alter zählt zur höchsten Stufe. Immer `istKind(p)` nutzen, nie `p.art` direkt.
+- Kosten: `rechnung(satz)` rechnet Posten und Angebote gleich, Felder in `PREISFELDER`. `proKind` ist das alte Feld vor den Altersstufen und gilt nur noch als Rückfall.
+- Angebote immer mit `endpreis(a)` rechnen, nicht mit `kosten(a)`: Nur dann zählen nötige Extras mit.
+- Leistungen: Liste `leistungen` (`prio` muss, wunsch, egal). Am Angebot `l_<id>` (`drin`, `extra`, `nein`), `lb_<id>` (Betrag), `lg_<id>` (pro Gast). ids deshalb nur aus Buchstaben, Ziffern und `_`. Ohne Antwort oder ohne Betrag gilt „offen“.
+- `guenstigstes`: nur Angebote, die jedes Muss erfüllen, ab zwei vergleichbaren Angeboten. Keine Punkte und keine Gesamtnote.
 - Erwartete Kosten je Posten: tatsächlicher Preis, sonst geplanter Betrag. Budgetrest = Budget − (bezahlt + noch offen).
 - Nachfragen: `nachfassenAm`, sonst 14 Tage nach `angefragtAm`.
-- Ändert sich der Preis eines gebuchten Angebots, zieht der Posten mit, solange sein Preis nicht von Hand geändert wurde.
+- Ändert sich der Preis eines gebuchten Angebots, zieht der Posten mit, solange sein Preis nicht von Hand geändert wurde. Alles, was den Endpreis ändert (auch Leistungen), läuft deshalb durch `mitPreisabgleich`.

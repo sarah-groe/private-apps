@@ -69,3 +69,20 @@ function symbolFuer(titel, gewaehlt, ersatz) {
   const t = SYMBOL_REGELN.find(x => x[1].test(titel || ''));
   return SYMBOLE[t ? t[0] : ersatz];
 }
+
+/* ---------- Leistungen je Kategorie ---------- Feste ids aus der Reihenfolge: Neues nur anhängen. Nur Buchstaben, Ziffern und _ in ids. */
+const LEISTUNGEN_VORSCHLAG = {
+  location: ['Tische und Stühle', 'Geschirr und Gläser', 'Servicepersonal', 'Endreinigung', 'Eigenes Essen erlaubt', 'Eigene Getränke erlaubt', 'Feiern bis nach Mitternacht', 'Trauung vor Ort möglich', 'Platz bei Regen', 'Übernachtung vor Ort', 'Parkplätze', 'Barrierefrei'],
+  essen: ['Servicepersonal', 'Geschirr und Besteck', 'Vegetarisch und vegan', 'Kinderessen', 'Probeessen', 'Getränke', 'Sektempfang', 'Mitternachtssnack', 'Auf- und Abbau'],
+  foto: ['Begleitung ganzer Tag', 'Alle Bilder digital', 'Bilder bearbeitet', 'Paarshooting', 'Fotobuch', 'Video', 'Anfahrt'],
+  musik: ['Musikanlage', 'Lichtanlage', 'Mikrofon für Reden', 'Musik bis Ende der Feier', 'Musik bei der Trauung', 'Vorgespräch', 'Anfahrt'],
+  torte: ['Lieferung', 'Aufbau', 'Probestück', 'Tortenständer'],
+  blumen: ['Brautstrauß', 'Anstecker', 'Tischdeko', 'Deko für die Trauung', 'Lieferung und Aufbau'],
+  styling: ['Probetermin', 'Kommt ins Haus', 'Haare', 'Make-up', 'Weitere Personen'],
+  trauung: ['Vorgespräch', 'Persönliche Rede', 'Mikrofon und Technik', 'Probe vor Ort', 'Anfahrt'],
+  technik: ['Lieferung', 'Aufbau und Abbau', 'Heizung', 'Boden', 'Stromanschluss'],
+  fahrt: ['Fahrer', 'Schmuck am Auto', 'Mehrere Fahrten'],
+  reise: ['Flug', 'Transfer', 'Frühstück', 'Alle Mahlzeiten', 'Kostenlos stornierbar', 'Direktflug', 'Gepäck'],
+  kinder: ['Ausgebildete Betreuung', 'Spielsachen', 'Betreuung bis abends']
+};
+const leistungenVorschlag = (b, k) => (LEISTUNGEN_VORSCHLAG[k] || []).map((name, i) => ({ id: `vl_${b}_${k}_${String(i + 1).padStart(2, '0')}`, bereich: b, kategorie: k, name, prio: 'wunsch' }));

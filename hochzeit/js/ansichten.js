@@ -1,5 +1,6 @@
 /* Hochzeitsplaner – Ansichten. Jede Funktion liefert HTML; alle Eingaben laufen durch esc(). */
-const ui = { seite: 'start', polter: 'ueberblick', filter: 'alle', suche: '', offen: new Set(), fertige: false, angebotKat: '' };
+const ui = { seite: 'start', polter: 'ueberblick', filter: 'alle', suche: '', offen: new Set(), fertige: false, angebotKat: '', wahl: null };
+/* ui.wahl: null oder Set mit ids, solange in der Gästeliste mehrere Personen ausgewählt werden */
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ic = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
@@ -115,23 +116,33 @@ function vAufgaben(b) {
 
 /* ---------- Gäste ---------- */
 const FILTER = { alle: 'Alle', offen: 'Offen', zugesagt: 'Zugesagt', abgesagt: 'Abgesagt', nein: 'Nicht eingeladen' };
-function vGaeste(b) {
-  const z = gaesteZahlen(b), f = statusFeld(b), q = ui.suche.trim().toLowerCase();
-  const zahl = { alle: daten.personen.length, ...z };
-  const l = daten.personen.filter(p => { const s = gastStatus(p, b); return (ui.filter === 'alle' || (ui.filter === 'offen' ? s === 'geplant' || s === 'eingeladen' : s === ui.filter)) && (!q || [p.name, p.gruppe, p.notiz, p.rolle].join(' ').toLowerCase().includes(q)); })
+/* Personen passend zu Filter und Suche */
+function gaesteSichtbar(b) {
+  const q = ui.suche.trim().toLowerCase();
+  return daten.personen.filter(p => { const s = gastStatus(p, b); return (ui.filter === 'alle' || (ui.filter === 'offen' ? s === 'geplant' || s === 'eingeladen' : s === ui.filter)) && (!q || [p.name, p.gruppe, p.notiz, p.rolle].join(' ').toLowerCase().includes(q)); })
     .sort((x, y) => String(x.gruppe || 'zzz').localeCompare(String(y.gruppe || 'zzz'), 'de') || String(x.name).localeCompare(String(y.name), 'de'));
-  const gruppen = new Map(); l.forEach(p => { const g = p.gruppe || 'Ohne Gruppe'; gruppen.set(g, [...(gruppen.get(g) || []), p]); });
-  const zu = daten.personen.filter(p => gastStatus(p, b) === 'zugesagt'), kinder = zu.filter(p => p.art === 'kind').length;
+}
+const kindText = p => !istKind(p) ? '' : alterVon(p) == null ? 'Kind' : 'Kind, ' + mehrzahl(alterVon(p), 'Jahr', 'Jahre');
+const gruppeVon = p => p.gruppe || 'Ohne Gruppe';
+function auswahlLeiste(sichtbar) {
+  const n = ui.wahl.size, da = new Set(sichtbar.map(p => p.id)), weg = [...ui.wahl].filter(id => !da.has(id)).length;
+  return `<div class="auswahl"><div><b>${n} ausgewählt</b>${weg ? `<div class="leise">davon ${weg} gerade ausgeblendet</div>` : ''}</div>${n ? knopf('wahlaendern', 'Ändern', 'edit', 'klein primaer') + `<button type="button" class="nackt warn" data-a="wahlloeschen" aria-label="Ausgewählte löschen">${ic('trash')}</button>` : ''}</div>`;
+}
+function vGaeste(b) {
+  const z = gaesteZahlen(b), f = statusFeld(b), zahl = { alle: daten.personen.length, ...z }, l = gaesteSichtbar(b), w = ui.wahl;
+  const gruppen = new Map(); l.forEach(p => { const g = gruppeVon(p); gruppen.set(g, [...(gruppen.get(g) || []), p]); });
+  const zu = daten.personen.filter(p => gastStatus(p, b) === 'zugesagt'), kinder = zu.filter(istKind).length, g = grenzen(), jeStufe = stufenNamen(g).map((n, i) => [n, zu.filter(p => stufeVon(p) === i).length]).filter(x => x[1]), ohneAlter = zu.filter(p => istKind(p) && alterVon(p) == null).length;
   const kost = new Map(); zu.forEach(p => { if (p.kost) kost.set(p.kost, (kost.get(p.kost) || 0) + 1); });
   const allergien = zu.filter(p => p.allergien), schlaf = b === 'h' ? zu.filter(p => p.uebernachtung).length : 0;
   return `<div class="zahlen">${wert(z.zugesagt, 'zugesagt')}${wert(z.offen, 'offen')}${wert(z.abgesagt, 'abgesagt')}</div>
-  ${zu.length ? `<details class="karte"><summary>Zusagen im Detail</summary><p class="leise">${teile(mehrzahl(zu.length - kinder, 'Erwachsener', 'Erwachsene'), mehrzahl(kinder, 'Kind', 'Kinder'), ...[...kost].map(([k, n]) => n + ' × ' + esc(k)), schlaf ? schlaf + ' brauchen Übernachtung' : '')}${allergien.length ? '<br>Allergien: ' + allergien.map(p => esc(p.name + ' (' + p.allergien + ')')).join(', ') : ''}</p></details>` : ''}
-  <div class="knoepfe">${knopf('form', 'Person', 'plus', 'primaer', { liste: 'personen', b })}${knopf('mehrere', 'Mehrere auf einmal', 'gaeste', '', { b })}${b === 'p' && daten.personen.length ? knopf('gaesteuebernehmen', 'Hochzeitsgäste übernehmen', 'copy') : ''}</div>
+  ${zu.length ? `<details class="karte"><summary>Zusagen im Detail</summary><p class="leise">${teile(mehrzahl(zu.length - kinder, 'Erwachsener', 'Erwachsene'), mehrzahl(kinder, 'Kind', 'Kinder') + (jeStufe.length ? ` (${jeStufe.map(x => x[1] + ' × ' + x[0]).join(', ')})` : '') + (ohneAlter ? `, davon ${ohneAlter} ohne Alter` : ''), ...[...kost].map(([k, n]) => n + ' × ' + esc(k)), schlaf ? schlaf + ' brauchen Übernachtung' : '')}${allergien.length ? '<br>Allergien: ' + allergien.map(p => esc(p.name + ' (' + p.allergien + ')')).join(', ') : ''}</p></details>` : ''}
+  <div class="knoepfe">${w ? knopf('wahlalle', l.length && l.every(p => w.has(p.id)) ? 'Keine auswählen' : `Alle ${l.length} auswählen`, 'liste') + knopf('wahlaus', 'Abbrechen', 'x') + '</div>' : `${knopf('form', 'Person', 'plus', 'primaer', { liste: 'personen', b })}${knopf('mehrere', 'Mehrere hinzufügen', 'gaeste', '', { b })}${daten.personen.length ? knopf('wahlan', 'Mehrere ändern', 'edit') : ''}${b === 'p' && daten.personen.length ? knopf('gaesteuebernehmen', 'Hochzeitsgäste übernehmen', 'copy') : ''}</div>`}
   ${daten.personen.length ? `<input id="suche" type="search" placeholder="Name oder Gruppe suchen" aria-label="Gäste suchen" value="${esc(ui.suche)}" style="margin-bottom:10px">
   <div class="chips">${Object.keys(FILTER).map(k => `<button type="button" data-a="filter" data-id="${k}" aria-pressed="${ui.filter === k}">${FILTER[k]} ${zahl[k]}</button>`).join('')}</div>` : ''}
-  ${[...gruppen].map(([g, ps]) => `<h3>${esc(g)} (${ps.length})</h3><div class="karte">${ps.map(p => { const s = gastStatus(p, b);
-    return `<div class="z">${p.art === 'kind' ? kachel('person', 3) : kachel('person', { 1: 0, 2: 4, b: 2 }[p.seite] ?? 1)}<button type="button" class="text" data-a="form" data-liste="personen" data-id="${esc(p.id)}">${esc(p.name)}<small>${teile(p.art === 'kind' ? 'Kind' : '', esc(p.rolle), esc(seiteName(p.seite)), esc(p.kost), esc(p.allergien))}</small></button><select class="status s-${s}" data-c="status" data-id="${esc(p.id)}" data-feld="${f}" aria-label="Status von ${esc(p.name)}">${optionen(GAST, s)}</select></div>`; }).join('')}</div>`).join('')
-    || leerText(daten.personen.length ? 'Niemand passt zu diesem Filter.' : 'Noch keine Personen. Mit „Mehrere auf einmal“ könnt ihr eine ganze Namensliste einfügen.')}`;
+  ${[...gruppen].map(([g, ps]) => `${w ? `<div class="kopfzeile"><h3>${esc(g)} (${ps.length})</h3>${knopf('wahlgruppe', ps.every(p => w.has(p.id)) ? 'Gruppe abwählen' : 'Gruppe auswählen', '', 'nackt klein', { id: g })}</div>` : `<h3>${esc(g)} (${ps.length})</h3>`}<div class="karte">${ps.map(p => { const s = gastStatus(p, b);
+    if (w) return `<div class="z">${haken('wahl', p.id, w.has(p.id), p.name + ' auswählen')}<button type="button" class="text" data-a="wahl" data-id="${esc(p.id)}" tabindex="-1">${esc(p.name)}<small>${teile(GAST[s], kindText(p), esc(seiteName(p.seite)), esc(p.kost))}</small></button></div>`;
+    return `<div class="z">${istKind(p) ? kachel('person', 3) : kachel('person', { 1: 0, 2: 4, b: 2 }[p.seite] ?? 1)}<button type="button" class="text" data-a="form" data-liste="personen" data-id="${esc(p.id)}">${esc(p.name)}<small>${teile(kindText(p), esc(p.rolle), esc(seiteName(p.seite)), esc(p.kost), esc(p.allergien))}</small></button><select class="status s-${s}" data-c="status" data-id="${esc(p.id)}" data-feld="${f}" aria-label="Status von ${esc(p.name)}">${optionen(GAST, s)}</select></div>`; }).join('')}</div>`).join('')
+    || leerText(daten.personen.length ? 'Niemand passt zu diesem Filter.' : 'Noch keine Personen. Mit „Mehrere hinzufügen“ könnt ihr eine ganze Namensliste einfügen.')}${w ? auswahlLeiste(l) : ''}`;
 }
 
 /* ---------- Budget ---------- */
@@ -149,11 +160,18 @@ function vBudget(b) {
   ${alle.map(postenHtml).join('') || leerText('Noch keine Posten. Die Vorschläge legen die üblichen Posten ohne Beträge an.')}
   ${zahler.length ? `<div class="karte"><h2>Wer bezahlt</h2>${zahler.map(w => `<div class="z">${kachel('person', 3)}<span class="text">${esc(w.wer)}<small>${teile('bezahlt ' + euro(w.bezahlt), w.offen ? 'offen ' + euro(w.offen) : '')}</small></span><span class="betrag">${euro(cent(w.bezahlt + w.offen))}</span></div>`).join('')}</div>` : ''}`;
 }
+/* Wie sich ein Preis zusammensetzt, für Angebot und Posten */
+function preisText(s) {
+  const r = rechnung(s), gast = s.art === 'gast';
+  return teile(gast && s.grund != null ? euro(s.grund) + ' Grundpreis' : '', gast && s.proGast != null ? euro(s.proGast) + ' pro Gast' : '', s.zusatz ? euro(s.zusatz) + ' Nebenkosten' : '',
+    s.extraFix || s.extraGast ? 'nötige Extras ' + [s.extraFix ? euro(s.extraFix) : '', s.extraGast ? euro(s.extraGast) + ' pro Gast' : ''].filter(Boolean).join(' und ') : '',
+    s.netto ? `plus ${s.mwst ?? 19} % MwSt.` : '', r && r.mindestGreift ? '<span class="spaet">Mindestbetrag gilt</span>' : '');
+}
 function postenHtml(p) {
   const z = postenZahlen(p), k = kat(p.kategorie), a = p.angebotId && finde('angebote', p.angebotId);
   const verplant = cent(z.zahlungen.filter(x => !x.bezahlt).reduce((s, x) => s + (x.betrag || 0), 0));
   return `<details class="karte posten" data-klapp="${esc(p.id)}"${ui.offen.has(p.id) ? ' open' : ''}><summary>${kachel(k[1], k[2])}<span class="text" style="flex:1;min-width:0">${esc(p.name)}<small class="leise" style="display:block">${teile(z.kosten == null ? (p.plan == null ? 'noch kein Betrag' : 'geplant') : p.plan == null ? '' : z.kosten > p.plan ? `<span class="spaet">${euro(cent(z.kosten - p.plan))} über Plan</span>` : 'im Plan', z.bezahlt ? euro(z.bezahlt) + ' bezahlt' : '')}</small></span><b style="white-space:nowrap">${z.kosten == null && p.plan == null ? '–' : euro(z.erwartet)}</b></summary>
-  <p class="leise">${teile('Geplant ' + euro(p.plan), 'Kosten ' + euro(z.kosten), p.art === 'gast' && p.proGast != null ? `${euro(p.proGast)} pro Gast${p.proKind != null ? ', ' + euro(p.proKind) + ' pro Kind' : ''}` : '', 'Noch zu zahlen ' + euro(z.offen))}${z.zuviel ? `<br><span class="spaet">${euro(z.zuviel)} mehr bezahlt als erwartet</span>` : ''}${a ? '<br>Gebucht bei ' + esc(a.anbieter) : ''}${p.notiz ? '<br>' + esc(p.notiz) : ''}</p>
+  <p class="leise">${teile('Geplant ' + euro(p.plan), 'Kosten ' + euro(z.kosten), preisText(p), 'Noch zu zahlen ' + euro(z.offen))}${z.zuviel ? `<br><span class="spaet">${euro(z.zuviel)} mehr bezahlt als erwartet</span>` : ''}${a ? '<br>Gebucht bei ' + esc(a.anbieter) : ''}${p.notiz ? '<br>' + esc(p.notiz) : ''}</p>
   ${z.zahlungen.sort((x, y) => (x.faellig || '9').localeCompare(y.faellig || '9')).map(x => `<div class="z">${haken('bezahlen', x.id, x.bezahlt, (x.name || 'Zahlung') + ' bezahlt')}<button type="button" class="text" data-a="form" data-liste="zahlungen" data-id="${esc(x.id)}">${esc(x.name || 'Zahlung')}<small>${teile(x.bezahlt ? 'bezahlt' + (istDatum(x.bezahltAm) ? ' am ' + datumT(x.bezahltAm) : '') : istDatum(x.faellig) ? 'fällig ' + fristText(x.faellig) : 'ohne Fälligkeit', esc(x.wer))}</small></button><span class="betrag">${euro(x.betrag)}</span></div>`).join('')}
   ${z.zahlungen.length && z.offen > verplant ? `<p class="leise">${euro(cent(z.offen - verplant))} sind noch keiner Zahlung zugeordnet.</p>` : ''}
   <div class="knoepfe" style="margin-bottom:0">${knopf('form', 'Zahlung', 'plus', 'klein', { liste: 'zahlungen', posten: p.id })}${knopf('form', 'Bearbeiten', 'edit', 'klein', { liste: 'posten', id: p.id })}</div></details>`;
@@ -172,21 +190,47 @@ function vAngebote(b) {
   <div class="knoepfe">${knopf('form', 'Anbieter oder Angebot', 'plus', 'primaer', { liste: 'angebote', b })}</div>
   ${kats.length > 1 ? `<div class="chips"><button type="button" data-a="angebotkat" data-id="" aria-pressed="${!wahl}">Alle</button>${kats.map(k => `<button type="button" data-a="angebotkat" data-id="${k}" aria-pressed="${wahl === k}">${esc(kat(k)[0])}</button>`).join('')}</div>` : ''}
   ${kats.filter(k => !wahl || k === wahl).map(k => {
-    const l = alle.filter(a => a.kategorie === k).sort((x, y) => ordnung.indexOf(x.status) - ordnung.indexOf(y.status) || (kosten(x) ?? 1e12) - (kosten(y) ?? 1e12)), g = guenstigstes(b, k);
-    return `<div class="karte"><div class="z" style="padding-top:0">${kachel(kat(k)[1], kat(k)[2])}<h2 class="text" style="margin:0">${esc(kat(k)[0])}</h2></div>${l.map(a => angebotHtml(a, a.id === g)).join('')}</div>`;
+    const l = alle.filter(a => a.kategorie === k).sort((x, y) => ordnung.indexOf(x.status) - ordnung.indexOf(y.status) || (endpreis(x) ?? 1e12) - (endpreis(y) ?? 1e12)), g = guenstigstes(b, k);
+    return `<div class="karte"><div class="z" style="padding-top:0">${kachel(kat(k)[1], kat(k)[2])}<h2 class="text" style="margin:0">${esc(kat(k)[0])}</h2></div><div class="knoepfe paar">${knopf('leistungen', 'Muss und Wunsch', 'liste', 'klein', { b, k })}${l.filter(a => a.status !== 'abgelehnt').length > 1 ? knopf('vergleich', 'Vergleichen', 'table', 'klein', { b, k }) : ''}</div>${l.map(a => angebotHtml(a, a.id === g)).join('')}</div>`;
   }).join('') || leerText('Noch keine Anbieter. Tragt ein, wen ihr anfragen wollt, dann behaltet ihr Antworten, Preise und Fristen im Blick.')}`;
 }
 function angebotHtml(a, billig) {
-  const k = kosten(a), t = hochzeitsTermin(), frei = t && a['frei_' + t.id], n = nachfassen(a), schwebt = a.status === 'erhalten' || a.status === 'gebucht';
+  const k = endpreis(a), t = hochzeitsTermin(), frei = t && a['frei_' + t.id], n = nachfassen(a), hatListe = leistungenVon(a.bereich, a.kategorie).length > 0;
   const abgelaufen = a.status === 'erhalten' && istDatum(a.gueltigBis) && a.gueltigBis < heute();
   return `<div class="z" style="align-items:flex-start;flex-wrap:wrap"><button type="button" class="text" data-a="form" data-liste="angebote" data-id="${esc(a.id)}"><b>${esc(a.anbieter)}</b> ${sterne(a.sterne)}<small>${teile(
     a.status === 'angefragt' && istDatum(a.angefragtAm) ? 'angefragt am ' + datumT(a.angefragtAm) : '', n ? 'nachfragen ' + fristText(n) : '',
     a.status === 'erhalten' && istDatum(a.gueltigBis) ? `<span class="${abgelaufen ? 'spaet' : ''}">gültig bis ${datumT(a.gueltigBis)}</span>` : '', istDatum(a.terminAm) ? 'Termin vor Ort ' + datumT(a.terminAm) : '',
-    a.art === 'gast' && a.proGast != null ? euro(a.proGast) + ' pro Gast' : '', frei === 'frei' && a.status !== 'abgelehnt' ? 'an eurem Termin frei' : frei === 'belegt' ? '<span class="spaet">an eurem Termin belegt</span>' : '', esc(a.leistung))}</small></button>
+    preisText({ ...a, ...extrasVon(a) }), frei === 'frei' && a.status !== 'abgelehnt' ? 'an eurem Termin frei' : frei === 'belegt' ? '<span class="spaet">an eurem Termin belegt</span>' : '', esc(a.leistung))}</small>${hatListe && a.status !== 'abgelehnt' ? `<small>${bewertungText(a)}</small>` : ''}</button>
   <span class="betrag">${k == null ? '' : euro(k)}${billig ? '<br><span class="marke gut">Günstigstes</span>' : ''}</span>
   <div style="flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span class="marke ${MARKE[a.status] ?? ''}">${esc(ANGEBOT[a.status] || a.status)}</span>
-  ${a.status === 'anfragen' ? knopf('angefragt', 'Heute angefragt', 'check', 'klein', { id: a.id }) : a.status === 'angefragt' ? knopf('form', 'Angebot eintragen', 'edit', 'klein', { liste: 'angebote', id: a.id, status: 'erhalten' }) : a.status === 'erhalten' ? knopf('buchen', 'Buchen', 'check', 'klein primaer', { id: a.id }) : ''}
+  ${a.status === 'anfragen' ? knopf('angefragt', 'Heute angefragt', 'check', 'klein', { id: a.id }) : a.status === 'angefragt' ? knopf('form', 'Angebot eintragen', 'edit', 'klein', { liste: 'angebote', id: a.id, status: 'erhalten' }) : a.status === 'erhalten' ? knopf('buchen', 'Buchen', 'check', 'klein primaer', { id: a.id }) : ''}${hatListe && a.status !== 'abgelehnt' ? knopf('leistungenangebot', 'Leistungen', 'check', 'klein', { id: a.id }) : ''}
   <span class="leise">${teile(a.tel ? `<a href="tel:${esc(String(a.tel).replace(/[^\d+]/g, ''))}">Anrufen</a>` : '', /^[^\s@?&]+@[^\s@?&]+$/.test(a.mail || '') ? `<a href="mailto:${esc(a.mail)}">E-Mail</a>` : '', linkHtml(a.web))}</span></div></div>`;
+}
+
+const namen = l => esc(l.map(x => x.name).join(', '));
+function bewertungText(a) {
+  const w = bewertung(a);
+  return teile(w.fehlt.length ? `<span class="spaet">Nötiges fehlt: ${namen(w.fehlt)}</span>` : '', w.offen.length ? `<span class="spaet">Noch klären: ${namen(w.offen)}</span>` : '', w.ok && leistungenVon(a.bereich, a.kategorie).some(l => l.prio === 'muss') ? 'alles Nötige dabei' : '',
+    w.wuensche ? `${w.drin.length} von ${mehrzahl(w.wuensche, 'Wunsch', 'Wünschen')} enthalten` : '', w.extra.length ? 'dazu möglich: ' + w.extra.map(l => `${esc(l.name)} für ${euro(aufpreis(a, l))}`).join(', ') : '');
+}
+/* Tabelle aller Angebote einer Kategorie, günstigstes zuerst */
+function vergleichHtml(b, k) {
+  const taugt = new Set(vergleichbare(b, k).map(a => a.id)), g = guenstigstes(b, k), liste = leistungenVon(b, k), n = anzahl(b);
+  const l = daten.angebote.filter(a => a.bereich === b && a.kategorie === k && a.status !== 'abgelehnt').sort((x, y) => (y.id === g) - (x.id === g) || (endpreis(x) ?? 1e12) - (endpreis(y) ?? 1e12));
+  const beste = l.find(a => a.id === g), basis = beste && endpreis(beste);
+  const zeile = (name, f, kl = '') => `<tr class="${kl}"><th scope="row">${name}</th>${l.map(a => `<td>${f(a)}</td>`).join('')}</tr>`;
+  const zelle = (a, x) => ({ drin: `<span class="ja">${ic('check')}<span class="nur-vorlesen">enthalten</span></span>`, extra: `+ ${euro(aufpreis(a, x))}`, nein: `<span class="${x.prio === 'muss' ? 'spaet' : ''}">nein</span>`, offen: `<span class="${x.prio === 'muss' ? 'spaet' : 'leise'}">offen</span>` })[leistungStand(a, x)];
+  const gruppe = p => { const x = liste.filter(y => y.prio === p); return x.length ? `<tr><th class="zwischen">${PRIO[p]}</th><td colspan="${l.length}"></td></tr>` + x.map(y => zeile(esc(y.name), a => zelle(a, y))).join('') : ''; };
+  const kippt = beste && n.ges ? l.filter(a => a !== beste && taugt.has(a.id) && bewertung(a).ok).map(a => { const w = wechsel(beste, a, n.ges); return w ? `<li>${esc(a.anbieter)} wird günstiger ${[w.unter ? 'bei ' + w.unter + ' Personen oder weniger' : '', w.ab ? 'ab ' + w.ab + ' Personen' : ''].filter(Boolean).join(' und ')}.</li>` : ''; }).join('') : '';
+  const fragen = l.map(a => [a, [...bewertung(a).offen, ...bewertung(a).wunschOffen]]).filter(x => x[1].length);
+  return `<p class="leise">Endpreise mit Nebenkosten und nötigen Extras, gerechnet mit ${mehrzahl(n.ges, 'Person', 'Personen')}.</p>
+  ${beste ? `<div class="ergebnis">${liste.some(x => x.prio === 'muss') ? 'Günstigstes Angebot mit allem Nötigen' : 'Günstigstes Angebot'}: ${esc(beste.anbieter)}, ${euro(basis)}</div>` : `<div class="hinweis">${taugt.size < 2 ? 'Für einen Vergleich braucht es mindestens zwei Angebote mit Preis.' : 'Noch kein Angebot erfüllt alles Nötige. Klärt zuerst die offenen Punkte.'}</div>`}
+  <div class="tabelle"><table><thead><tr><th></th>${l.map(a => `<th scope="col">${esc(a.anbieter)}</th>`).join('')}</tr></thead><tbody>
+  ${zeile('Endpreis', a => `<b>${euro(endpreis(a))}</b>`, 'gruen')}${beste ? zeile('Unterschied', a => a === beste || endpreis(a) == null ? '–' : (endpreis(a) < basis ? '− ' : '+ ') + euro(Math.abs(cent(endpreis(a) - basis)))) : ''}${n.ges ? zeile('Je Person', a => endpreis(a) == null ? '–' : euro(cent(endpreis(a) / n.ges))) : ''}
+  ${hochzeitsTermin() && b === 'h' ? zeile('Euer Termin', a => ({ frei: 'frei', belegt: '<span class="spaet">belegt</span>' })[a['frei_' + einst('terminId')]] || '<span class="leise">offen</span>') : ''}${zeile('Eindruck', a => a.sterne ? a.sterne + ' von 5' : '–')}${gruppe('muss')}${gruppe('wunsch')}</tbody></table></div>
+  ${kippt ? `<h3>Wenn sich die Gästezahl ändert</h3><ul class="punkte">${kippt}</ul><p class="leise">Gerechnet, als wären alle Gäste erwachsen.</p>` : ''}
+  ${fragen.length ? `<h3>Noch zu klären</h3><ul class="punkte">${fragen.map(([a, x]) => `<li><b>${esc(a.anbieter)}:</b> ${namen(x)}</li>`).join('')}</ul>` : ''}
+  ${liste.length ? '' : `<p class="leise">Legt unter „Muss und Wunsch“ fest, was ihr braucht. Dann zählt nicht nur der Preis.</p>`}`;
 }
 
 /* ---------- Tagesablauf ---------- */
@@ -201,7 +245,7 @@ function vTische() {
   const ohne = ohneTisch(), plaetze = daten.tische.reduce((s, t) => s + (t.plaetze || 0), 0), zu = mitZusage();
   const tische = [...daten.tische].sort((x, y) => String(x.name).localeCompare(String(y.name), 'de', { numeric: true }));
   const wahl = p => `<select class="status" data-c="tisch" data-id="${esc(p.id)}" aria-label="Tisch für ${esc(p.name)}"><option value="">Kein Tisch</option>${tische.map(t => `<option value="${esc(t.id)}"${t.id === p.tischId ? ' selected' : ''}>${esc(t.name)} (${amTisch(t.id).length}/${t.plaetze || 0})</option>`).join('')}</select>`;
-  const zeile = p => `<div class="z">${kachel('person', p.art === 'kind' ? 3 : 2)}<span class="text">${esc(p.name)}<small>${teile(p.art === 'kind' ? 'Kind' : '', esc(p.gruppe))}</small></span>${wahl(p)}</div>`;
+  const zeile = p => `<div class="z">${kachel('person', istKind(p) ? 3 : 2)}<span class="text">${esc(p.name)}<small>${teile(kindText(p), esc(p.gruppe))}</small></span>${wahl(p)}</div>`;
   return `<div class="zahlen">${wert(zu.length, 'mit Zusage')}${wert(plaetze, 'Plätze')}${wert(ohne.length, 'ohne Tisch', tische.length && ohne.length)}</div>
   <div class="knoepfe">${knopf('form', 'Tisch', 'plus', 'primaer', { liste: 'tische' })}</div>
   ${tische.map(t => { const l = amTisch(t.id), frei = (t.plaetze || 0) - l.length; return `<div class="karte"><div class="z" style="padding-top:0">${kachel('tisch', 3)}<button type="button" class="text" data-a="form" data-liste="tische" data-id="${esc(t.id)}"><b>${esc(t.name)}</b><small>${esc(t.notiz)}</small></button><span class="marke ${frei < 0 ? 'warn' : 'gut'}">${frei < 0 ? -frei + ' zu viel' : frei + ' frei'}</span></div>${l.map(zeile).join('')}</div>`; }).join('')}
@@ -246,6 +290,7 @@ function vPolter() {
 /* ---------- Einstellungen und Sicherung ---------- */
 function vDaten() {
   return `<div class="karte">${titelMit('herz', 0, 'Eure Namen')}<p class="leise">${esc(seiteName('1'))} und ${esc(seiteName('2'))}. Damit seht ihr, zu wem ein Gast gehört.</p>${knopf('namen', 'Namen ändern', 'edit')}</div>
+  <div class="karte">${titelMit('person', 3, 'Altersstufen für Kinder')}<p class="leise">${stufenNamen(grenzen()).join(', ')}. Wer älter ist, zählt als erwachsen. Am einzelnen Angebot könnt ihr andere Grenzen eintragen.</p>${knopf('stufen', 'Stufen ändern', 'edit')}</div>
   <div class="karte">${titelMit('share', 2, 'Zu zweit planen')}<p class="leise">Jeder hat die App auf dem eigenen Handy. Schickt euch den Stand als Datei und importiert sie. Beim Zusammenführen gewinnt je Feld die neuere Änderung.</p>
   <div class="knoepfe">${knopf('senden', 'Stand senden', 'share', 'primaer')}${knopf('import', 'Stand holen', 'upload')}</div></div>
   <div class="karte">${titelMit('download', 3, 'Daten sichern')}<p class="leise">Die Daten liegen nur auf diesem Gerät. Exportiert sie regelmäßig als Sicherung.</p>

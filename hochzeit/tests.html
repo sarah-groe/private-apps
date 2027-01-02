@@ -69,6 +69,24 @@ gruppe("Gäste und Personenzahl", t => {
   t.gleich(t.app('gaesteZahlen("h")'), {nein: 0, geplant: 1, eingeladen: 0, zugesagt: 1, abgesagt: 1, offen: 1, gesamt: 3}, "Status für die Hochzeit bleibt unverändert");
 });
 
+gruppe("Mehrere Gäste ändern", t => {
+  neu(t); t.app('["a", "b", "c"].forEach(i => setze("personen", i, {name: i, gruppe: i === "c" ? "Arbeit" : "Familie", art: "erw", statusH: "geplant", statusP: "nein", kost: "vegan"})); 0');
+  const p = k => t.app(`daten.personen.map(p => p.${k} ?? null)`);
+  t.gleich(t.app('massenAendern(["a", "b"], {statusH: "zugesagt", statusP: "_", gruppe: null, kost: null, seite: "1", uebernachtung: "ja"})'), 2, "zwei Personen geändert");
+  t.gleich([p("statusH"), p("seite"), p("uebernachtung")], [["zugesagt", "zugesagt", "geplant"], ["1", "1", null], [true, true, null]], "nur Ausgewählte bekommen die neuen Werte");
+  t.gleich([p("statusP"), p("gruppe"), p("kost")], [["nein", "nein", "nein"], ["Familie", "Familie", "Arbeit"], ["vegan", "vegan", "vegan"]], "„Nicht ändern“ und leere Felder bleiben");
+  t.gleich([t.app('massenAendern(["a", "c"], {kost: "-", seite: null})'), p("kost"), p("seite")], [2, [null, "vegan", null], [null, "1", null]], "Minus leert Text, „Keine Angabe“ leert die Zugehörigkeit");
+  t.gleich(t.app('[massenAendern(["b"], {statusH: "zugesagt"}), massenAendern(["c"], {uebernachtung: "nein"}), massenAendern(["gibtsnicht"], {statusH: "zugesagt"})]'), [0, 0, 0], "ohne Unterschied zählt niemand");
+  t.app('gehe("gaeste"); AKTION.wahlan(); AKTION.wahlgruppe({id: "Familie"}); 0'); t.gleich(t.app("[...ui.wahl]"), ["a", "b"], "ganze Gruppe auswählen");
+  t.app('AKTION.wahlgruppe({id: "Familie"}); 0'); t.gleich(t.app("ui.wahl.size"), 0, "Gruppe wieder abwählen");
+  t.app('AKTION.wahl({id: "a"}); ui.suche = "c"; render(); AKTION.wahlalle(); 0'); t.gleich(t.app("[...ui.wahl]"), ["a", "c"], "„Alle“ nimmt nur sichtbare dazu, Auswahl bleibt beim Suchen");
+  t.wahr(t.app('$("main").textContent.includes("davon 1 gerade ausgeblendet")'), "ausgeblendete Auswahl wird angezeigt");
+  t.app('AKTION.wahlaendern(); $("form").requestSubmit(); 0'); t.gleich(t.app("ui.wahl.size"), 2, "nichts ausgefüllt: Auswahl bleibt");
+  t.app('AKTION.wahlaendern(); $("f-statusP").value = "eingeladen"; $("form").requestSubmit(); 0'); t.gleich([p("statusP"), t.app("ui.wahl")], [["eingeladen", "nein", "eingeladen"], null], "Formular ändert alle Ausgewählten und beendet die Auswahl");
+  t.app('$("tundo").click(); 0'); t.gleich(p("statusP"), ["nein", "nein", "nein"], "Rückgängig für alle auf einmal");
+  t.app('AKTION.wahlan(); gehe("budget"); 0'); t.gleich(t.app("ui.wahl"), null, "Seitenwechsel beendet die Auswahl");
+});
+
 gruppe("Budget", t => {
   neu(t);
   t.app(`personenAnlegen({namen: "A\\nB\\nC", statusH: "zugesagt"}); daten.personen[2].art = "kind"; einstSetzen({budget_h: 1000, budget_p: 50});
@@ -98,6 +116,62 @@ gruppe("Angebote", t => {
   t.app('buchen("b"); 0'); t.gleich(t.app('daten.posten[1].name + daten.posten[1].preis'), "Zwei1300", "Buchen ohne Posten legt einen an");
   t.app('setze("angebote", "d", {bereich: "h", kategorie: "foto", anbieter: "Vier"}); setze("posten", "q", {bereich: "h", art: "fest", preis: 70}); buchen("d", "q"); 0'); t.gleich(t.app('finde("posten", "q").preis'), 70, "Angebot ohne Preis löscht keinen Preis im Budget");
   t.gleich(t.app('[nachfassen({status: "angefragt", angefragtAm: "2027-01-01"}), nachfassen({status: "angefragt", angefragtAm: "2027-01-01", nachfassenAm: "2027-01-05"}), nachfassen({status: "erhalten", angefragtAm: "2027-01-01"})]'), ["2027-01-15", "2027-01-05", null], "Nachfragen nach 14 Tagen, eigenes Datum oder gar nicht");
+});
+
+gruppe("Altersstufen", t => {
+  neu(t); const st = p => t.app(`stufeVon(${JSON.stringify(p)})`);
+  t.gleich(t.app("[grenzen(), stufenNamen(grenzen())]"), [[3, 12], ["0 bis 3 Jahre", "4 bis 12 Jahre"]], "Standardstufen");
+  t.gleich([st({alter: 0}), st({alter: 3}), st({alter: 4}), st({alter: 12}), st({alter: 13}), st({}), st({art: "kind"})], [0, 0, 1, 1, -1, -1, 1], "Grenzen zählen mit, Kind ohne Alter in der höchsten Stufe");
+  t.app('setze("termine", "t1", {datum: "2027-06-12"}); setze("termine", "t2", {datum: "2027-06-13"}); einstSetzen({terminId: "t1"}); 0');
+  t.gleich(t.app('alterVon({geburt: "2023-06-13", alter: 9})'), 3, "Geburtsdatum geht vor, einen Tag vor dem Geburtstag");
+  t.app('einstSetzen({terminId: "t2"}); 0'); t.gleich(t.app('alterVon({geburt: "2023-06-13"})'), 4, "Alter wandert mit dem Termin");
+  t.app('personenAnlegen({namen: "Max Muster\\nMia Muster, 5\\nBen;2\\nOma, 80 Jahre\\nMuster, Lena", art: "erw", statusH: "zugesagt"}); 0');
+  t.gleich(t.app("daten.personen.map(p => [p.name, p.alter ?? null, p.art])"), [["Max Muster", null, "erw"], ["Mia Muster", 5, "kind"], ["Ben", 2, "kind"], ["Oma", 80, "erw"], ["Muster, Lena", null, "erw"]], "Alter hinter dem Namen");
+  t.gleich(t.app('stufenZahlen("h", grenzen())'), {erw: 3, kinder: [1, 1], ges: 5}, "gezählt je Stufe");
+  const k = x => t.app(`kosten(${JSON.stringify({bereich: "h", art: "gast", proGast: 100, ...x})})`);
+  t.gleich([k({}), k({proK1: 0, proK2: 40}), k({proKind: 30}), k({proK1: 0, proKind: 30})], [500, 340, 360, 330], "eigener Preis je Stufe, kostenlos möglich, alter Kinderpreis gilt weiter");
+  t.gleich(k({proK1: 0, proK2: 40, eigeneStufen: true, s1: 5, s2: 14}), 300, "andere Grenzen am einzelnen Angebot");
+  t.app('einstSetzen({stufe1: 6}); 0'); t.gleich(t.app("grenzen()"), [6], "eigene gemeinsame Stufen");
+});
+
+gruppe("Endpreis", t => {
+  neu(t); const k = (x, n) => t.app(`kosten(${JSON.stringify({bereich: "h", ...x})}, ${n ?? "undefined"})`);
+  t.gleich(k({art: "gast", grund: 2000, proGast: 90}, 80), 9200, "Grundpreis plus pro Gast");
+  t.gleich([k({art: "gast", proGast: 50, mindest: 3000}, 40), k({art: "gast", proGast: 50, mindest: 3000}, 70)], [3000, 3500], "Mindestumsatz");
+  t.gleich(k({art: "gast", proGast: 50, mindestPers: 60}, 40), 3000, "Mindestzahl an Personen");
+  t.gleich([k({art: "fest", preis: 1000, zusatz: 50}), k({art: "fest", preis: 1000, netto: true}), k({art: "fest", preis: 1000, netto: true, mwst: 7})], [1050, 1190, 1070], "Nebenkosten und Mehrwertsteuer");
+  t.gleich([k({art: "fest", zusatz: 50}), k({art: "gast", mindest: 500})], [null, null], "ohne Preis kein Endpreis");
+  t.app('window.A = {art: "gast", grund: 2000, proGast: 90, bereich: "h"}; window.B = {art: "gast", grund: 4500, proGast: 60, bereich: "h"}; 0');
+  t.gleich(t.app("[wechsel(A, B, 80), wechsel(B, A, 100), wechsel(A, A, 50)]"), [{unter: null, ab: 84}, {unter: 83, ab: null}, null], "ab wann sich die Rangfolge dreht");
+});
+
+gruppe("Muss und Wunsch", t => {
+  neu(t);
+  t.app(`einstSetzen({basis_h: "schaetzung", schaetz_h: 10}); const L = (i, prio) => setze("leistungen", i, {bereich: "h", kategorie: "foto", name: i, prio}); L("m", "muss"); L("w", "wunsch"); L("e", "egal");
+    const O = (i, w) => setze("angebote", i, {bereich: "h", kategorie: "foto", anbieter: i, status: "erhalten", art: "fest", ...w}); O("a", {preis: 1000, l_m: "nein"}); O("b", {preis: 1100}); O("c", {preis: 1200, l_m: "extra", lb_m: 20, lg_m: true, l_w: "extra", lb_w: 100}); O("d", {preis: 1500, l_m: "drin", l_w: "drin"}); 0`);
+  t.gleich(t.app('["a", "b", "c", "d"].map(i => endpreis(finde("angebote", i)))'), [1000, 1100, 1400, 1500], "nötige Extras zählen zum Endpreis, Wünsche nicht");
+  t.gleich(t.app('guenstigstes("h", "foto")'), "c", "günstigstes mit allem Nötigen, offen oder fehlend zählt nicht");
+  t.gleich(t.app('["a", "b"].map(i => { const w = bewertung(finde("angebote", i)); return [w.fehlt.length, w.offen.length, w.ok]; })'), [[1, 0, false], [0, 1, false]], "fehlt und noch zu klären");
+  t.gleich(t.app('leistungStand({l_m: "extra"}, {id: "m"})'), "offen", "Extra ohne Betrag gilt als offen");
+  t.app('buchen("c"); 0'); t.gleich(t.app("kosten(daten.posten[0])"), 1400, "Buchen übernimmt den Endpreis ins Budget");
+  t.app('angebotSpeichern("c", {lb_m: 30}); 0'); t.gleich(t.app("kosten(daten.posten[0])"), 1500, "geändertes Extra zieht im Budget mit");
+  t.app('mitPreisabgleich(() => felderSetzen(finde("leistungen", "m"), {prio: "wunsch"})); 0'); t.gleich(t.app("kosten(daten.posten[0])"), 1200, "Muss wird Wunsch: Budget folgt");
+  t.gleich(t.app('guenstigstes("h", "foto")'), "a", "ohne Muss entscheidet der Preis");
+  t.app('einstSetzen({schaetz_h: 0}); 0'); t.wahr(!/undefined|NaN/.test(t.app('vergleichHtml("h", "foto")')), "Vergleich auch ohne Gästezahl");
+  t.gleich(t.app('Object.keys(LEISTUNGEN_VORSCHLAG).every(k => KATEGORIEN[k] && leistungenVorschlag("h", k).every(v => /^\\w+$/.test(v.id)))'), true, "Vorschläge mit gültigen ids");
+  t.app('gehe("angebote"); AKTION.leistungen({b: "h", k: "foto"}); $("leistungname").value = "Drohne"; $("leistungneu").requestSubmit(); 0'); t.gleich(t.app('leistungenVon("h", "foto").filter(l => l.name === "Drohne").map(l => l.prio)'), ["muss"], "eigene Leistung anlegen");
+  t.app('AKTION.leistungenangebot({id: "d"}); $("f-l_m").value = "extra"; $("form").dispatchEvent(new Event("change")); 0'); t.wahr(t.app('!$("f-lb_m").closest(".feld").hidden && $("f-lb_w").closest(".feld").hidden'), "Aufpreis nur bei „Kostet extra“");
+  t.app('$("f-lb_m").value = "12,50"; $("form").requestSubmit(); 0'); t.gleich(t.app('[finde("angebote", "d").l_m, finde("angebote", "d").lb_m]'), ["extra", 12.5], "Leistungen am Angebot gespeichert");
+  t.wahr(t.app('JSON.stringify(pruefen(JSON.parse(exportText()))) === JSON.stringify(daten)'), "Export und Import behalten alles");
+});
+
+gruppe("Preisformular", t => {
+  neu(t); t.app('setze("angebote", "a", {bereich: "h", kategorie: "essen", anbieter: "A", status: "erhalten", art: "gast", proGast: 80, proKind: 30}); AKTION.form({liste: "angebote", id: "a"}); 0');
+  t.gleich(t.app('[$("f-proK1").value, $("f-proK2").value, $("f-mehrPreis").checked, $("f-mindest").closest(".feld").hidden, $("f-preis").closest(".feld").hidden]'), ["30", "30", false, true, true], "alter Kinderpreis steht in allen Stufen, seltene Felder sind zu");
+  t.app('$("f-proK1").value = "0"; $("form").requestSubmit(); 0'); t.gleich(t.app('["proK1", "proK2", "proKind"].map(k => finde("angebote", "a")[k])'), [0, 30, null], "Stufenpreise ersetzen den alten Kinderpreis");
+  t.app('AKTION.form({liste: "angebote", id: "a"}); $("f-mehrPreis").checked = true; $("f-netto").checked = true; $("f-zusatz").value = "90"; $("form").requestSubmit(); AKTION.form({liste: "angebote", id: "a"}); 0');
+  t.gleich(t.app('[finde("angebote", "a").netto, finde("angebote", "a").mwst, finde("angebote", "a").zusatz, $("f-mehrPreis").checked, "mehrPreis" in finde("angebote", "a")]'), [true, 19, 90, true, false], "weitere Angaben gespeichert und beim nächsten Mal offen");
+  t.app("schliessen(); 0");
 });
 
 gruppe("Steht an", t => {
@@ -179,11 +253,12 @@ gruppe("Ansichten", t => {
   const boese = "<img src=x onerror=1>";
   t.app(`["h", "p"].forEach(b => { vorschlaegeUebernehmen("aufgaben", aufgabenVorschlag(b)); vorschlaegeUebernehmen("posten", postenVorschlag(b)); vorschlaegeUebernehmen("ablauf", ablaufVorschlag(b)); });
     const x = ${JSON.stringify(boese)}; setze("personen", "a", {name: x, gruppe: x, kost: x, allergien: x, rolle: x, statusH: "zugesagt", statusP: "zugesagt"}); setze("tische", "t", {name: x, plaetze: 1, notiz: x}); setze("geschenke", "g", {von: x, was: x, betrag: 5}); setze("notizen", "n", {titel: x, text: x, link: "javascript:alert(1)"});
-    setze("mitbringen", "m", {titel: x, wer: x, menge: x}); ["h", "p"].forEach(b => setze("angebote", "o" + b, {bereich: b, kategorie: "foto", anbieter: x, status: "erhalten", art: "fest", preis: 9, leistung: x, sterne: 3, tel: x, mail: x, web: x})); setze("zahlungen", "z", {postenId: "v-posten-h-01", betrag: 5, name: x, wer: x, faellig: heute()}); 0`);
+    ["muss", "wunsch", "egal"].forEach(p => setze("leistungen", "x" + p, {bereich: "h", kategorie: "foto", name: x, prio: p})); setze("mitbringen", "m", {titel: x, wer: x, menge: x}); ["h", "p"].forEach(b => setze("angebote", "o" + b, {bereich: b, kategorie: "foto", anbieter: x, status: "erhalten", art: "fest", preis: 9, leistung: x, sterne: 3, tel: x, mail: x, web: x})); setze("zahlungen", "z", {postenId: "v-posten-h-01", betrag: 5, name: x, wer: x, faellig: heute()}); 0`);
   alle("gefüllt");
   t.gleich(t.app('gehe("start"); Object.keys(SEITEN).filter(s => { const k = document.querySelector(`.bereiche [data-id="${s}"] .kachel`); if (!k) return false; const f = getComputedStyle(k).backgroundColor; gehe(s); const gleich = getComputedStyle($("kopf")).backgroundColor === f; gehe("start"); return !gleich; })'), [], "Unterseiten haben die Farbe ihrer Kachel");
   t.app('gehe("polter"); gehe("start"); 0'); t.gleich(t.app("document.body.dataset.farbe || null"), null, "Übersicht behält ihr Blau");
   let bilder = 0; for (const s of t.app("Object.keys(ANSICHT)")) { t.app(`gehe("${s}"); 0`); bilder += t.app('document.querySelectorAll("#main img").length'); }
+  const imFenster = t.app('setze("angebote", "o2", {bereich: "h", kategorie: "foto", anbieter: "<img src=x>", art: "fest", preis: 5, status: "erhalten"}); AKTION.vergleich({b: "h", k: "foto"}); document.querySelectorAll("#fenster img").length'); bilder += imFenster; t.app('AKTION.leistungen({b: "h", k: "foto"}); 0'); bilder += t.app('document.querySelectorAll("#fenster img").length'); t.app("schliessen(); 0");
   t.gleich(bilder, 0, "HTML in Eingaben wird nicht ausgeführt");
   t.gleich(t.app('linkHtml("javascript:alert(1)")'), "", "nur Web-Links werden verlinkt");
   t.wahr(t.app('[...document.querySelectorAll("use")].every(u => document.querySelector(u.getAttribute("href")))'), "alle Symbole vorhanden"); neu(t);

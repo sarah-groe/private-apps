@@ -68,8 +68,10 @@ function formOeffnen(titel, felder, werte, speichernFn, loeschenFn, knopfText = 
   $('form').onsubmit = e => { e.preventDefault(); const w = felderLesen(felder); if (w) { const f = formular; schliessen(); f.speichernFn(w); } };
   $('form').onchange = abhaengige; abhaengige();
 }
+/* wenn: [feld, wert] oder Liste davon, dann müssen alle zutreffen */
 function abhaengige() {
-  formular.felder.forEach(f => { if (f.wenn) { const e = $('f-' + f.wenn[0]); $('f-' + f.k).closest('.feld').hidden = (e.type === 'checkbox' ? e.checked : e.value) !== f.wenn[1]; } });
+  const passt = ([k, wert]) => { const e = $('f-' + k); return (e.type === 'checkbox' ? e.checked : e.value) === wert; };
+  formular.felder.forEach(f => { if (f.wenn) $('f-' + f.k).closest('.feld').hidden = !(Array.isArray(f.wenn[0]) ? f.wenn : [f.wenn]).every(passt); });
 }
 
 /* ---------- Formulare je Liste ---------- */
@@ -79,12 +81,25 @@ const personenNamen = () => [einst('name1'), einst('name2'), ...alleWerte('perso
 const zahlerNamen = () => ['Wir beide', einst('name1'), einst('name2'), 'Eltern', 'Schwiegereltern', ...alleWerte('zahlungen', 'wer')];
 const bereichFeld = { k: 'bereich', l: 'Gehört zu', typ: 'wahl', opt: paare(BEREICH) };
 const katFeld = { k: 'kategorie', l: 'Kategorie', typ: 'wahl', opt: Object.entries(KATEGORIEN).map(([k, v]) => [k, v[0]]) };
-const PREIS = [
-  { k: 'art', l: 'Preis', typ: 'wahl', opt: [['fest', 'Festpreis'], ['gast', 'Pro Gast']] },
-  { k: 'preis', l: 'Betrag in €', typ: 'geld', wenn: ['art', 'fest'], ph: 'z. B. 1.250' },
-  { k: 'proGast', l: 'Pro Gast in €', typ: 'geld', halb: true, wenn: ['art', 'gast'], ph: 'z. B. 85' },
-  { k: 'proKind', l: 'Pro Kind in €', typ: 'geld', halb: true, wenn: ['art', 'gast'], ph: 'wie pro Gast' }
-];
+/* Preisfelder für Angebot und Posten. Seltene Angaben erscheinen erst mit „Weitere Preisangaben“. */
+const SELTEN = ['grund', 'mindestPers', 'mindest', 'zusatz', 'netto', 'mwst', 'eigeneStufen', 's1', 's2', 's3'];
+function preisFelder(s, name = 'Preis') {
+  const gast = ['art', 'gast'], mehr = ['mehrPreis', true], g = grenzen(s), eigene = [gast, mehr, ['eigeneStufen', true]];
+  const stufen = [0, 1, 2].filter(i => i < Math.max(g.length, grenzen().length) || s['proK' + (i + 1)] != null);
+  return [
+    { k: 'art', l: name, typ: 'wahl', opt: [['fest', 'Festpreis'], ['gast', 'Pro Gast']] },
+    { k: 'preis', l: 'Betrag in €', typ: 'geld', wenn: ['art', 'fest'], ph: 'z. B. 1.250' },
+    { k: 'proGast', l: 'Pro Erwachsenem in €', typ: 'geld', wenn: gast, ph: 'z. B. 85' },
+    ...stufen.map(i => ({ k: 'proK' + (i + 1), l: (stufenNamen(g)[i] || 'Kinderstufe ' + (i + 1)) + ' in €', typ: 'geld', halb: true, wenn: gast, ph: 'voller Preis' })),
+    { k: 'mehrPreis', l: 'Weitere Preisangaben', typ: 'haken', hilfe: 'Grundpreis, Mindestumsatz, Nebenkosten, Mehrwertsteuer' },
+    { k: 'zusatz', l: 'Nebenkosten in €', typ: 'geld', wenn: mehr, hilfe: 'Was immer dazukommt: Anfahrt, Personal, Reinigung, Korkgeld.' },
+    { k: 'grund', l: 'Grundpreis in €', typ: 'geld', wenn: [gast, mehr], hilfe: 'Zum Beispiel Raummiete, zusätzlich zum Preis pro Gast.' },
+    { k: 'mindest', l: 'Mindestumsatz in €', typ: 'geld', halb: true, wenn: [gast, mehr] }, { k: 'mindestPers', l: 'Mindestzahl Personen', typ: 'zahl', halb: true, wenn: [gast, mehr] },
+    { k: 'netto', l: 'Preise sind ohne Mehrwertsteuer', typ: 'haken', wenn: mehr }, { k: 'mwst', l: 'Mehrwertsteuer', typ: 'wahl', opt: [['19', '19 %'], ['7', '7 %']], wenn: [mehr, ['netto', true]] },
+    { k: 'eigeneStufen', l: 'Andere Altersgrenzen für Kinder', typ: 'haken', wenn: [gast, mehr] },
+    ...[1, 2, 3].slice(0, Math.max(stufen.length, 2)).map(i => ({ k: 's' + i, l: `Stufe ${i} bis (Jahre)`, typ: 'zahl', halb: true, wenn: eigene }))
+  ];
+}
 const ABSTAND = [['', 'Keine Frist'], [-365, '12 Monate vorher'], [-300, '10 Monate vorher'], [-240, '8 Monate vorher'], [-180, '6 Monate vorher'], [-150, '5 Monate vorher'], [-120, '4 Monate vorher'], [-90, '3 Monate vorher'], [-60, '2 Monate vorher'], [-30, '1 Monat vorher'], [-21, '3 Wochen vorher'], [-14, '2 Wochen vorher'], [-7, '1 Woche vorher'], [-3, '3 Tage vorher'], [-1, '1 Tag vorher'], [0, 'Am Tag selbst'], [1, '1 Tag danach'], [7, '1 Woche danach'], [28, '4 Wochen danach']].map(([k, v]) => [String(k), v]);
 const abstandOpt = t => { const s = String(t ?? ''); return ABSTAND.some(x => x[0] === s) ? ABSTAND : [...ABSTAND, [s, t < 0 ? `${-t} Tage vorher` : `${t} Tage danach`]].sort((a, b) => (a[0] === '' ? -1e6 : a[0]) - (b[0] === '' ? -1e6 : b[0])); };
 
@@ -96,19 +111,21 @@ const FORMEN = {
     { k: 'name', l: 'Name', pflicht: true }, { k: 'gruppe', l: 'Gruppe oder Familie', halb: true, ph: 'z. B. Familie, Verein', vorschlaege: ['Familie', 'Freunde', 'Arbeit', 'Verein', 'Nachbarn', ...alleWerte('personen', 'gruppe')] },
     { k: 'seite', l: 'Gehört zu', halb: true, typ: 'wahl', opt: [['', 'Keine Angabe'], ['1', seiteName('1')], ['2', seiteName('2')], ['b', 'Beide']] },
     { k: 'art', l: 'Erwachsen oder Kind', halb: true, typ: 'wahl', opt: [['erw', 'Erwachsen'], ['kind', 'Kind']] },
+    { k: 'alter', l: 'Alter am Hochzeitstag', typ: 'zahl', halb: true, hilfe: 'Nur bei Kindern nötig.' }, { k: 'geburt', l: 'Oder Geburtsdatum', typ: 'datum', halb: true, hilfe: 'Passt sich dem Termin an.' },
     { k: 'rolle', l: 'Rolle', halb: true, ph: 'Gast', vorschlaege: ['Trauzeugin', 'Trauzeuge', 'Blumenkind', 'Helfer', 'Zeremonienmeister', ...alleWerte('personen', 'rolle')] },
     { k: 'statusH', l: 'Hochzeit', halb: true, typ: 'wahl', opt: paare(GAST) }, { k: 'statusP', l: 'Polterabend', halb: true, typ: 'wahl', opt: paare(GAST) },
     { k: 'kost', l: 'Essen', halb: true, ph: 'isst alles', vorschlaege: ['vegetarisch', 'vegan', 'Kinderteller', ...alleWerte('personen', 'kost')] }, { k: 'allergien', l: 'Allergien', halb: true },
     { k: 'uebernachtung', l: 'Braucht eine Übernachtung', typ: 'haken' },
     { k: 'tel', l: 'Telefon', typ: 'tel', halb: true }, { k: 'mail', l: 'E-Mail', typ: 'mail', halb: true }, { k: 'adresse', l: 'Adresse für die Einladung', typ: 'lang', zeilen: 2 }, { k: 'notiz', l: 'Notiz' }] },
-  posten: { name: 'Posten', felder: () => [
-    { k: 'name', l: 'Bezeichnung', pflicht: true }, katFeld, { k: 'plan', l: 'Geplant in €', typ: 'geld', hilfe: 'Was ihr dafür ausgeben wollt. Gilt, bis ein Preis feststeht.' }, ...PREIS.map(f => f.k === 'art' ? { ...f, l: 'Tatsächlicher Preis' } : f), { k: 'notiz', l: 'Notiz' }, bereichFeld] },
+  posten: { name: 'Posten', felder: s => [
+    { k: 'name', l: 'Bezeichnung', pflicht: true }, katFeld, { k: 'plan', l: 'Geplant in €', typ: 'geld', hilfe: 'Was ihr dafür ausgeben wollt. Gilt, bis ein Preis feststeht.' }, ...preisFelder(s, 'Tatsächlicher Preis'),
+    ...(s.extraFix ? [{ k: 'extraFix', l: 'Nötige Extras aus dem Angebot in €', typ: 'geld' }] : []), ...(s.extraGast ? [{ k: 'extraGast', l: 'Nötige Extras pro Gast in €', typ: 'geld' }] : []), { k: 'notiz', l: 'Notiz' }, bereichFeld] },
   zahlungen: { name: 'Zahlung', felder: () => [
     { k: 'name', l: 'Bezeichnung', vorschlaege: ['Anzahlung', 'Restzahlung', 'Gesamtbetrag'] }, { k: 'betrag', l: 'Betrag in €', typ: 'geld', pflicht: true, halb: true }, { k: 'faellig', l: 'Fällig am', typ: 'datum', halb: true },
     { k: 'wer', l: 'Wer bezahlt', vorschlaege: zahlerNamen() }, { k: 'bezahlt', l: 'Schon bezahlt', typ: 'haken' }, { k: 'bezahltAm', l: 'Bezahlt am', typ: 'datum', wenn: ['bezahlt', true] }] },
-  angebote: { name: 'Angebot', felder: () => [
+  angebote: { name: 'Angebot', felder: s => [
     { k: 'anbieter', l: 'Anbieter', pflicht: true }, { ...katFeld, halb: true }, { k: 'status', l: 'Stand', halb: true, typ: 'wahl', opt: paare(ANGEBOT) },
-    ...PREIS, { k: 'leistung', l: 'Was ist enthalten?', typ: 'lang', zeilen: 2 },
+    ...preisFelder(s), { k: 'leistung', l: 'Beschreibung', typ: 'lang', zeilen: 2 },
     { k: 'angefragtAm', l: 'Angefragt am', typ: 'datum', halb: true }, { k: 'nachfassenAm', l: 'Nachfragen am', typ: 'datum', halb: true }, { k: 'terminAm', l: 'Termin vor Ort', typ: 'datum', halb: true }, { k: 'gueltigBis', l: 'Angebot gültig bis', typ: 'datum', halb: true },
     ...daten.termine.filter(t => istDatum(t.datum)).sort((a, b) => a.datum.localeCompare(b.datum)).map(t => ({ k: 'frei_' + t.id, l: (t.nurMonat ? 'Frei im ' : 'Frei am ') + datumT(t.datum, t.nurMonat ? { month: 'long', year: 'numeric' } : { day: 'numeric', month: 'short', year: 'numeric' }) + '?', halb: true, typ: 'wahl', opt: [['', 'Unbekannt'], ['frei', 'Frei'], ['belegt', 'Belegt']] })),
     { k: 'sterne', l: 'Euer Eindruck', typ: 'wahl', opt: [['', 'Noch keiner'], ['5', '5 Sterne'], ['4', '4 Sterne'], ['3', '3 Sterne'], ['2', '2 Sterne'], ['1', '1 Stern']] },
@@ -137,6 +154,11 @@ function vorgabe(liste, d) {
 }
 /* Werte aus dem Formular in die Form bringen, in der sie gespeichert werden */
 function umwandeln(liste, w) {
+  if (liste === 'personen' && (w.alter != null || istDatum(w.geburt))) w.art = istKind(w) ? 'kind' : 'erw';
+  if (liste === 'posten' || liste === 'angebote') {
+    if (!w.mehrPreis) SELTEN.forEach(k => w[k] = null);
+    w.mwst = w.netto ? Number(w.mwst) : null; w.proKind = null; delete w.mehrPreis;
+  }
   if (liste === 'aufgaben') w.tage = w.tage == null ? null : Number(w.tage);
   if (liste === 'angebote') { w.sterne = w.sterne == null ? null : Number(w.sterne); if (w.status === 'angefragt' && !w.angefragtAm) w.angefragtAm = heute(); }
   if (liste === 'zahlungen' && w.bezahlt && !w.bezahltAm) w.bezahltAm = heute();
@@ -155,6 +177,11 @@ function satzSpeichern(liste, id, fest, w) {
 function satzFormular(liste, id, d = {}) {
   const F = FORMEN[liste], alt = id && finde(liste, id), start = alt ? { ...alt } : vorgabe(liste, d);
   if (d.status) start.status = d.status;
+  if (liste === 'posten' || liste === 'angebote') {
+    start.mehrPreis = SELTEN.some(k => start[k] != null && start[k] !== false);
+    /* Kinderpreis von früher gilt für alle Stufen */
+    if (start.proKind != null) grenzen(start).forEach((_, i) => start['proK' + (i + 1)] ??= start.proKind);
+  }
   const felder = F.felder(start), genannt = new Set(felder.map(f => f.k));
   const fest = alt ? {} : Object.fromEntries(Object.entries(start).filter(([k]) => !genannt.has(k)));
   formOeffnen(alt ? F.name + ' bearbeiten' : F.name + ' hinzufügen', felder, start, w => satzSpeichern(liste, id, fest, w),
@@ -163,7 +190,7 @@ function satzFormular(liste, id, d = {}) {
 
 /* ---------- Besondere Fenster ---------- */
 function buchenFenster(id) {
-  const a = finde('angebote', id), passt = daten.posten.filter(p => p.bereich === a.bereich && p.kategorie === a.kategorie && !p.angebotId), k = kosten(a);
+  const a = finde('angebote', id), passt = daten.posten.filter(p => p.bereich === a.bereich && p.kategorie === a.kategorie && !p.angebotId), k = endpreis(a);
   oeffnen(a.anbieter + ' buchen', `<p>${k == null ? 'Es ist noch kein Preis eingetragen. Ihr könnt ihn später am Angebot ergänzen.' : `Der Preis von <b>${euro(k)}</b> kommt ins Budget. In welchen Posten?`}</p>
     <div class="knoepfe" style="flex-direction:column">${passt.map(p => knopf('buchenin', p.name + (p.plan == null ? '' : ` (geplant ${euro(p.plan)})`), 'euro', '', { id, posten: p.id })).join('')}${knopf('buchenin', 'Neuer Posten im Budget', 'plus', passt.length ? '' : 'primaer', { id })}${knopf('nurbuchen', 'Nur als gebucht markieren', 'check', '', { id })}</div>`);
 }
@@ -174,15 +201,72 @@ function budgetFenster(b) {
 }
 function mehrereFenster(b) {
   const v = vorgabe('personen', { b }), F = FORMEN.personen.felder().filter(f => ['gruppe', 'seite', 'art', 'statusH', 'statusP'].includes(f.k));
-  formOeffnen('Mehrere Personen', [{ k: 'namen', l: 'Namen, einer pro Zeile', typ: 'lang', zeilen: 7, pflicht: true }, ...F.map(f => ({ ...f, halb: true }))], v, w => {
+  formOeffnen('Mehrere Personen', [{ k: 'namen', l: 'Namen, einer pro Zeile', typ: 'lang', zeilen: 7, pflicht: true, ph: 'Max Muster\nMia Muster, 5', hilfe: 'Bei Kindern das Alter am Hochzeitstag dahinter schreiben, z. B. „Mia Muster, 5“.' }, ...F.map(f => ({ ...f, halb: true }))], v, w => {
     const n = personenAnlegen(w); speichern(); toast(mehrzahl(n, 'Person', 'Personen') + ' hinzugefügt.');
   }, null, 'Hinzufügen');
 }
 function personenAnlegen({ namen, ...rest }) {
   const l = namen.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
-  l.forEach(name => setze('personen', null, { name, ...rest }));
+  l.forEach(z => {
+    const m = z.match(/^(.*\S)\s*[,;]\s*(\d{1,3})(\s*(J\.?|Jahre?))?$/i), w = m ? { ...rest, name: m[1], alter: Number(m[2]) } : { ...rest, name: z };
+    setze('personen', null, umwandeln('personen', w));
+  });
   return l.length;
 }
+/* ---------- Leistungen ---------- */
+function leistungenFenster(b, k) {
+  const l = leistungenVon(b, k), neu = leistungenVorschlag(b, k).some(v => !finde('leistungen', v.id) && !(v.id in daten.geloescht));
+  oeffnen('Muss und Wunsch: ' + kat(k)[0], `<p class="leise">Was braucht ihr unbedingt, was wäre schön? Danach tragt ihr bei jedem Angebot ein, was enthalten ist. Nötige Extras zählen zum Endpreis.</p>
+    ${l.map(x => `<div class="z"><span class="text">${esc(x.name)}</span><select class="status${x.prio === 'muss' ? ' s-gebucht' : ''}" data-c="prio" data-id="${esc(x.id)}" aria-label="${esc(x.name)}">${optionen(PRIO, x.prio)}</select><button type="button" class="nackt" data-a="leistungweg" data-id="${esc(x.id)}" aria-label="${esc(x.name)} löschen">${ic('trash')}</button></div>`).join('') || leerText('Noch keine Leistungen.')}
+    ${neu ? knopf('leistungvorschlag', 'Vorschläge übernehmen', 'liste', l.length ? 'voll' : 'primaer voll', { b, k }) : ''}
+    <form id="leistungneu" class="zeile" novalidate><input id="leistungname" placeholder="Eigene Leistung" aria-label="Eigene Leistung"><button class="primaer" style="flex:0" aria-label="Hinzufügen">${ic('plus')}</button></form>`, `<button type="button" class="primaer" data-a="zu">Fertig</button>`);
+  $('leistungneu').onsubmit = e => {
+    e.preventDefault(); const name = $('leistungname').value.trim(); if (!name) return;
+    setze('leistungen', null, { bereich: b, kategorie: k, name, prio: 'muss' }); speichern(); leistungenFenster(b, k); $('leistungname').focus();
+  };
+}
+/* Was ein Angebot zu jeder Leistung sagt */
+function angebotLeistungen(id) {
+  const a = finde('angebote', id), felder = leistungenVon(a.bereich, a.kategorie).filter(l => l.prio !== 'egal').flatMap(l => [
+    { k: 'l_' + l.id, l: `${l.name} (${PRIO[l.prio] || ''})`, typ: 'wahl', opt: [['', 'Noch offen'], ...paare(STAND)] },
+    { k: 'lb_' + l.id, l: 'Aufpreis in €', typ: 'geld', halb: true, wenn: ['l_' + l.id, 'extra'] }, { k: 'lg_' + l.id, l: 'pro Gast', typ: 'haken', halb: true, wenn: ['l_' + l.id, 'extra'] }]);
+  formOeffnen(a.anbieter, felder, a, w => { angebotSpeichern(id, w); speichern(); });
+}
+const stufenFenster = () => formOeffnen('Altersstufen für Kinder', [1, 2, 3].map(i => ({ k: 'stufe' + i, l: `Stufe ${i} bis (Jahre)`, typ: 'zahl', hilfe: i === 3 ? 'Leer lassen, wenn zwei Stufen reichen. Wer älter ist, zählt als erwachsen.' : '' })),
+  Object.fromEntries([1, 2, 3].map(i => ['stufe' + i, grenzen()[i - 1] ?? null])), w => { einstSetzen(w); speichern(); });
+
+/* ---------- Mehrere Gäste gemeinsam ändern ---------- */
+const LASSEN = '_';
+/* Nur ausgefüllte Felder ändern: Auswahl „Nicht ändern“ und leere Textfelder bleiben, „-“ leert ein Textfeld.
+   Liefert die Zahl der Personen, bei denen sich etwas geändert hat. */
+function massenAendern(ids, w) {
+  const werte = {};
+  Object.keys(w).forEach(k => {
+    if (w[k] === LASSEN || (w[k] == null && !['seite', 'tischId'].includes(k))) return;
+    werte[k] = k === 'uebernachtung' ? w[k] === 'ja' : w[k] === '-' ? null : w[k];
+  });
+  let n = 0;
+  ids.map(id => finde('personen', id)).filter(Boolean).forEach(p => {
+    if (!Object.keys(werte).some(k => (k === 'uebernachtung' ? !!p[k] : p[k] ?? null) !== werte[k])) return;
+    felderSetzen(p, werte); n++;
+  });
+  return n;
+}
+function massenFenster() {
+  const ids = [...ui.wahl], alle = FORMEN.personen.felder(), feld = k => alle.find(f => f.k === k);
+  const wahl = (f, opt) => ({ ...f, typ: 'wahl', halb: true, opt: [[LASSEN, 'Nicht ändern'], ...opt] }), text = k => ({ ...feld(k), halb: true, ph: 'nicht ändern' });
+  const felder = [...['statusH', 'statusP', 'seite', 'art'].map(k => wahl(feld(k), feld(k).opt)), text('gruppe'), text('rolle'), { ...text('kost'), hilfe: 'Ein Minus (-) leert Gruppe, Rolle oder Essen.' },
+    wahl({ k: 'uebernachtung', l: 'Übernachtung' }, [['ja', 'Wird gebraucht'], ['nein', 'Nicht nötig']]),
+    ...(daten.tische.length ? [wahl({ k: 'tischId', l: 'Tisch' }, [['', 'Kein Tisch'], ...daten.tische.map(t => [t.id, t.name])])] : [])];
+  const start = Object.fromEntries(felder.filter(f => f.typ === 'wahl').map(f => [f.k, LASSEN]));
+  formOeffnen(mehrzahl(ids.length, 'Person', 'Personen') + ' ändern', felder, start, w => {
+    let n = 0; mitRueckgaengig('', () => { n = massenAendern(ids, w); if (n) ui.wahl = null; });
+    n ? $('tmsg').textContent = mehrzahl(n, 'Person', 'Personen') + ' geändert.' : toast('Es wurde nichts geändert.');
+  }, null, 'Für alle übernehmen');
+}
+/* Auswahl umschalten: sind schon alle gewählt, werden sie abgewählt */
+function wahlUmschalten(ids) { const alle = ids.every(id => ui.wahl.has(id)); ids.forEach(id => alle ? ui.wahl.delete(id) : ui.wahl.add(id)); render(); }
+
 /* Wer zur Hochzeit kommt oder kommen soll und beim Polterabend noch nicht geführt wird */
 function gaesteUebernehmen() {
   const l = daten.personen.filter(p => !['nein', 'abgesagt'].includes(gastStatus(p, 'h')) && gastStatus(p, 'p') === 'nein');
@@ -207,12 +291,12 @@ async function senden() {
 /* Texte, die Excel als Formel lesen würde, bekommen ein Hochkomma */
 const csvText = z => '\ufeff' + z.map(r => r.map(w => '"' + (typeof w === 'number' ? zahlText(w) : String(w ?? '').replace(/^(?=[=+\-@])/, "'")).replace(/"/g, '""') + '"').join(';')).join('\r\n');
 function csvZeilen(art) {
-  if (art === 'gaeste') return [['Name', 'Gruppe', 'Gehört zu', 'Art', 'Rolle', 'Hochzeit', 'Polterabend', 'Essen', 'Allergien', 'Übernachtung', 'Tisch', 'Telefon', 'E-Mail', 'Adresse', 'Notiz'],
-    ...daten.personen.map(p => [p.name, p.gruppe, seiteName(p.seite), p.art === 'kind' ? 'Kind' : 'Erwachsen', p.rolle, GAST[gastStatus(p, 'h')], GAST[gastStatus(p, 'p')], p.kost, p.allergien, p.uebernachtung ? 'ja' : '', finde('tische', p.tischId)?.name, p.tel, p.mail, p.adresse, p.notiz])];
+  if (art === 'gaeste') return [['Name', 'Gruppe', 'Gehört zu', 'Art', 'Alter', 'Rolle', 'Hochzeit', 'Polterabend', 'Essen', 'Allergien', 'Übernachtung', 'Tisch', 'Telefon', 'E-Mail', 'Adresse', 'Notiz'],
+    ...daten.personen.map(p => [p.name, p.gruppe, seiteName(p.seite), istKind(p) ? 'Kind' : 'Erwachsen', alterVon(p), p.rolle, GAST[gastStatus(p, 'h')], GAST[gastStatus(p, 'p')], p.kost, p.allergien, p.uebernachtung ? 'ja' : '', finde('tische', p.tischId)?.name, p.tel, p.mail, p.adresse, p.notiz])];
   if (art === 'budget') return [['Bereich', 'Kategorie', 'Posten', 'Geplant', 'Kosten', 'Bezahlt', 'Noch zu zahlen', 'Zahlung', 'Betrag', 'Fällig', 'Bezahlt am', 'Wer'],
     ...daten.posten.flatMap(p => { const z = postenZahlen(p); return [[BEREICH[p.bereich], kat(p.kategorie)[0], p.name, p.plan, z.kosten, z.bezahlt, z.offen, '', '', '', '', ''], ...z.zahlungen.map(x => [BEREICH[p.bereich], kat(p.kategorie)[0], p.name, '', '', '', '', x.name || 'Zahlung', x.betrag, x.faellig, x.bezahlt ? x.bezahltAm || 'ja' : '', x.wer])]; })];
-  return [['Bereich', 'Kategorie', 'Anbieter', 'Stand', 'Gesamtpreis', 'Pro Gast', 'Angefragt am', 'Gültig bis', 'Sterne', 'Leistung', 'Kontakt', 'Telefon', 'E-Mail', 'Webseite', 'Notiz'],
-    ...daten.angebote.map(a => [BEREICH[a.bereich], kat(a.kategorie)[0], a.anbieter, ANGEBOT[a.status], kosten(a), a.art === 'gast' ? a.proGast : '', a.angefragtAm, a.gueltigBis, a.sterne, a.leistung, a.kontakt, a.tel, a.mail, a.web, a.notiz])];
+  return [['Bereich', 'Kategorie', 'Anbieter', 'Stand', 'Endpreis', 'Pro Gast', 'Nötiges fehlt', 'Noch offen', 'Angefragt am', 'Gültig bis', 'Sterne', 'Leistung', 'Kontakt', 'Telefon', 'E-Mail', 'Webseite', 'Notiz'],
+    ...daten.angebote.map(a => [BEREICH[a.bereich], kat(a.kategorie)[0], a.anbieter, ANGEBOT[a.status], endpreis(a), a.art === 'gast' ? a.proGast : '', bewertung(a).fehlt.map(l => l.name).join(', '), bewertung(a).offen.map(l => l.name).join(', '), a.angefragtAm, a.gueltigBis, a.sterne, a.leistung, a.kontakt, a.tel, a.mail, a.web, a.notiz])];
 }
 
 /* ---------- Import ---------- */
@@ -232,7 +316,7 @@ $('importDatei').onchange = async e => {
 function importieren(art) { const d = importStand; schliessen(); mitRueckgaengig(art === 'mischen' ? 'Stände zusammengeführt.' : 'Stand übernommen.', () => { daten = art === 'mischen' ? mischen(daten, d) : d; }); }
 
 /* ---------- Aktionen (data-a) ---------- */
-function gehe(seite, polter) { ui.seite = seite; if (polter) ui.polter = polter; ui.filter = 'alle'; ui.suche = ''; ui.angebotKat = ''; render(); scrollTo(0, 0); }
+function gehe(seite, polter) { ui.seite = seite; if (polter) ui.polter = polter; ui.filter = 'alle'; ui.suche = ''; ui.angebotKat = ''; ui.wahl = null; render(); scrollTo(0, 0); }
 const umschalten = (liste, id, k) => { const s = finde(liste, id); felderSetzen(s, { [k]: !s[k] }); speichern(); };
 const AKTION = {
   seite: d => gehe(d.id), polter: d => gehe('polter', d.id), filter: d => { ui.filter = d.id; render(); }, angebotkat: d => { ui.angebotKat = d.id; render(); },
@@ -244,8 +328,16 @@ const AKTION = {
   zeigen: d => satzFormular({ aufgabe: 'aufgaben', zahlung: 'zahlungen' }[d.art] || 'angebote', d.id),
   termin: d => { einstSetzen({ terminId: d.id, terminFix: false }); speichern(); toast('Alle Fristen rechnen jetzt mit diesem Termin.'); }, terminfix: () => { einstSetzen({ terminFix: !einst('terminFix') }); speichern(); },
   vorschlag: d => { let n = 0; const quelle = { aufgaben: aufgabenVorschlag, posten: postenVorschlag, ablauf: ablaufVorschlag }[d.liste](d.b); mitRueckgaengig('', () => n = vorschlaegeUebernehmen(d.liste, quelle)); n ? $('tmsg').textContent = `${n} Vorschläge übernommen.` : toast('Alle Vorschläge sind schon da oder wurden gelöscht.'); },
+  wahlan: () => { ui.wahl = new Set(); render(); }, wahlaus: () => { ui.wahl = null; render(); }, wahl: d => wahlUmschalten([d.id]),
+  wahlalle: () => wahlUmschalten(gaesteSichtbar(bereich()).map(p => p.id)), wahlgruppe: d => wahlUmschalten(gaesteSichtbar(bereich()).filter(p => gruppeVon(p) === d.id).map(p => p.id)),
+  wahlaendern: massenFenster,
+  wahlloeschen: () => { const ids = [...ui.wahl], t = mehrzahl(ids.length, 'Person', 'Personen'); if (confirm(`${t} wirklich löschen?`)) { ui.wahl = null; mitRueckgaengig(t + ' gelöscht.', () => ids.forEach(id => loesche('personen', id))); } },
   mehrere: d => mehrereFenster(d.b), gaesteuebernehmen: () => { let n = 0; mitRueckgaengig('', () => n = gaesteUebernehmen()); n ? $('tmsg').textContent = mehrzahl(n, 'Person', 'Personen') + ' übernommen.' : toast('Alle Hochzeitsgäste sind schon dabei.'); },
-  budget: d => budgetFenster(d.b),
+  budget: d => budgetFenster(d.b), stufen: stufenFenster,
+  leistungen: d => leistungenFenster(d.b, d.k), leistungenangebot: d => angebotLeistungen(d.id),
+  leistungvorschlag: d => { vorschlaegeUebernehmen('leistungen', leistungenVorschlag(d.b, d.k)); speichern(); leistungenFenster(d.b, d.k); },
+  leistungweg: d => { const l = finde('leistungen', d.id), { bereich: b, kategorie: k } = l; mitPreisabgleich(() => loesche('leistungen', d.id)); speichern(); leistungenFenster(b, k); },
+  vergleich: d => oeffnen('Vergleich: ' + kat(d.k)[0], vergleichHtml(d.b, d.k), `<button type="button" class="primaer" data-a="zu">Schließen</button>`),
   angefragt: d => { felderSetzen(finde('angebote', d.id), { status: 'angefragt', angefragtAm: heute() }); speichern(); toast(`Erinnerung zum Nachfragen in ${NACHFASSEN_TAGE} Tagen.`); },
   buchen: d => daten.posten.some(p => p.angebotId === d.id) ? AKTION.nurbuchen(d) : buchenFenster(d.id),
   buchenin: d => { schliessen(); mitRueckgaengig('Gebucht und ins Budget übernommen.', () => buchen(d.id, d.posten)); },
@@ -264,6 +356,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const d = e.target.dataset;
   if (d.c === 'status') { setze('personen', d.id, { [d.feld]: e.target.value }); speichern(); }
+  if (d.c === 'prio') { const l = finde('leistungen', d.id); mitPreisabgleich(() => felderSetzen(l, { prio: e.target.value })); speichern(); leistungenFenster(l.bereich, l.kategorie); }
   if (d.c === 'tisch') { setze('personen', d.id, { tischId: e.target.value || null }); speichern(); }
 });
 document.addEventListener('input', e => { if (e.target.id === 'suche') { ui.suche = e.target.value; render(); } });
